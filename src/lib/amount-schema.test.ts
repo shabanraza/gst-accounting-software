@@ -27,3 +27,9 @@ describe('amountSchema', () => {
     },
   )
 })
+
+describe('amountSchema signs', () => {
+  test.each(['-', '+', '.'])('refuses a bare %j', (value) => {
+    expect(amountSchema.safeParse(value).success).toBe(false)
+  })
+})

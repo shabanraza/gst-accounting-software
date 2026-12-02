@@ -217,6 +217,24 @@ export function computeVoucherTotals(
   }
 }
 
+export type BillDiscountMode = 'amount' | 'percent'
+
+/**
+ * The rupee bill discount for what was typed. A percentage is taken on the
+ * bill before freight, packing and round off, and is held between 0 and 100.
+ */
+export function resolveBillDiscount(
+  mode: BillDiscountMode,
+  input: string,
+  base: string,
+): string {
+  if (mode === 'amount') return input
+  const trimmed = input.trim()
+  if (!/^\d*\.?\d+$|^\d+\.$/.test(trimmed)) return '0.00'
+  const percent = Decimal.min(new Decimal(trimmed), 100)
+  return format(money(base).times(percent).div(100))
+}
+
 export function emptyVoucherLine(defaultGodown = ''): VoucherLineDraft {
   return {
     key: crypto.randomUUID(),

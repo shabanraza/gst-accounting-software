@@ -67,8 +67,17 @@ import {
   partyStateForRegion,
   partySupplyDefaults,
   resolvePlaceOfSupply,
+  resolveBillDiscount,
   resolveStateCode,
 } from '#/features/accounting/voucher-math.ts'
+import type {
+  BillDiscountMode,
+  SupplyRegion,
+  TaxMode,
+  VoucherLineDraft,
+} from '#/features/accounting/voucher-math.ts'
+import { AmountField } from '#/features/accounting/components/amount-field.tsx'
+import { AMOUNT_MESSAGE, isValidAmount } from '#/lib/amount-schema.ts'
 import { toastActionError } from '#/features/app-shell/form-error.ts'
 import { requireVoucherLines } from '#/lib/form-validation.ts'
 import { cn } from '#/lib/utils.ts'
@@ -90,11 +99,6 @@ import {
 import { useTRPC } from '#/integrations/trpc/react.ts'
 import type { ItemRecord } from '#/features/inventory/item-service.ts'
 import type { PartyRecord } from '#/features/parties/party-service.ts'
-import type {
-  SupplyRegion,
-  TaxMode,
-  VoucherLineDraft,
-} from '#/features/accounting/voucher-math.ts'
 
 type SalesVoucherProps = {
   mode: 'sales' | 'purchase'
@@ -249,7 +253,9 @@ function VoucherEntryForm({
   const [freight, setFreight] = React.useState('0.00')
   const [packing, setPacking] = React.useState('0.00')
   const [roundOff, setRoundOff] = React.useState('0.00')
-  const [billDiscount, setBillDiscount] = React.useState('0.00')
+  const [billDiscountInput, setBillDiscountInput] = React.useState('0.00')
+  const [billDiscountMode, setBillDiscountMode] =
+    React.useState<BillDiscountMode>('amount')
   const [lines, setLines] = React.useState<Array<VoucherLineDraft>>(() =>
     createEmptyVoucherLines(1, godownNames[0] ?? ''),
   )
@@ -530,6 +536,16 @@ function VoucherEntryForm({
       companyState,
     ),
   )
+  const billBeforeCharges = computeVoucherTotals(
+    computedLines,
+    { freight: '0', packing: '0', roundOff: '0' },
+    { reverseCharge: billIsReverseCharge },
+  ).grandTotal
+  const billDiscount = resolveBillDiscount(
+    billDiscountMode,
+    billDiscountInput,
+    billBeforeCharges,
+  )
   const totals = computeVoucherTotals(
     computedLines,
     { freight, packing, roundOff, billDiscount },
@@ -704,6 +720,12 @@ function VoucherEntryForm({
 
     const filledLines = computedLines.filter((line) => line.itemId)
     if (!requireVoucherLines(filledLines)) return
+    if (![freight, packing, roundOff, billDiscountInput].every(isValidAmount)) {
+      reportSaveError(
+        `Check Freight, Packing, Round off and Bill discount. ${AMOUNT_MESSAGE}.`,
+      )
+      return
+    }
     if (!isSales && !supplierBillNo.trim()) {
       reportSaveError('Supplier bill no. is required')
       return
@@ -971,7 +993,7 @@ function VoucherEntryForm({
     freight !== '0.00' ? freight : '',
     packing !== '0.00' ? packing : '',
     roundOff !== '0.00' ? roundOff : '',
-    billDiscount !== '0.00' ? billDiscount : '',
+    billDiscountInput !== '0.00' ? billDiscountInput : '',
   )
 
   return (
@@ -1773,58 +1795,32 @@ function VoucherEntryForm({
               </CollapsibleTrigger>
               <CollapsibleContent>
                 <section className="grid gap-3 pt-2 sm:grid-cols-2 lg:grid-cols-3">
-                  <div className="flex flex-col gap-1.5">
-                    <Label
-                      className="text-xs font-normal text-muted-foreground"
-                      htmlFor="freight"
-                    >
-                      Freight
-                    </Label>
-                    <Input
-                      id="freight"
-                      onChange={(event) => setFreight(event.target.value)}
-                      value={freight}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <Label
-                      className="text-xs font-normal text-muted-foreground"
-                      htmlFor="packing"
-                    >
-                      Packing
-                    </Label>
-                    <Input
-                      id="packing"
-                      onChange={(event) => setPacking(event.target.value)}
-                      value={packing}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <Label
-                      className="text-xs font-normal text-muted-foreground"
-                      htmlFor="roundoff"
-                    >
-                      Round off
-                    </Label>
-                    <Input
-                      id="roundoff"
-                      onChange={(event) => setRoundOff(event.target.value)}
-                      value={roundOff}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <Label
-                      className="text-xs font-normal text-muted-foreground"
-                      htmlFor="bill-discount"
-                    >
-                      Bill discount
-                    </Label>
-                    <Input
-                      id="bill-discount"
-                      onChange={(event) => setBillDiscount(event.target.value)}
-                      value={billDiscount}
-                    />
-                  </div>
+                  <AmountField
+                    id="freight"
+                    label="Freight"
+                    onValueChange={setFreight}
+                    value={freight}
+                  />
+                  <AmountField
+                    id="packing"
+                    label="Packing"
+                    onValueChange={setPacking}
+                    value={packing}
+                  />
+                  <AmountField
+                    id="roundoff"
+                    label="Round off"
+                    onValueChange={setRoundOff}
+                    value={roundOff}
+                  />
+                  <AmountField
+                    id="bill-discount"
+                    label="Bill discount"
+                    mode={billDiscountMode}
+                    onModeChange={setBillDiscountMode}
+                    onValueChange={setBillDiscountInput}
+                    value={billDiscountInput}
+                  />
                   <div className="flex flex-col gap-1.5 sm:col-span-2">
                     <Label
                       className="text-xs font-normal text-muted-foreground"
