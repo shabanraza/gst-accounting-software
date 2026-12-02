@@ -297,7 +297,7 @@ function VoucherEntryForm({
   const companyState = resolveStateCode(company?.stateCode)
   const party = parties.find((item) => item.id === partyId)
   const { recentIds, rememberParty } = useRecentParties(
-    companyId,
+    companyId ?? undefined,
     isSales ? 'customer' : 'supplier',
   )
 
