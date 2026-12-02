@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { amountSchema } from '#/lib/amount-schema.ts'
 
 import { recordDocumentEvent } from '#/features/audit/audit-service.ts'
 import { recordSalesSummary } from '#/features/dashboard/dashboard-summary-service.ts'
@@ -93,10 +94,10 @@ const postSalesInvoiceInputSchema = z.object({
   paymentMode: z.enum(['credit', 'cash']),
   taxMode: z.enum(['exclusive', 'inclusive']).optional(),
   narration: z.string().optional(),
-  freight: z.string().optional(),
-  packing: z.string().optional(),
-  roundOff: z.string().optional(),
-  billDiscount: z.string().optional(),
+  freight: amountSchema,
+  packing: amountSchema,
+  roundOff: amountSchema,
+  billDiscount: amountSchema,
   godownName: z.string().nullable().optional(),
   dueDate: z.string().optional(),
   poReference: z.string().optional(),

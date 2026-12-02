@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { amountSchema } from '#/lib/amount-schema.ts'
 
 import { ensureSystemLedger } from '#/features/accounting/chart-of-accounts.ts'
 import { recordDocumentEvent } from '#/features/audit/audit-service.ts'
@@ -47,10 +48,10 @@ const postPurchaseBillInputSchema = z.object({
   taxMode: z.enum(['exclusive', 'inclusive']).optional(),
   reverseCharge: z.boolean().optional(),
   narration: z.string().optional(),
-  freight: z.string().optional(),
-  packing: z.string().optional(),
-  roundOff: z.string().optional(),
-  billDiscount: z.string().optional(),
+  freight: amountSchema,
+  packing: amountSchema,
+  roundOff: amountSchema,
+  billDiscount: amountSchema,
   godownName: z.string().nullable().optional(),
   poReference: z.string().optional(),
   transportMode: z.string().optional(),
