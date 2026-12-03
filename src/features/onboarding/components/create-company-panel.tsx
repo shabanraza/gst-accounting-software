@@ -4,6 +4,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { ArrowLeftIcon, ArrowRightIcon, CheckIcon } from 'lucide-react'
 import { toast } from 'sonner'
 
+import { trackEvent } from '#/features/analytics/events.ts'
 import { Button } from '#/components/ui/button.tsx'
 import {
   Card,
@@ -94,6 +95,7 @@ export function CreateCompanyPanel() {
         city: city.trim(),
         pincode: pincode.trim(),
       })
+      trackEvent('company_created')
       window.localStorage.setItem(WORKSPACE_COMPANY_KEY, result.company.id)
       void navigate({ to: '/app/dashboard' })
     } catch (err) {

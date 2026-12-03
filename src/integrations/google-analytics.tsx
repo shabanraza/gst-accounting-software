@@ -1,3 +1,4 @@
+import { analyticsOptOutScript } from '#/features/analytics/events.ts'
 import { redactText } from '#/features/analytics/redact.ts'
 import { useRouterState } from '@tanstack/react-router'
 import * as React from 'react'
@@ -27,6 +28,7 @@ export function buildGoogleAnalyticsScripts() {
   if (!GA_MEASUREMENT_ID) return []
 
   return [
+    { children: analyticsOptOutScript(GA_MEASUREMENT_ID) },
     {
       src: `https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`,
       async: true,

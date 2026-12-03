@@ -2,6 +2,7 @@ import * as React from 'react'
 import { Link, useLocation } from '@tanstack/react-router'
 import { ChevronRightIcon, ExternalLinkIcon } from 'lucide-react'
 
+import { trackEvent } from '#/features/analytics/events.ts'
 import { Button } from '#/components/ui/button.tsx'
 import { Card, CardContent } from '#/components/ui/card.tsx'
 import { SearchInput } from '#/components/ui/search-input.tsx'
@@ -29,6 +30,8 @@ import { cn } from '#/lib/utils.ts'
 export const CBIC_RATE_FINDER_URL = 'https://cbic-gst.gov.in/gst-goods-services-rates.html'
 
 const RESULT_LIMIT = 30
+
+const EXAMPLE_SEARCHES = ['smartphone', 'saree', 'cement', 'restaurant']
 
 function codeAnchor(code: string) {
   return `hsn-${code}`
@@ -107,6 +110,13 @@ export function HsnFinder() {
   const codes = index ? searchHsnCodes(index, searchQuery, { limit: RESULT_LIMIT }) : null
   // One letter matches most of the list and is slow to rank on a phone.
   const hasQuery = searchQuery.trim().length >= 2
+  // Counted once per visit; what was typed is not sent.
+  const searched = React.useRef(false)
+  React.useEffect(() => {
+    if (!hasQuery || searched.current) return
+    searched.current = true
+    trackEvent('hsn_search')
+  }, [hasQuery])
   const status = !hasQuery
     ? ''
     : codes
@@ -125,9 +135,27 @@ export function HsnFinder() {
             startLoading()
           }}
           onFocus={startLoading}
-          placeholder="Try “smartphone”, “saree”, “8517”, or “restaurant”"
+          placeholder="Product name or code, such as 8517"
           value={query}
         />
+        {query === '' ? (
+          <div className="flex flex-wrap gap-2">
+            {EXAMPLE_SEARCHES.map((example) => (
+              <Button
+                key={example}
+                onClick={() => {
+                  setQuery(example)
+                  startLoading()
+                }}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                {example}
+              </Button>
+            ))}
+          </div>
+        ) : null}
         <p aria-live="polite" className="sr-only">
           {status}
         </p>

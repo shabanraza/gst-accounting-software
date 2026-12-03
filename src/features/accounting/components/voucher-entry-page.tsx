@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 
+import { trackEvent } from '#/features/analytics/events.ts'
 import { Badge } from '#/components/ui/badge.tsx'
 import { Button } from '#/components/ui/button.tsx'
 import {
@@ -840,6 +841,7 @@ function VoucherEntryForm({
             godownName: line.godownName || godown,
           })),
         })
+        trackEvent('sales_invoice_created')
         if (sourceDocumentId) {
           await markDocumentConverted.mutateAsync({
             companyId,
@@ -919,6 +921,7 @@ function VoucherEntryForm({
             godownName: line.godownName || godown,
           })),
         })
+        trackEvent('purchase_bill_created')
         if (sourceGrnId) {
           await markGrnConverted.mutateAsync({
             companyId,

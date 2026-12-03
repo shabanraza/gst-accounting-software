@@ -61,7 +61,7 @@ export function LandingHero() {
                 <ArrowRightIcon data-icon="inline-end" />
               </Link>
             </Button>
-            <Button asChild size="lg" variant="outline">
+            <Button asChild size="lg" variant="ghost">
               <a href={HERO.secondaryCta.href} rel="noreferrer" target="_blank">
                 <GitBranchIcon data-icon="inline-start" />
                 {HERO.secondaryCta.label}
