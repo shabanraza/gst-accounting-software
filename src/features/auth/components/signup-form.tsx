@@ -2,6 +2,7 @@ import * as React from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 
+import { trackEvent } from '#/features/analytics/events.ts'
 import { Button } from '#/components/ui/button.tsx'
 import { Checkbox } from '#/components/ui/checkbox.tsx'
 import { Input } from '#/components/ui/input.tsx'
@@ -57,6 +58,7 @@ export function SignupForm() {
       setError(signupErrorMessage(result.error))
       return
     }
+    trackEvent('sign_up', { method: 'email' })
 
     if (productUpdates) {
       // The account exists either way; the in-app prompt asks again if this fails.

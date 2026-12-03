@@ -3,6 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { MailIcon, MessageCircleIcon } from 'lucide-react'
 import { toast } from 'sonner'
 
+import { trackEvent } from '#/features/analytics/events.ts'
 import { Button } from '#/components/ui/button.tsx'
 import {
   Dialog,
@@ -62,6 +63,7 @@ export function InvoiceShareActions({
         companyName,
         amount,
       })
+      trackEvent('invoice_shared', { method: 'email' })
       toast.success(`Invoice emailed to ${toEmail.trim()}`)
       setEmailOpen(false)
       setToEmail('')
@@ -74,7 +76,12 @@ export function InvoiceShareActions({
     <>
       {whatsappHref ? (
         <Button asChild type="button" variant="outline">
-          <a href={whatsappHref} rel="noreferrer" target="_blank">
+          <a
+            href={whatsappHref}
+            onClick={() => trackEvent('invoice_shared', { method: 'whatsapp' })}
+            rel="noreferrer"
+            target="_blank"
+          >
             <MessageCircleIcon data-icon="inline-start" />
             WhatsApp
           </a>

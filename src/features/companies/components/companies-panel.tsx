@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Building2Icon, PlusIcon } from 'lucide-react'
 import { toast } from 'sonner'
 
+import { trackEvent } from '#/features/analytics/events.ts'
 import { Badge } from '#/components/ui/badge.tsx'
 import { Button } from '#/components/ui/button.tsx'
 import {
@@ -120,6 +121,7 @@ export function CompaniesPanel() {
         city: city.trim(),
         pincode: pincode.trim(),
       })
+      trackEvent('company_created')
       await queryClient.invalidateQueries({
         queryKey: trpc.companies.list.queryKey(),
       })
