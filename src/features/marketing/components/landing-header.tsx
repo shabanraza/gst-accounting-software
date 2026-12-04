@@ -16,10 +16,14 @@ export function LandingHeader() {
 
   React.useEffect(() => {
     let cancelled = false
-    void authClient.getSession().then((session) => {
-      lastKnownHasSession = Boolean(session.data)
-      if (!cancelled) setHasSession(lastKnownHasSession)
-    })
+    authClient.getSession().then(
+      (session) => {
+        lastKnownHasSession = Boolean(session.data)
+        if (!cancelled) setHasSession(lastKnownHasSession)
+      },
+      // Offline or blocked: the header just stays as it was.
+      () => undefined,
+    )
     return () => {
       cancelled = true
     }
