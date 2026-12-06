@@ -107,9 +107,12 @@ cast), and `--elevation-edge` (a 1px spread ring, transparent in light mode).
 Because a shadow does almost nothing on a dark surface, the two modes reach
 separation differently:
 
-- **Light**: the canvas (`--workspace` / `--background`) is a hair off-white
-  while `--card` stays pure white, so the card is already a distinct plane
-  before the shadow is drawn; the shadow adds the lift.
+- **Light**: the canvas (`--workspace` / `--background`) is a warm paper tone
+  (`oklch(0.968 0.009 95)`) while `--card` stays pure white, so the card is
+  already a distinct plane before the shadow is drawn; the shadow adds the lift.
+  Hairlines (`--border`, `--input`) sit at `L=0.89` to stay visible on that
+  canvas, and `--muted-foreground` at `L=0.5` keeps muted text above 4.5:1 on
+  the muted and accent surfaces.
 - **Dark**: `--card` is lighter than `--background`, and `--elevation-edge`
   adds a faint top-light ring so large card edges stay crisp. This is edge
   lighting, not a reinstated border.
