@@ -264,9 +264,11 @@ body {
 }
 
 /* Figures are set in JetBrains Mono so rupee columns line up and totals read as
-   numbers. The printed invoice keeps its own type, and sentences that merely
-   contain a number stay in the body font. */
-[data-ui] .tabular-nums:not(p, [data-invoice-paper] *) {
+   numbers. The printed invoice keeps its own type, sentences that merely
+   contain a number stay in the body font, and a table cell only changes when
+   it is a right-aligned (numeric) column: every cell carries tabular-nums. */
+[data-ui] .tabular-nums:not(p, td, th, [data-invoice-paper] *),
+[data-ui] td.tabular-nums.text-right:not([data-invoice-paper] *) {
   font-family: var(--font-mono);
   letter-spacing: -0.02em;
 }
