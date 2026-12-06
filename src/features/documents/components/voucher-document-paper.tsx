@@ -89,6 +89,7 @@ export function VoucherDocumentPaper({
         'mx-auto w-full max-w-[210mm] bg-white p-2 text-black print:p-0',
         className,
       )}
+      data-invoice-paper=""
       id={printId}
     >
       <table className="w-full border-collapse border border-black text-[11px]">

@@ -40,7 +40,7 @@ function TileCard({ tile }: { tile: Tile }) {
           </span>
           <span
             className={cn(
-              'truncate text-xl font-semibold tabular-nums sm:text-2xl',
+              'truncate text-lg font-semibold tabular-nums sm:text-xl lg:text-2xl 2xl:text-3xl',
               moneyTone(tile.value, tile.toneClassName),
             )}
           >
