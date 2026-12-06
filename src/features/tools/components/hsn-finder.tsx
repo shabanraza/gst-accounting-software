@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { Link, useLocation } from '@tanstack/react-router'
-import { ChevronRightIcon, ExternalLinkIcon } from 'lucide-react'
+import { ChevronRightIcon, CopyIcon, ExternalLinkIcon } from 'lucide-react'
+import { toast } from 'sonner'
 
 import { trackEvent } from '#/features/analytics/events.ts'
 import { Button } from '#/components/ui/button.tsx'
@@ -54,24 +55,45 @@ function ChapterLink({ chapter }: { chapter: HsnChapter }) {
   )
 }
 
+async function copyCode(code: string) {
+  try {
+    await navigator.clipboard.writeText(code)
+    toast.success(`Copied ${code}`)
+  } catch {
+    toast.error('Could not copy, select the code and copy it instead')
+  }
+}
+
 function CodeResult({ match }: { match: HsnCode }) {
   return (
-    <Link
-      className="flex gap-3 rounded-md px-2 py-2 hover:bg-muted"
-      hash={codeAnchor(match.code)}
-      params={{ chapter: `chapter-${match.code.slice(0, 2)}` }}
-      to="/tools/hsn-code-finder/$chapter"
-    >
-      <span className="w-20 shrink-0 font-mono text-sm tabular-nums">{match.code}</span>
-      <span className="flex min-w-0 flex-col gap-0.5">
-        <span className="line-clamp-2 text-sm text-foreground">{displayDescription(match)}</span>
-        {match.context.length > 0 ? (
-          <span className="line-clamp-2 text-xs text-muted-foreground">
-            {match.context.map((parent) => `${parent.code} ${shorten(parent.description, 70)}`).join(' › ')}
-          </span>
-        ) : null}
-      </span>
-    </Link>
+    <div className="flex items-start gap-1 rounded-md hover:bg-muted">
+      <Link
+        className="flex min-w-0 flex-1 gap-3 px-2 py-2"
+        hash={codeAnchor(match.code)}
+        params={{ chapter: `chapter-${match.code.slice(0, 2)}` }}
+        to="/tools/hsn-code-finder/$chapter"
+      >
+        <span className="w-20 shrink-0 font-mono text-sm tabular-nums">{match.code}</span>
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="line-clamp-2 text-sm text-foreground">{displayDescription(match)}</span>
+          {match.context.length > 0 ? (
+            <span className="line-clamp-2 text-xs text-muted-foreground">
+              {match.context.map((parent) => `${parent.code} ${shorten(parent.description, 70)}`).join(' › ')}
+            </span>
+          ) : null}
+        </span>
+      </Link>
+      <Button
+        aria-label={`Copy code ${match.code}`}
+        className="mt-1 mr-1 shrink-0"
+        onClick={() => void copyCode(match.code)}
+        size="icon-sm"
+        type="button"
+        variant="ghost"
+      >
+        <CopyIcon />
+      </Button>
+    </div>
   )
 }
 
@@ -212,6 +234,17 @@ export function HsnFinder() {
             </div>
           ) : null}
         </div>
+        {codes && codes.total > 0 ? (
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 text-sm text-muted-foreground">
+            HisaabKro fills the HSN code and GST on every invoice.
+            <Link
+              className="font-medium text-foreground underline-offset-4 hover:underline"
+              to="/signup"
+            >
+              Start free
+            </Link>
+          </p>
+        ) : null}
         <SourceNote />
       </CardContent>
     </Card>
