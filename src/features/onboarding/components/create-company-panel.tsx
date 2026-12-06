@@ -5,6 +5,7 @@ import { ArrowLeftIcon, ArrowRightIcon, CheckIcon } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { trackEvent } from '#/features/analytics/events.ts'
+import { FIRST_INVOICE_PATH } from '#/features/dashboard/setup-checklist.ts'
 import { Button } from '#/components/ui/button.tsx'
 import {
   Card,
@@ -97,7 +98,7 @@ export function CreateCompanyPanel() {
       })
       trackEvent('company_created')
       window.localStorage.setItem(WORKSPACE_COMPANY_KEY, result.company.id)
-      void navigate({ to: '/app/dashboard' })
+      void navigate({ to: FIRST_INVOICE_PATH })
     } catch (err) {
       toastActionError(err, 'Unable to create company')
     }
