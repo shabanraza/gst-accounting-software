@@ -3,9 +3,21 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 import { HsnFinder } from '#/features/tools/components/hsn-finder.tsx'
+import { createHsnCodeIndex } from '#/features/tools/hsn-codes.ts'
+
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('#/features/tools/hsn-data-loader.ts', () => ({
+  loadHsnCodeIndex: () =>
+    Promise.resolve(
+      createHsnCodeIndex([
+        ['8517', 'Telephone sets and other apparatus'],
+        ['85171300', 'Smartphones'],
+      ]),
+    ),
+}))
 
 vi.mock('@tanstack/react-router', () => ({
-  Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,
+  Link: ({ children }: { children: React.ReactNode }) => <a href="#">{children}</a>,
   useLocation: () => '',
 }))
 
@@ -30,5 +42,23 @@ describe('HsnFinder', () => {
 
     fireEvent.change(input, { target: { value: 'cement' } })
     expect(gtag.mock.calls).toEqual([['event', 'hsn_search', {}]])
+  })
+
+  test('a found code can be copied and the next step is offered', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    render(<HsnFinder />)
+
+    fireEvent.change(
+      screen.getByLabelText('Search HSN or SAC by product or code'),
+      { target: { value: 'smartphone' } },
+    )
+    const copy = await screen.findByRole('button', {
+      name: 'Copy code 85171300',
+    })
+    fireEvent.click(copy)
+
+    expect(writeText).toHaveBeenCalledWith('85171300')
+    expect(screen.getByRole('link', { name: /start free/i })).toBeTruthy()
   })
 })
