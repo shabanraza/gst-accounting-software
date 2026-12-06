@@ -69,19 +69,22 @@ function emailShell(
   `
 }
 
+export function buildVerificationEmail(url: string) {
+  return {
+    subject: 'Confirm your email for HisaabKro',
+    html: emailShell(
+      'Confirm your email',
+      'Please confirm this is your email address. If you did not create a HisaabKro account, you can ignore this email.',
+      { label: 'Confirm email', url: escapeHtml(url) },
+    ),
+  }
+}
+
 export async function sendVerificationEmail(input: {
   to: string
   url: string
 }) {
-  await sendEmail({
-    to: input.to,
-    subject: 'Verify your HisaabKro email',
-    html: emailShell(
-      'Confirm your email',
-      'Confirm your email address to secure your HisaabKro account.',
-      { label: 'Verify email', url: input.url },
-    ),
-  })
+  await sendEmail({ to: input.to, ...buildVerificationEmail(input.url) })
 }
 
 export async function sendPasswordResetEmail(input: {
