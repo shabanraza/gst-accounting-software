@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'vitest'
 
-import { buildSetupChecklist } from '#/features/dashboard/setup-checklist.ts'
+import {
+  buildSetupChecklist,
+  FIRST_INVOICE_PATH,
+} from '#/features/dashboard/setup-checklist.ts'
 
 const fullAddress = {
   addressLine1: '12 MG Road',
@@ -17,13 +20,24 @@ describe('buildSetupChecklist', () => {
     })
 
     expect(checklist.steps.map((step) => [step.key, step.done])).toEqual([
-      ['company', false],
+      ['sale', false],
       ['party', false],
       ['item', false],
-      ['sale', false],
+      ['company', false],
     ])
     expect(checklist.doneCount).toBe(0)
     expect(checklist.show).toBe(true)
+  })
+
+  test('the first invoice leads, and is where a new company is sent', () => {
+    const checklist = buildSetupChecklist({
+      company: { addressLine1: '', city: '', pincode: '' },
+      setup: noProgress,
+    })
+
+    expect(checklist.steps[0].key).toBe('sale')
+    expect(checklist.steps[0].to).toBe(FIRST_INVOICE_PATH)
+    expect(FIRST_INVOICE_PATH).toBe('/app/sales/new')
   })
 
   test('marks company details done once address, city and PIN are filled', () => {
@@ -34,7 +48,7 @@ describe('buildSetupChecklist', () => {
 
     expect(
       checklist.steps.filter((step) => step.done).map((step) => step.key),
-    ).toEqual(['company', 'party'])
+    ).toEqual(['party', 'company'])
     expect(checklist.doneCount).toBe(2)
   })
 
