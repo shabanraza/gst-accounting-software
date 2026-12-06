@@ -263,6 +263,14 @@ body {
   }
 }
 
+/* Figures are set in JetBrains Mono so rupee columns line up and totals read as
+   numbers. The printed invoice keeps its own type, and sentences that merely
+   contain a number stay in the body font. */
+[data-ui] .tabular-nums:not(p, [data-invoice-paper] *) {
+  font-family: var(--font-mono);
+  letter-spacing: -0.02em;
+}
+
 /* App shell — the sidebar sits flat on the shell tint and the workspace floats
    above it as a card, so chrome recedes and dense data reads as the subject. */
 [data-slot='sidebar-wrapper'] {
