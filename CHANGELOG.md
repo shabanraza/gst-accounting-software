@@ -13,12 +13,27 @@ built. Never include customer names, balances or other real data.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-08
+
+### Added
+
+- Give a discount on the whole bill in rupees or as a percentage.
+- HSN & SAC code finder: copy a code with one tap, or start from an example search.
+
 ### Changed
 
 - The free HSN & SAC code finder at hisaabkro.in/tools/hsn-code-finder now finds the actual code, not just the chapter: search a product such as "smartphone" or a code such as "8517" to get 4-, 6- and 8-digit HSN codes and SAC codes with their official descriptions from the GST portal's HSN/SAC master. Every chapter page lists all of its codes, and chapter 99 lists every SAC code. GST rates are still not shown; check them on CBIC.
+- A new company now opens straight on its first sales invoice.
+- Amount fields accept numbers only.
+- A company without a GSTIN now sees why its sales invoice has no GST, without the empty tax columns.
+- The GST payable on the dashboard is marked "as per books", and Ask AI reminds you to match it with GSTR-1 and GSTR-2B before paying.
+- A warmer, clearer light theme, numbers with a plain zero, and dashboard totals that fit your screen size.
+- Pop-up forms no longer show a scrollbar.
 
 ### Fixed
 
+- A mistyped customer or supplier GSTIN is now caught before saving, with the error shown under the field.
+- Text typed in freight, packing, round-off or discount is now refused.
 - A wrong or old link now shows a "Page not found" page with a way back to your dashboard or the home page, instead of two bare words.
 
 ## [0.6.0] - 2026-11-27
