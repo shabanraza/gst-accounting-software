@@ -316,6 +316,9 @@ describe('assistant tools', () => {
       inputGst: '90.00',
       netGstPayable: '90.00',
     })
+    expect(result.note).toBe(
+      'From your books. Match with GSTR-1 and GSTR-2B before paying.',
+    )
     expect(result.link.href).toBe('/app/reports?tab=gstr3b')
   })
 

@@ -46,7 +46,12 @@ export type AssistantToolContext = {
 
 export type AssistantLink = { label: string; href: string }
 
-export type AssistantToolResult = { data: unknown; link: AssistantLink }
+export type AssistantToolResult = {
+  data: unknown
+  link: AssistantLink
+  /** A caution shown under the answer, whatever the model writes. */
+  note?: string
+}
 
 /** JSON-schema function definition, as Workers AI function calling expects. */
 export type AssistantToolDefinition = {
@@ -356,6 +361,7 @@ export function createAssistantTools(
       return {
         data,
         link: { label: 'GSTR-3B', href: '/app/reports?tab=gstr3b' },
+        note: 'From your books. Match with GSTR-1 and GSTR-2B before paying.',
       }
     },
 

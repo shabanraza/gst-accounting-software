@@ -46,6 +46,24 @@ const ask = (ai: AiBinding, tools = fakeTools(), history = []) =>
   })
 
 describe('runAssistantConversation', () => {
+  test("adds a tool's note under the answer once", async () => {
+    const call = (periodStart: string) => ({
+      tool_calls: [{ name: 'gstr3b_summary', arguments: { periodStart } }],
+    })
+    const ai = fakeAi(call('2026-09-01'), call('2026-10-01'), {
+      response: 'Net GST payable is ₹90.00.',
+    })
+    const tools = fakeTools(async () => ({
+      data: {},
+      link: { label: 'GSTR-3B', href: '/app/reports?tab=gstr3b' },
+      note: 'From your books.',
+    }))
+
+    const result = await ask(ai, tools)
+
+    expect(result.answer).toBe('Net GST payable is ₹90.00.\n\nFrom your books.')
+  })
+
   test('runs a tool with the server company and answers with links', async () => {
     const ai = fakeAi(
       {

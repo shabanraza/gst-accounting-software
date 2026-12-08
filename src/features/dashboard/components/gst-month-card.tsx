@@ -77,7 +77,11 @@ export function GstMonthCard({
             <GstLine label="Output GST" value={gst.outputGst} />
             <GstLine label="Input tax credit" value={gst.inputGst} />
             <div className="border-t border-border/60 pt-2">
-              <GstLine label="Net payable" strong value={gst.netGstPayable} />
+              <GstLine
+                label="Net payable (as per books)"
+                strong
+                value={gst.netGstPayable}
+              />
             </div>
           </>
         ) : (

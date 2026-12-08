@@ -161,6 +161,7 @@ export async function runAssistantConversation(input: {
     function: definition,
   }))
   const links = new Map<string, AssistantLink>()
+  const notes = new Set<string>()
   const seenCalls = new Set<string>()
   let mustAnswer = false
 
@@ -181,7 +182,9 @@ export async function runAssistantConversation(input: {
     const { text, toolCalls: requested } = readOutput(output)
     if (requested.length === 0) {
       return {
-        answer: text || "Sorry, I couldn't answer that.",
+        answer: text
+          ? [text, ...notes].join('\n\n')
+          : "Sorry, I couldn't answer that.",
         links: [...links.values()],
       }
     }
@@ -226,6 +229,7 @@ export async function runAssistantConversation(input: {
           input.context,
         )
         links.set(result.link.href, result.link)
+        if (result.note) notes.add(result.note)
         content = JSON.stringify(result.data)
       } catch (error) {
         content = `Error: ${error instanceof Error ? error.message : 'tool failed'}`
