@@ -88,7 +88,7 @@ body{font-family:"IBM Plex Sans",system-ui,sans-serif;font-size:11px;color:#111;
 h1{font-size:15px;margin:0}h2{font-size:13px;margin:12px 0 0}p{margin:2px 0 12px;color:#555}
 table{width:100%;border-collapse:collapse}
 th,td{border-bottom:1px solid #ddd;padding:4px 6px;text-align:left;vertical-align:top}
-th{font-weight:600}.num{text-align:right;font-family:"JetBrains Mono",ui-monospace,monospace;white-space:nowrap}
+th{font-weight:600}.num{text-align:right;font-family:"Inter Variable",system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
 tfoot td{font-weight:600}
 </style></head><body>
 <h1>${escapeHtml(companyName)}</h1>
