@@ -35,6 +35,7 @@ import {
   paymentTermsOptions,
 } from '#/features/app-shell/data/india-masters.ts'
 import { getFormErrorMessage } from '#/features/app-shell/form-error.ts'
+import { gstinError } from '#/features/tools/gstin-service.ts'
 import { failForm } from '#/lib/form-validation.ts'
 import { isValidStateCode } from '#/features/accounting/voucher-math.ts'
 import { useTRPC } from '#/integrations/trpc/react.ts'
@@ -98,6 +99,11 @@ export function CreatePartyDialog({
   const [openingSide, setOpeningSide] =
     React.useState<OpeningBalanceSide>('receivable')
   const [formError, setFormError] = React.useState<string | null>(null)
+  // An error about one input, shown under it.
+  const [fieldError, setFieldError] = React.useState<{
+    id: string
+    message: string
+  } | null>(null)
 
   const priceListsQuery = useQuery(
     trpc.inventory.listPriceLists.queryOptions(
@@ -150,6 +156,7 @@ export function CreatePartyDialog({
     setPaymentTermsDays(String(entry.paymentTermsDays))
     setPriceListId(entry.priceListId ?? '')
     setFormError(null)
+    setFieldError(null)
   }
 
   React.useEffect(() => {
@@ -196,6 +203,29 @@ export function CreatePartyDialog({
     setOpeningAmount('')
     setOpeningSide('receivable')
     setFormError(null)
+    setFieldError(null)
+  }
+
+  function failField(id: string, message: string) {
+    document.getElementById(id)?.focus()
+    return failForm(
+      (value) => setFieldError(value ? { id, message: value } : null),
+      message,
+    )
+  }
+
+  function invalidProps(id: string) {
+    return fieldError?.id === id
+      ? { 'aria-invalid': true, 'aria-describedby': `${id}-error` }
+      : {}
+  }
+
+  function errorUnder(id: string) {
+    return fieldError?.id === id ? (
+      <p className="text-sm text-destructive" id={`${id}-error`} role="alert">
+        {fieldError.message}
+      </p>
+    ) : null
   }
 
   function handleOpenChange(next: boolean) {
@@ -205,6 +235,8 @@ export function CreatePartyDialog({
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    setFormError(null)
+    setFieldError(null)
     if (!companyId) {
       setFormError(
         isReady
@@ -215,10 +247,18 @@ export function CreatePartyDialog({
       return
     }
     if (!name.trim()) {
-      return failForm(setFormError, 'Party name is required.')
+      return failField('party-name', 'Party name is required.')
     }
     if (!isValidStateCode(stateCode)) {
       return failForm(setFormError, 'State must be a valid 2-digit state code.')
+    }
+
+    const gstinMessage =
+      gstin.trim().toUpperCase() === (party?.gstin ?? '')
+        ? null
+        : gstinError(gstin)
+    if (gstinMessage) {
+      return failField('party-gstin', gstinMessage)
     }
 
     const receivableAccountId = ledgerBySystemKey.customer_receivable ?? null
@@ -247,15 +287,19 @@ export function CreatePartyDialog({
       gstin.trim() &&
       !(addressLine1.trim() && city.trim() && pincode.trim())
     ) {
-      setFormError(
+      return failField(
+        !addressLine1.trim()
+          ? 'party-addr1'
+          : !city.trim()
+            ? 'party-city'
+            : 'party-pincode',
         'Billing address, city and PIN code are required for a GST-registered party',
       )
-      return
     }
 
     const openingTrimmed = openingAmount.trim()
     if (openingTrimmed && !/^\d+(\.\d{1,2})?$/.test(openingTrimmed)) {
-      return failForm(setFormError, 'Opening balance must be a valid amount.')
+      return failField('party-opening', 'Opening balance must be a valid amount.')
     }
 
     const contactPayload = {
@@ -370,12 +414,14 @@ export function CreatePartyDialog({
               Name
             </Label>
             <Input
+              {...invalidProps('party-name')}
               id="party-name"
               onChange={(event) => setName(event.target.value)}
               placeholder="Legal / trade name"
               required
               value={name}
             />
+            {errorUnder('party-name')}
           </div>
           {!lockPartyType ? (
             <div className="flex flex-col gap-1.5">
@@ -419,11 +465,13 @@ export function CreatePartyDialog({
               GSTIN
             </Label>
             <Input
+              {...invalidProps('party-gstin')}
               id="party-gstin"
               onChange={(event) => setGstin(event.target.value)}
               placeholder="Optional · unregistered if blank"
               value={gstin}
             />
+            {errorUnder('party-gstin')}
           </div>
           <div className="flex flex-col gap-1.5">
             <Label className="text-sm" htmlFor="party-pan">
@@ -446,11 +494,13 @@ export function CreatePartyDialog({
                 Address line 1
               </Label>
               <Input
+                {...invalidProps('party-addr1')}
                 id="party-addr1"
                 onChange={(event) => setAddressLine1(event.target.value)}
                 placeholder="Shop / building / street"
                 value={addressLine1}
               />
+              {errorUnder('party-addr1')}
             </div>
             <div className="flex flex-col gap-1.5 sm:col-span-2">
               <Label className="text-sm" htmlFor="party-addr2">
@@ -468,20 +518,24 @@ export function CreatePartyDialog({
                 City
               </Label>
               <Input
+                {...invalidProps('party-city')}
                 id="party-city"
                 onChange={(event) => setCity(event.target.value)}
                 value={city}
               />
+              {errorUnder('party-city')}
             </div>
             <div className="flex flex-col gap-1.5">
               <Label className="text-sm" htmlFor="party-pincode">
                 PIN code
               </Label>
               <Input
+                {...invalidProps('party-pincode')}
                 id="party-pincode"
                 onChange={(event) => setPincode(event.target.value)}
                 value={pincode}
               />
+              {errorUnder('party-pincode')}
             </div>
           </div>
         </div>
@@ -578,12 +632,14 @@ export function CreatePartyDialog({
             </Label>
             <Input
               disabled={openingLocked}
+              {...invalidProps('party-opening')}
               id="party-opening"
               inputMode="decimal"
               onChange={(event) => setOpeningAmount(event.target.value)}
               placeholder="0.00"
               value={openingAmount}
             />
+            {errorUnder('party-opening')}
           </div>
           <div className="flex flex-col gap-1.5">
             <span className="text-sm font-medium">Balance type</span>
