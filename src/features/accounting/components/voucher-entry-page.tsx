@@ -1062,7 +1062,9 @@ function VoucherEntryForm({
                           {stateLabel(placeOfSupply)}
                         </span>
                       </div>
-                      <SupplyRegionBadge region={region} />
+                      {chargesGst ? (
+                        <SupplyRegionBadge region={region} />
+                      ) : null}
                     </div>
                   ) : null}
                 </div>
@@ -1164,7 +1166,9 @@ function VoucherEntryForm({
                           {stateLabel(placeOfSupply)}
                         </span>
                       </div>
-                      <SupplyRegionBadge region={region} />
+                      {chargesGst ? (
+                        <SupplyRegionBadge region={region} />
+                      ) : null}
                     </div>
                   ) : null}
                 </div>
@@ -1602,6 +1606,11 @@ function VoucherEntryForm({
                 </Button>
               </div>
             </div>
+            {chargesGst ? null : (
+              <Badge className="w-fit" role="status" variant="warning">
+                No GST: your company has no GSTIN
+              </Badge>
+            )}
             <div
               className="overflow-x-auto rounded-md border border-border"
               data-voucher-grid
@@ -1614,10 +1623,14 @@ function VoucherEntryForm({
                     <TableHead data-voucher-col="unit">Unit</TableHead>
                     <TableHead data-voucher-col="rate">Rate</TableHead>
                     <TableHead data-voucher-col="disc">Disc%</TableHead>
-                    <TableHead data-voucher-col="taxable">Taxable</TableHead>
-                    <TableHead data-voucher-col="gst">
-                      {region === 'local' ? 'GST' : 'IGST'}
-                    </TableHead>
+                    {chargesGst ? (
+                      <TableHead data-voucher-col="taxable">Taxable</TableHead>
+                    ) : null}
+                    {chargesGst ? (
+                      <TableHead data-voucher-col="gst">
+                        {region === 'local' ? 'GST' : 'IGST'}
+                      </TableHead>
+                    ) : null}
                     <TableHead data-voucher-col="total">Total</TableHead>
                     <TableHead data-voucher-col="actions" />
                   </TableRow>
@@ -1744,18 +1757,22 @@ function VoucherEntryForm({
                           value={line.discountPercent}
                         />
                       </TableCell>
-                      <TableCell
-                        className="text-sm tabular-nums"
-                        data-voucher-col="taxable"
-                      >
-                        {formatInr(line.taxableAmount)}
-                      </TableCell>
-                      <TableCell
-                        className="text-sm tabular-nums"
-                        data-voucher-col="gst"
-                      >
-                        {formatInr(lineGstAmount(line, region))}
-                      </TableCell>
+                      {chargesGst ? (
+                        <TableCell
+                          className="text-sm tabular-nums"
+                          data-voucher-col="taxable"
+                        >
+                          {formatInr(line.taxableAmount)}
+                        </TableCell>
+                      ) : null}
+                      {chargesGst ? (
+                        <TableCell
+                          className="text-sm tabular-nums"
+                          data-voucher-col="gst"
+                        >
+                          {formatInr(lineGstAmount(line, region))}
+                        </TableCell>
+                      ) : null}
                       <TableCell
                         className="text-sm font-medium tabular-nums"
                         data-voucher-col="total"
@@ -1845,19 +1862,25 @@ function VoucherEntryForm({
 
             <div className="flex flex-col gap-2 text-sm sm:ml-auto sm:max-w-sm sm:w-full">
               <div className="flex flex-col gap-0.5">
-                <h2 className="text-sm font-medium">GST summary</h2>
-                <p className="text-xs text-muted-foreground">
-                  {region === 'local' ? 'CGST + SGST' : 'IGST'}
-                </p>
+                <h2 className="text-sm font-medium">
+                  {chargesGst ? 'GST summary' : 'Bill summary'}
+                </h2>
+                {chargesGst ? (
+                  <p className="text-xs text-muted-foreground">
+                    {region === 'local' ? 'CGST + SGST' : 'IGST'}
+                  </p>
+                ) : null}
               </div>
               <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-muted-foreground">Taxable</span>
+                  <span className="text-muted-foreground">
+                    {chargesGst ? 'Taxable' : 'Subtotal'}
+                  </span>
                   <span className="font-medium tabular-nums">
                     {formatInr(totals.taxableAmount)}
                   </span>
                 </div>
-                {region === 'local' ? (
+                {!chargesGst ? null : region === 'local' ? (
                   <>
                     <div className="flex items-center justify-between gap-3">
                       <span className="text-muted-foreground">
@@ -1914,25 +1937,29 @@ function VoucherEntryForm({
         >
           <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-end sm:gap-4">
             <div className="flex items-center justify-between gap-4 rounded-lg bg-muted/50 px-3 py-2 sm:hidden">
-              <div className="flex flex-col gap-0.5">
-                <span className="text-xs text-muted-foreground">Taxable</span>
-                <span className="text-sm font-medium tabular-nums">
-                  {formatInr(totals.taxableAmount)}
-                </span>
-              </div>
-              <div className="flex flex-col gap-0.5">
-                <span className="text-xs text-muted-foreground">
-                  {billIsReverseCharge ? 'GST (RCM)' : 'GST'}
-                </span>
-                <span className="text-sm font-medium tabular-nums">
-                  {formatInr(
-                    region === 'local'
-                      ? Number(totals.cgstAmount) + Number(totals.sgstAmount)
-                      : Number(totals.igstAmount),
-                  )}
-                </span>
-              </div>
-              <div className="flex flex-col items-end gap-0.5">
+              {chargesGst ? (
+                <>
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-xs text-muted-foreground">Taxable</span>
+                    <span className="text-sm font-medium tabular-nums">
+                      {formatInr(totals.taxableAmount)}
+                    </span>
+                  </div>
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-xs text-muted-foreground">
+                      {billIsReverseCharge ? 'GST (RCM)' : 'GST'}
+                    </span>
+                    <span className="text-sm font-medium tabular-nums">
+                      {formatInr(
+                        region === 'local'
+                          ? Number(totals.cgstAmount) + Number(totals.sgstAmount)
+                          : Number(totals.igstAmount),
+                      )}
+                    </span>
+                  </div>
+                </>
+              ) : null}
+              <div className="ml-auto flex flex-col items-end gap-0.5">
                 <span className="text-xs text-muted-foreground">Total</span>
                 <span className="text-sm font-semibold tabular-nums">
                   {formatInr(totals.grandTotal)}

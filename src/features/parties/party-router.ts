@@ -1,3 +1,4 @@
+import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
 
 import {
@@ -10,6 +11,7 @@ import {
   updateParty,
 } from '#/features/parties/party-service.ts'
 import { setPartyOpeningBalance } from '#/features/parties/party-opening-balance-service.ts'
+import { gstinError } from '#/features/tools/gstin-service.ts'
 import { capabilityProcedure } from '#/integrations/trpc/company-procedures.ts'
 
 import type { TRPCRouterRecord } from '@trpc/server'
@@ -22,6 +24,16 @@ import type {
   PartyRecord,
   PartyRepository,
 } from '#/features/parties/party-service.ts'
+
+const partyGstinSchema = z
+  .union([z.string().trim().min(1), z.null()])
+  .optional()
+  .transform((value) => value?.replace(/\s+/g, '').toUpperCase() ?? null)
+
+function assertValidGstin(gstin: string | null) {
+  const message = gstinError(gstin ?? '')
+  if (message) throw new TRPCError({ code: 'BAD_REQUEST', message })
+}
 
 const partyContactFieldsSchema = {
   pan: z.string().optional().default(''),
@@ -39,10 +51,7 @@ const createPartyInputSchema = z.object({
   companyId: z.string().uuid(),
   name: z.string().min(1),
   partyType: z.enum(['customer', 'supplier', 'both']),
-  gstin: z
-    .union([z.string().trim().min(1), z.null()])
-    .optional()
-    .transform((value) => value ?? null),
+  gstin: partyGstinSchema,
   stateCode: z.string().length(2),
   creditLimit: z.string().nullable(),
   paymentTermsDays: z.number().int().min(0),
@@ -57,10 +66,7 @@ const updatePartyInputSchema = z.object({
   companyId: z.string().uuid(),
   name: z.string().min(1),
   partyType: z.enum(['customer', 'supplier', 'both']),
-  gstin: z
-    .union([z.string().trim().min(1), z.null()])
-    .optional()
-    .transform((value) => value ?? null),
+  gstin: partyGstinSchema,
   stateCode: z.string().length(2),
   creditLimit: z.string().nullable(),
   paymentTermsDays: z.number().int().min(0),
@@ -162,6 +168,7 @@ export const createPartiesRouter = (
     create: capabilityProcedure('manage_masters')
       .input(createPartyInputSchema)
       .mutation(async ({ ctx, input }) => {
+        assertValidGstin(input.gstin)
         const party = await createParty(repository, input)
         await recordMasterEvent(audit, {
           companyId: party.companyId,
@@ -177,6 +184,8 @@ export const createPartiesRouter = (
       .input(updatePartyInputSchema)
       .mutation(async ({ ctx, input }) => {
         const before = await repository.findById(input.id)
+        // A party imported with a bad GSTIN stays editable until it is changed.
+        if (input.gstin !== before?.gstin) assertValidGstin(input.gstin)
         const party = await updateParty(repository, input)
         if (before) {
           await recordMasterEvent(audit, {

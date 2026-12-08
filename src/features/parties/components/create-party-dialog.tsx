@@ -35,6 +35,7 @@ import {
   paymentTermsOptions,
 } from '#/features/app-shell/data/india-masters.ts'
 import { getFormErrorMessage } from '#/features/app-shell/form-error.ts'
+import { gstinError } from '#/features/tools/gstin-service.ts'
 import { failForm } from '#/lib/form-validation.ts'
 import { isValidStateCode } from '#/features/accounting/voucher-math.ts'
 import { useTRPC } from '#/integrations/trpc/react.ts'
@@ -219,6 +220,14 @@ export function CreatePartyDialog({
     }
     if (!isValidStateCode(stateCode)) {
       return failForm(setFormError, 'State must be a valid 2-digit state code.')
+    }
+
+    const gstinMessage =
+      gstin.trim().toUpperCase() === (party?.gstin ?? '')
+        ? null
+        : gstinError(gstin)
+    if (gstinMessage) {
+      return failForm(setFormError, gstinMessage)
     }
 
     const receivableAccountId = ledgerBySystemKey.customer_receivable ?? null

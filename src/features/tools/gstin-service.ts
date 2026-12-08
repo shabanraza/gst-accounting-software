@@ -70,3 +70,17 @@ export function validateGstin(input: string): GstinResult {
     registrationNumber: gstin.charAt(12),
   }
 }
+
+const GSTIN_ERRORS = {
+  length: 'GSTIN must be 15 characters.',
+  format: 'GSTIN format is not valid.',
+  state: 'GSTIN state code is not valid.',
+  checksum: 'GSTIN check digit is wrong. Check the number again.',
+} as const
+
+/** What to tell the person who typed this GSTIN; null when it is fine or blank. */
+export function gstinError(input: string): string | null {
+  if (!input.trim()) return null
+  const result = validateGstin(input)
+  return result.valid ? null : GSTIN_ERRORS[result.reason]
+}
