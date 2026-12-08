@@ -91,7 +91,7 @@ logic in routes or components.
 This summarises `DESIGN.md` and `src/styles.css`.
 
 - shadcn style `radix-mira` (`components.json`), lucide icons, IBM Plex Sans
-  plus JetBrains Mono (numbers and code).
+  plus Inter with tabular digits (numbers and codes; plain zero).
 - **Palette:** chrome is a neutral near-black on a warm paper canvas (hue 95,
   explicit `oklch` values). There is no brand hue and no teal. `--primary` is
   near-black in light mode and near-white in dark mode.

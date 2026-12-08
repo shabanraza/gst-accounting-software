@@ -2,7 +2,7 @@
 @import 'tw-animate-css';
 @import 'shadcn/tailwind.css';
 @import '@fontsource-variable/ibm-plex-sans';
-@import '@fontsource-variable/jetbrains-mono';
+@import '@fontsource-variable/inter';
 
 @custom-variant dark (&:is(.dark *));
 
@@ -207,7 +207,8 @@
   --color-sidebar-ring: var(--sidebar-ring);
   --color-shell-canvas: var(--shell-canvas);
   --color-workspace: var(--workspace);
-  --font-mono: 'JetBrains Mono Variable', monospace;
+  /* Figures and codes. Inter's zero is plain, with no dot or slash inside. */
+  --font-mono: 'Inter Variable', sans-serif;
 }
 
 html,
@@ -263,14 +264,46 @@ body {
   }
 }
 
-/* Figures are set in JetBrains Mono so rupee columns line up and totals read as
-   numbers. The printed invoice keeps its own type, sentences that merely
+/* Figures are set in Inter with tabular digits so rupee columns line up and
+   totals read as numbers. The printed invoice keeps its own type, sentences that merely
    contain a number stay in the body font, and a table cell only changes when
    it is a right-aligned (numeric) column: every cell carries tabular-nums. */
 [data-ui] .tabular-nums:not(p, td, th, [data-invoice-paper] *),
 [data-ui] td.tabular-nums.text-right:not([data-invoice-paper] *) {
   font-family: var(--font-mono);
-  letter-spacing: -0.02em;
+}
+
+.font-mono {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Modals still scroll, but never draw a scrollbar. */
+:is(
+    [data-slot='dialog-content'],
+    [data-slot='alert-dialog-content'],
+    [data-slot='sheet-content']
+  ),
+:is(
+    [data-slot='dialog-content'],
+    [data-slot='alert-dialog-content'],
+    [data-slot='sheet-content']
+  )
+  * {
+  scrollbar-width: none;
+}
+
+:is(
+    [data-slot='dialog-content'],
+    [data-slot='alert-dialog-content'],
+    [data-slot='sheet-content']
+  )::-webkit-scrollbar,
+:is(
+    [data-slot='dialog-content'],
+    [data-slot='alert-dialog-content'],
+    [data-slot='sheet-content']
+  )
+  ::-webkit-scrollbar {
+  display: none;
 }
 
 /* App shell — the sidebar sits flat on the shell tint and the workspace floats
