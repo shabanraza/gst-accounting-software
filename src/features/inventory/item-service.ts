@@ -63,6 +63,19 @@ function normalizeName(name: string) {
   return name.trim().replace(/\s+/g, ' ')
 }
 
+/** Item names are unique per company (`items_company_name_idx`). */
+async function assertNameAvailable(
+  repository: ItemRepository,
+  companyId: string,
+  name: string,
+  itemId?: string,
+) {
+  const items = await repository.listByCompanyId(companyId)
+  if (items.some((item) => item.name === name && item.id !== itemId)) {
+    throw new InvalidItemError('An item with this name already exists.')
+  }
+}
+
 async function resolveBarcode(
   repository: ItemRepository,
   companyId: string,
@@ -102,6 +115,8 @@ export async function createItem(
   if (!input.hsnCode.trim()) {
     throw new InvalidItemError('HSN/SAC code is required')
   }
+
+  await assertNameAvailable(repository, input.companyId, name)
 
   const barcode = await resolveBarcode(
     repository,
@@ -147,6 +162,8 @@ export async function updateItem(
   if (!input.hsnCode.trim()) {
     throw new InvalidItemError('HSN/SAC code is required')
   }
+
+  await assertNameAvailable(repository, input.companyId, name, existing.id)
 
   const barcode =
     input.barcode === undefined

@@ -12,6 +12,8 @@
   "ai": { "binding": "AI" },
   "vars": {
     "EMAIL_FROM": "HisaabKro <support@hisaabkro.in>",
+    // Origin used in team invite links. Better Auth does not read this.
+    "SERVER_URL": "https://hisaabkro.in",
     // Resend segment for opt-in product-update emails.
     "RESEND_AUDIENCE_ID": "5de06341-27f3-4717-ae7d-dc384dbcf099",
   },
