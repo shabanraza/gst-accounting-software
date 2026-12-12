@@ -62,13 +62,17 @@ export async function createInvitation(
     input.companyId,
     email,
   )
-  if (existing && existing.status === 'pending') {
+  // One row per company and email (unique index), so a re-invite after a
+  // revoke, or after the member was removed, reopens that row.
+  if (existing) {
     const refreshed: InvitationRecord = {
       ...existing,
       role: input.role,
       token: crypto.randomUUID(),
+      status: 'pending',
       invitedByUserId: input.invitedByUserId,
       expiresAt: new Date(now.getTime() + INVITE_TTL_MS),
+      acceptedAt: null,
     }
     return repository.update(refreshed)
   }

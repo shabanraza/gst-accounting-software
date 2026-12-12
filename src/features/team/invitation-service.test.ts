@@ -5,6 +5,7 @@ import {
   acceptInvitation,
   createInvitation,
   InvitationError,
+  revokeInvitation,
 } from '#/features/team/invitation-service.ts'
 import { InMemoryInvitationRepository } from '#/features/team/invitation-store.ts'
 
@@ -96,5 +97,62 @@ describe('invitation service', () => {
         },
       ),
     ).rejects.toThrow(/expired/i)
+  })
+  test('re-inviting after a revoke reopens the same invitation', async () => {
+    const { invitations } = setup()
+    const companyId = crypto.randomUUID()
+    const first = await createInvitation(invitations, {
+      companyId,
+      email: 'teammate@example.com',
+      role: 'billing',
+      invitedByUserId: crypto.randomUUID(),
+    })
+    await revokeInvitation(invitations, {
+      companyId,
+      email: 'teammate@example.com',
+    })
+
+    const again = await createInvitation(invitations, {
+      companyId,
+      email: 'Teammate@Example.com',
+      role: 'accountant',
+      invitedByUserId: crypto.randomUUID(),
+    })
+
+    expect(again.id).toBe(first.id)
+    expect(again.status).toBe('pending')
+    expect(again.role).toBe('accountant')
+    expect(again.token).not.toBe(first.token)
+    expect(await invitations.listByCompanyId(companyId)).toHaveLength(1)
+  })
+
+  test('re-inviting someone who accepted before issues a fresh pending invite', async () => {
+    const { invitations, memberships } = setup()
+    const companyId = crypto.randomUUID()
+    const first = await createInvitation(invitations, {
+      companyId,
+      email: 'teammate@example.com',
+      role: 'billing',
+      invitedByUserId: crypto.randomUUID(),
+    })
+    await acceptInvitation(
+      { invitations, memberships },
+      {
+        token: first.token,
+        userId: crypto.randomUUID(),
+        userEmail: 'teammate@example.com',
+      },
+    )
+
+    const again = await createInvitation(invitations, {
+      companyId,
+      email: 'teammate@example.com',
+      role: 'billing',
+      invitedByUserId: crypto.randomUUID(),
+    })
+
+    expect(again.status).toBe('pending')
+    expect(again.acceptedAt).toBeNull()
+    expect(again.token).not.toBe(first.token)
   })
 })
