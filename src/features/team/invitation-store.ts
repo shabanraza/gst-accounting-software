@@ -15,6 +15,15 @@ export class InMemoryInvitationRepository implements InvitationRepository {
   private readonly invitations: Array<InvitationRecord> = []
 
   async create(invitation: InvitationRecord) {
+    const duplicate = this.invitations.some(
+      (entry) =>
+        entry.companyId === invitation.companyId &&
+        entry.email === invitation.email,
+    )
+    if (duplicate) {
+      // Mirrors company_invitations_company_email_idx.
+      throw new Error('Duplicate invitation for this company and email')
+    }
     this.invitations.push(invitation)
     return invitation
   }
