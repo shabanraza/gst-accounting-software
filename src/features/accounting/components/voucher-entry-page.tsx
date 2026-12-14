@@ -463,7 +463,8 @@ function VoucherEntryForm({
           uqc: uqcForUnit(line.unit),
           quantity: line.quantity,
           rate: line.rate,
-          discountPercent: line.discountPercent,
+          // Stored as "0.00"; the narrow cell shows "0".
+          discountPercent: String(Number(line.discountPercent)),
           godownName: line.godownName ?? godown,
         }
       }),
