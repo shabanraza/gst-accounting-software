@@ -161,6 +161,7 @@ export type SalesInvoiceDependencies = {
 }
 
 export type CancelSalesInvoiceDependencies = SalesInvoiceDependencies & {
+  creditDebitNotes: Pick<CreditDebitNoteRepository, 'listByReference'>
   dashboard?: DashboardSummaryRepository
 }
 
@@ -494,6 +495,31 @@ export class InvoiceNotEditableError extends DomainError {
   }
 }
 
+export class InvoiceNotCancellableError extends DomainError {
+  constructor(message: string) {
+    super(message)
+    this.name = 'InvoiceNotCancellableError'
+  }
+}
+
+/**
+ * Money received and goods returned against an invoice. A cash sale is paid as
+ * it is billed, and cancelling it reverses that too.
+ */
+async function recordedAgainst(
+  creditDebitNotes: Pick<CreditDebitNoteRepository, 'listByReference'>,
+  invoice: SalesInvoiceRecord,
+) {
+  const notes = await creditDebitNotes.listByReference(
+    invoice.companyId,
+    invoice.id,
+  )
+  const paid =
+    invoice.paymentMode === 'credit' &&
+    !money(invoice.outstandingAmount).eq(money(invoice.totalAmount))
+  return { notes, paid }
+}
+
 /**
  * Editing cancels the invoice and posts a new one. Money or goods already
  * recorded against it would be left pointing at a cancelled document. A
@@ -512,13 +538,7 @@ export async function assertInvoiceEditable(
     : await deps.invoices.findById(input.invoiceId)
   if (!invoice || invoice.companyId !== input.companyId) return
 
-  const notes = await deps.creditDebitNotes.listByReference(
-    input.companyId,
-    input.invoiceId,
-  )
-  const paid =
-    invoice.paymentMode === 'credit' &&
-    !money(invoice.outstandingAmount).eq(money(invoice.totalAmount))
+  const { notes, paid } = await recordedAgainst(deps.creditDebitNotes, invoice)
   if (paid || notes.length > 0) throw new InvoiceNotEditableError()
 
   // The portal's bill cites the old invoice number.
@@ -551,6 +571,21 @@ export async function cancelSalesInvoice(
 
   if (invoice.status === 'cancelled') {
     throw new InvoiceAlreadyCancelledError(invoice.invoiceNumber)
+  }
+
+  // A return has already reversed part of the sale, so reversing all of it
+  // would count that part twice. A receipt would stay adjusted against a
+  // cancelled invoice instead of returning to the customer as an advance.
+  const { notes, paid } = await recordedAgainst(deps.creditDebitNotes, invoice)
+  if (notes.length > 0) {
+    throw new InvoiceNotCancellableError(
+      `This invoice has a return (credit note ${notes[0].noteNumber}) against it, so it cannot be cancelled.`,
+    )
+  }
+  if (paid) {
+    throw new InvoiceNotCancellableError(
+      'This invoice has a payment against it. Cancel the receipt first, then cancel the invoice.',
+    )
   }
 
   const originalEntry = deps.posting.findById
