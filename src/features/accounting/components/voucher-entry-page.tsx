@@ -46,7 +46,6 @@ import {
   TableHeader,
   TableRow,
 } from '#/components/ui/table.tsx'
-import { Switch } from '#/components/ui/switch.tsx'
 import { Textarea } from '#/components/ui/textarea.tsx'
 import { MasterLookup } from '#/features/app-shell/components/master-lookup.tsx'
 import { WorkspacePage } from '#/features/app-shell/components/workspace-page.tsx'
@@ -270,7 +269,6 @@ function VoucherEntryForm({
     Record<string, string>
   >({})
   const [prefillApplied, setPrefillApplied] = React.useState(false)
-  const [igstOnExport, setIgstOnExport] = React.useState(false)
   const [previewTarget, setPreviewTarget] =
     React.useState<VoucherPreviewTarget | null>(null)
   const [previewOpen, setPreviewOpen] = React.useState(false)
@@ -408,9 +406,7 @@ function VoucherEntryForm({
 
   const editQuery = useQuery({
     ...trpc.sales.getById.queryOptions(
-      companyId && editInvoiceId
-        ? { companyId, id: editInvoiceId }
-        : skipToken,
+      companyId && editInvoiceId ? { companyId, id: editInvoiceId } : skipToken,
     ),
     enabled: isSales && Boolean(editInvoiceId) && !prefillApplied,
   })
@@ -421,8 +417,7 @@ function VoucherEntryForm({
 
     const invoice = replacedInvoice
     const itemById = new Map(items.map((item) => [item.id, item]))
-    const igstPaid = Number(invoice.totalGstAmount) > 0
-    const zeroRated = isExportSupply(invoice.placeOfSupply) && !igstPaid
+    const exported = isExportSupply(invoice.placeOfSupply)
     const invoiceSeries = seriesOptions.find((entry) =>
       invoice.invoiceNumber.startsWith(`${entry}-`),
     )
@@ -430,7 +425,6 @@ function VoucherEntryForm({
     setPartyId(invoice.customerId)
     setRegion(invoice.placeOfSupply === companyState ? 'local' : 'central')
     setPlaceOfSupply(invoice.placeOfSupply)
-    setIgstOnExport(isExportSupply(invoice.placeOfSupply) && igstPaid)
     if (invoiceSeries) setSeries(invoiceSeries)
     setVoucherDate(invoice.invoiceDate)
     setPaymentMode(invoice.paymentMode)
@@ -456,9 +450,9 @@ function VoucherEntryForm({
           itemId: line.itemId,
           itemName: line.description,
           hsnCode: item?.hsnCode ?? '',
-          // An export without tax stored 0%; keep the item's own rate so
-          // that switching IGST on still works.
-          gstRate: zeroRated ? (item?.gstRate ?? line.gstRate) : line.gstRate,
+          // An export stored 0%; keep the item's own rate in case the
+          // customer is changed to one in India.
+          gstRate: exported ? (item?.gstRate ?? line.gstRate) : line.gstRate,
           unit: line.unit,
           uqc: uqcForUnit(line.unit),
           quantity: line.quantity,
@@ -602,10 +596,10 @@ function VoucherEntryForm({
   ])
 
   const chargesGst = !isSales || !company || Boolean(company.gstin?.trim())
-  // Exports are zero rated: no tax unless IGST is paid to be claimed back.
+  // Exports are billed without GST (under bond or LUT).
   const isExport =
     isSales && region === 'central' && isExportSupply(placeOfSupply)
-  const showsGst = chargesGst && (!isExport || igstOnExport)
+  const showsGst = chargesGst && !isExport
   const computedLines = lines.map((line) =>
     computeVoucherLine(
       showsGst ? line : { ...line, gstRate: '0.00' },
@@ -1151,9 +1145,7 @@ function VoucherEntryForm({
                           {stateLabel(placeOfSupply)}
                         </span>
                       </div>
-                      {showsGst ? (
-                        <SupplyRegionBadge region={region} />
-                      ) : null}
+                      {showsGst ? <SupplyRegionBadge region={region} /> : null}
                     </div>
                   ) : null}
                 </div>
@@ -1255,9 +1247,7 @@ function VoucherEntryForm({
                           {stateLabel(placeOfSupply)}
                         </span>
                       </div>
-                      {showsGst ? (
-                        <SupplyRegionBadge region={region} />
-                      ) : null}
+                      {showsGst ? <SupplyRegionBadge region={region} /> : null}
                     </div>
                   ) : null}
                 </div>
@@ -1369,7 +1359,10 @@ function VoucherEntryForm({
                       </SelectTrigger>
                       <SelectContent>
                         <SelectGroup>
-                          {supplyStates.map((state) => (
+                          {(isExportSupply(party?.stateCode)
+                            ? supplyStates
+                            : indianStates
+                          ).map((state) => (
                             <SelectItem key={state.code} value={state.code}>
                               {state.name} ({state.code})
                             </SelectItem>
@@ -1706,14 +1699,9 @@ function VoucherEntryForm({
               </Badge>
             )}
             {isExport && chargesGst ? (
-              <div className="flex items-center gap-2">
-                <Switch
-                  checked={igstOnExport}
-                  id="vch-export-igst"
-                  onCheckedChange={setIgstOnExport}
-                />
-                <Label htmlFor="vch-export-igst">Charge IGST on export</Label>
-              </div>
+              <Badge className="w-fit" role="status" variant="gst">
+                Export under LUT: no GST
+              </Badge>
             ) : null}
             <div
               className="overflow-x-auto rounded-md border border-border"
@@ -2044,7 +2032,9 @@ function VoucherEntryForm({
               {showsGst ? (
                 <>
                   <div className="flex flex-col gap-0.5">
-                    <span className="text-xs text-muted-foreground">Taxable</span>
+                    <span className="text-xs text-muted-foreground">
+                      Taxable
+                    </span>
                     <span className="text-sm font-medium tabular-nums">
                       {formatInr(totals.taxableAmount)}
                     </span>
@@ -2056,7 +2046,8 @@ function VoucherEntryForm({
                     <span className="text-sm font-medium tabular-nums">
                       {formatInr(
                         region === 'local'
-                          ? Number(totals.cgstAmount) + Number(totals.sgstAmount)
+                          ? Number(totals.cgstAmount) +
+                              Number(totals.sgstAmount)
                           : Number(totals.igstAmount),
                       )}
                     </span>

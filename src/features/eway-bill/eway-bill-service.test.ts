@@ -199,6 +199,17 @@ describe('buildChallanLines', () => {
 })
 
 describe('buildEWayBillJson', () => {
+  test('refuses an export rather than produce a wrong file', () => {
+    expect(() =>
+      buildEWayBillJson({
+        company,
+        party: { ...registeredParty, gstin: null, stateCode: '96' },
+        document: { ...invoice, placeOfSupply: '96' },
+        transport: road,
+      }),
+    ).toThrow('E-way bill files for exports are not supported yet.')
+  })
+
   test('builds the bulk-upload JSON for an inter-state invoice by road', () => {
     const json = buildEWayBillJson({
       company,
@@ -717,7 +728,11 @@ describe('recordEWayBill', () => {
       { ewbNumber: '12345' },
       /12 or 14 digits/,
     ],
-    ['a 13-digit EWB number', { ewbNumber: '3310123456789' }, /12 or 14 digits/],
+    [
+      'a 13-digit EWB number',
+      { ewbNumber: '3310123456789' },
+      /12 or 14 digits/,
+    ],
     ['validity before the EWB date', { validUntil: '2026-11-19' }, /valid/i],
     ['a bad date', { ewbDate: '20-11-2026' }, /date/i],
   ])('rejects %s', async (_label, override, message) => {

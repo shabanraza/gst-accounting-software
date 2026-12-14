@@ -14,6 +14,8 @@ import {
 import { InMemoryDashboardSummaryRepository } from '#/features/dashboard/dashboard-store.ts'
 import { InMemoryDocumentSequenceRepository } from '#/features/documents/document-sequence-store.ts'
 import { InMemoryExpenseRepository } from '#/features/expenses/expense-store.ts'
+import { recordEWayBill } from '#/features/eway-bill/eway-bill-service.ts'
+import { InMemoryEWayBillRepository } from '#/features/eway-bill/eway-bill-store.ts'
 import { createItem } from '#/features/inventory/item-service.ts'
 import {
   InMemoryItemRepository,
@@ -47,6 +49,7 @@ const context: TRPCContext = {
 }
 
 async function seed(today: string) {
+  const eWayBills = new InMemoryEWayBillRepository()
   const audit = new InMemoryAuditLogRepository()
   const ledgers = new InMemoryLedgerAccountRepository()
   const repositories: PostingRepositories = {
@@ -113,13 +116,18 @@ async function seed(today: string) {
 
   const transaction = createPostingTransaction(repositories, () => null)
   const router = createTRPCRouter({
-    sales: createSalesRouter(repositories.invoices, transaction, {
-      companies: { listByIds: async () => [company] },
-      parties: repositories.parties,
-      items: repositories.items,
-      getSecret: () => undefined,
-      rateLimiter: { take: () => true },
-    }),
+    sales: createSalesRouter(
+      repositories.invoices,
+      transaction,
+      {
+        companies: { listByIds: async () => [company] },
+        parties: repositories.parties,
+        items: repositories.items,
+        getSecret: () => undefined,
+        rateLimiter: { take: () => true },
+      },
+      eWayBills,
+    ),
     recurringInvoices: createRecurringInvoicesRouter({
       transaction,
       recurring: repositories.recurringInvoices,
@@ -161,7 +169,7 @@ async function seed(today: string) {
   } satisfies Parameters<typeof caller.sales.postInvoice>[0]
   const invoice = await caller.sales.postInvoice(request)
 
-  return { caller, audit, repositories, invoice, request }
+  return { caller, audit, repositories, invoice, request, eWayBills }
 }
 
 const owner = async () => {
@@ -177,7 +185,9 @@ const owner = async () => {
 
 /** Posts a changed copy of the seeded invoice in its place. */
 async function seedAndReissue(
-  before: (seeded: Awaited<ReturnType<typeof seed>>) => Promise<unknown> = async () => {},
+  before: (
+    seeded: Awaited<ReturnType<typeof seed>>,
+  ) => Promise<unknown> = async () => {},
 ) {
   const seeded = await seed('2026-08-05')
   await before(seeded)
@@ -215,11 +225,36 @@ describe('editing a sales invoice', () => {
       'INV-0002 posted',
     ])
     // Sale, its reversal, and the new sale.
-    expect(await repositories.posting.listByCompanyId(companyId)).toHaveLength(3)
+    expect(await repositories.posting.listByCompanyId(companyId)).toHaveLength(
+      3,
+    )
     const actions = (await audit.listByCompanyId(companyId)).map(
       (event) => event.action,
     )
     expect(actions).toContain('sales_invoice.cancelled')
+  })
+
+  test('is refused while an e-way bill is recorded against it', async () => {
+    const { reissue, repositories } = await seedAndReissue(
+      async ({ eWayBills, invoice }) =>
+        recordEWayBill(eWayBills, {
+          companyId,
+          source: { kind: 'invoice', id: invoice.id },
+          ewbNumber: '331012345678',
+          ewbDate: '2026-07-05',
+          validUntil: '2026-07-06',
+          vehicleNumber: 'MH12AB1234',
+          transportMode: 'road',
+          distanceKm: 10,
+          transporterId: '',
+          transporterName: '',
+        }),
+    )
+
+    await expect(reissue()).rejects.toThrow(
+      'Remove the e-way bill recorded against this invoice before editing it.',
+    )
+    expect(await statuses(repositories)).toEqual(['INV-0001 posted'])
   })
 
   test('is refused once money has been received against it', async () => {
@@ -260,5 +295,56 @@ describe('editing a sales invoice', () => {
 
     await expect(reissue()).rejects.toThrow('cannot be edited')
     expect(await statuses(repositories)).toEqual(['INV-0001 posted'])
+  })
+})
+
+describe('exporting', () => {
+  beforeEach(owner)
+
+  test('only a customer outside India can be billed as an export', async () => {
+    const { caller, request } = await seed('2026-08-05')
+
+    await expect(
+      caller.sales.postInvoice({
+        ...request,
+        customerStateCode: '96',
+        placeOfSupply: '96',
+      }),
+    ).rejects.toThrow(
+      'Only a customer outside India, without a GSTIN, can be billed as an export.',
+    )
+  })
+
+  test('never bills GST to the overseas buyer', async () => {
+    const { caller, request, repositories } = await seed('2026-08-05')
+    const buyer = await createParty(repositories.parties, {
+      companyId,
+      name: 'Gulf Importer',
+      partyType: 'customer',
+      gstin: null,
+      billingAddress: '7 Creek Street, Dubai, UAE',
+      stateCode: '96',
+      creditLimit: null,
+      paymentTermsDays: 30,
+      receivableAccountId: request.receivableAccountId,
+      payableAccountId: null,
+    })
+
+    const invoice = await caller.sales.postInvoice({
+      ...request,
+      companyGstin: '27AAPFU0939F1ZV',
+      companyAddressLine1: '5 Mill Lane',
+      companyCity: 'Mumbai',
+      companyPincode: '400001',
+      customerId: buyer.id,
+      customerStateCode: '96',
+      placeOfSupply: '96',
+    })
+
+    expect(invoice).toMatchObject({
+      totalGstAmount: '0.00',
+      totalAmount: '1000.00',
+      outstandingAmount: '1000.00',
+    })
   })
 })

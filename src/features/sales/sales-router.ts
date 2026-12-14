@@ -27,6 +27,7 @@ import { sendInvoiceEmail } from '#/lib/email.ts'
 
 import { TRPCError } from '@trpc/server'
 
+import type { EWayBillRepository } from '#/features/eway-bill/eway-bill-service.ts'
 import type { TRPCRouterRecord } from '@trpc/server'
 import type {
   PostingRepositories,
@@ -294,6 +295,7 @@ export const createSalesRouter = (
   invoices: SalesInvoiceRepository,
   transaction: PostingTransaction,
   sharing: InvoiceSharingDependencies,
+  eWayBills?: Pick<EWayBillRepository, 'findBySource'>,
 ) => {
   async function issueShareToken(invoice: SalesInvoiceRecord) {
     return signShareToken(
@@ -337,10 +339,13 @@ export const createSalesRouter = (
           // Editing is cancel and reissue, in one transaction, so a failure
           // leaves the original invoice as it was.
           if (input.replacesInvoiceId) {
-            await assertInvoiceEditable(tx, {
-              companyId: input.companyId,
-              invoiceId: input.replacesInvoiceId,
-            })
+            await assertInvoiceEditable(
+              { ...tx, eWayBills },
+              {
+                companyId: input.companyId,
+                invoiceId: input.replacesInvoiceId,
+              },
+            )
             await cancelSalesInvoiceWithAudit(
               tx,
               {

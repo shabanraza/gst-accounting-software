@@ -1,3 +1,4 @@
+import { isExportSupply } from '#/features/gst/export-supply.ts'
 import Decimal from 'decimal.js'
 
 import { indianStates } from '#/features/app-shell/data/india-masters.ts'
@@ -309,7 +310,8 @@ function partyLedgerXml(
       ? `<ADDRESS.LIST TYPE="String">${address.map((line) => tag('ADDRESS', line)).join('')}</ADDRESS.LIST>`
       : '',
     state ? tag('LEDSTATENAME', state) : '',
-    tag('COUNTRYNAME', 'India'),
+    // A party outside India has no country on record; leave Tally's blank.
+    isExportSupply(party.stateCode) ? '' : tag('COUNTRYNAME', 'India'),
     party.pincode?.trim() ? tag('PINCODE', party.pincode.trim()) : '',
     tag('GSTREGISTRATIONTYPE', party.gstin ? 'Regular' : 'Unregistered'),
     party.gstin ? tag('PARTYGSTIN', party.gstin) : '',
@@ -703,7 +705,12 @@ export function buildTallyXml(input: TallyExportInput): TallyExport {
           debit: amount.times(sign),
         })),
         ...(reverseCharge
-          ? [{ ledger: reverseChargeLedger(), debit: gst.negated().times(sign) }]
+          ? [
+              {
+                ledger: reverseChargeLedger(),
+                debit: gst.negated().times(sign),
+              },
+            ]
           : []),
         {
           ledger: isCredit ? salesLedger : purchaseLedger,

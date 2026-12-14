@@ -3,12 +3,16 @@ import { describe, expect, test } from 'vitest'
 import { stateLabel as formStateLabel } from '#/features/app-shell/data/india-masters.ts'
 import { stateLabel as printStateLabel } from '#/features/documents/gst-invoice-format.ts'
 import { buildVoucherPrintDocument } from '#/features/documents/voucher-print-builder.ts'
-import { exportEndorsement, isExportSupply } from '#/features/gst/export-supply.ts'
+import {
+  exportEndorsement,
+  isExportSupply,
+} from '#/features/gst/export-supply.ts'
 import {
   buildGstr1Json,
   buildGstr1Report,
 } from '#/features/gst/gstr1-report-service.ts'
 import { buildGstr3bReport } from '#/features/gst/gstr3b-report-service.ts'
+import { STATE_OPTIONS } from '#/features/tools/components/tool-fields.tsx'
 import { gstinError } from '#/features/tools/gstin-service.ts'
 
 import type { GstReportDocument } from '#/features/gst/gst-report-types.ts'
@@ -29,7 +33,9 @@ const underLut: GstReportDocument = {
   totalGstAmount: '0.00',
   totalAmount: '150000.00',
   invoiceNumber: 'INV-1',
-  rateLines: [{ gstRate: '0.00', taxableAmount: '150000.00', gstAmount: '0.00' }],
+  rateLines: [
+    { gstRate: '0.00', taxableAmount: '150000.00', gstAmount: '0.00' },
+  ],
 }
 
 const withTax: GstReportDocument = {
@@ -40,7 +46,9 @@ const withTax: GstReportDocument = {
   igstAmount: '50.00',
   totalGstAmount: '50.00',
   totalAmount: '1050.00',
-  rateLines: [{ gstRate: '5.00', taxableAmount: '1000.00', gstAmount: '50.00' }],
+  rateLines: [
+    { gstRate: '5.00', taxableAmount: '1000.00', gstAmount: '50.00' },
+  ],
 }
 
 const exportNote: GstReportDocument = {
@@ -85,9 +93,7 @@ describe('export supplies', () => {
   })
 
   test('do not make 96 a valid GSTIN state', () => {
-    expect(gstinError('96AAPFU0939F1Z0')).toBe(
-      'GSTIN state code is not valid.',
-    )
+    expect(gstinError('96AAPFU0939F1Z0')).toBe('GSTIN state code is not valid.')
   })
 })
 
@@ -192,4 +198,8 @@ describe('printed export invoice', () => {
     expect(build({ placeOfSupplyCode: '29' }).exportDeclaration).toBeNull()
     expect(build({ isBillOfSupply: true }).exportDeclaration).toBeNull()
   })
+})
+
+test('the public tools do not offer a foreign country as a state', () => {
+  expect(STATE_OPTIONS.some((state) => state.code === '96')).toBe(false)
 })
