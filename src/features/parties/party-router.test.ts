@@ -110,3 +110,28 @@ describe('party GSTIN check', () => {
     expect(updated.contactPhone).toBe('9800000000')
   })
 })
+
+describe('customers outside India', () => {
+  test('cannot have a GSTIN', async () => {
+    await expect(
+      makeCaller().parties.create({
+        ...newParty,
+        stateCode: '96',
+        gstin: '27AAPFU0939F1ZV',
+      }),
+    ).rejects.toThrow('A customer outside India cannot have a GSTIN.')
+  })
+
+  test('cannot be suppliers', async () => {
+    await expect(
+      makeCaller().parties.create({
+        ...newParty,
+        partyType: 'supplier',
+        receivableAccountId: null,
+        payableAccountId: crypto.randomUUID(),
+        stateCode: '96',
+        gstin: null,
+      }),
+    ).rejects.toThrow('Only customers can be outside India.')
+  })
+})

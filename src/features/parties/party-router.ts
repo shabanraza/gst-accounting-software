@@ -5,6 +5,7 @@ import {
   diffFields,
   recordMasterEvent,
 } from '#/features/audit/audit-service.ts'
+import { isExportSupply } from '#/features/gst/export-supply.ts'
 import {
   createParty,
   listPartiesByCompany,
@@ -32,6 +33,21 @@ const partyGstinSchema = z
 
 function assertValidGstin(gstin: string | null) {
   const message = gstinError(gstin ?? '')
+  if (message) throw new TRPCError({ code: 'BAD_REQUEST', message })
+}
+
+function assertValidExportParty(input: {
+  stateCode: string
+  partyType: string
+  gstin: string | null
+}) {
+  if (!isExportSupply(input.stateCode)) return
+  const message =
+    input.partyType !== 'customer'
+      ? 'Only customers can be outside India.'
+      : input.gstin
+        ? 'A customer outside India cannot have a GSTIN.'
+        : null
   if (message) throw new TRPCError({ code: 'BAD_REQUEST', message })
 }
 
@@ -169,6 +185,7 @@ export const createPartiesRouter = (
       .input(createPartyInputSchema)
       .mutation(async ({ ctx, input }) => {
         assertValidGstin(input.gstin)
+        assertValidExportParty(input)
         const party = await createParty(repository, input)
         await recordMasterEvent(audit, {
           companyId: party.companyId,
@@ -186,6 +203,7 @@ export const createPartiesRouter = (
         const before = await repository.findById(input.id)
         // A party imported with a bad GSTIN stays editable until it is changed.
         if (input.gstin !== before?.gstin) assertValidGstin(input.gstin)
+        assertValidExportParty(input)
         const party = await updateParty(repository, input)
         if (before) {
           await recordMasterEvent(audit, {

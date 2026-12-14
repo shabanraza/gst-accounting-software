@@ -1,6 +1,10 @@
 import Decimal from 'decimal.js'
 
 import {
+  exportEndorsement,
+  isExportSupply,
+} from '#/features/gst/export-supply.ts'
+import {
   amountInWords,
   isInterStateSupply,
   splitLineGst,
@@ -152,6 +156,12 @@ export function buildVoucherPrintDocument(
     reverseCharge: input.reverseCharge,
     isInterState,
     isBillOfSupply: input.isBillOfSupply ?? false,
+    exportDeclaration:
+      input.kind === 'sales' &&
+      !input.isBillOfSupply &&
+      isExportSupply(placeOfSupplyCode)
+        ? exportEndorsement(input.totalGstAmount)
+        : null,
     copyLabel: input.copyLabel ?? 'Original for Recipient',
     lines,
     hsnSummary,

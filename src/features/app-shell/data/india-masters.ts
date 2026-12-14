@@ -1,4 +1,5 @@
 /** Shared India GST / BUSY-style master lists for create forms. */
+import { EXPORT_STATE_CODE } from '#/features/gst/export-supply.ts'
 
 export const indianStates = [
   { code: '01', name: 'Jammu and Kashmir' },
@@ -37,6 +38,12 @@ export const indianStates = [
   { code: '36', name: 'Telangana' },
   { code: '37', name: 'Andhra Pradesh' },
   { code: '38', name: 'Ladakh' },
+] as const
+
+/** States a customer or place of supply can be: India's, or abroad. */
+export const supplyStates = [
+  ...indianStates,
+  { code: EXPORT_STATE_CODE, name: 'Outside India (export)' },
 ] as const
 
 /**
@@ -101,7 +108,7 @@ export const salesSeriesOptions = ['INV', 'TAX', 'RET'] as const
 export const purchaseSeriesOptions = ['PUR', 'EXP', 'IMP'] as const
 
 export function stateLabel(code: string) {
-  const match = indianStates.find((state) => state.code === code)
+  const match = supplyStates.find((state) => state.code === code)
   return match ? `${match.name} (${match.code})` : code
 }
 

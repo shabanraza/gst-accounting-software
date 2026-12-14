@@ -61,6 +61,19 @@ export function Gstr3bSections({
               </TableRow>
               <TableRow>
                 <TableCell className="min-w-40 whitespace-normal">
+                  (b) Outward taxable supplies (zero rated)
+                </TableCell>
+                <TableCell className="text-right">
+                  {formatInr(report?.zeroRatedSupplies.taxableValue ?? 0)}
+                </TableCell>
+                <TableCell className="text-right">
+                  {formatInr(report?.zeroRatedSupplies.igst ?? 0)}
+                </TableCell>
+                <TableCell />
+                <TableCell />
+              </TableRow>
+              <TableRow>
+                <TableCell className="min-w-40 whitespace-normal">
                   (c) Other outward supplies (nil rated, exempted)
                 </TableCell>
                 <TableCell className="text-right">

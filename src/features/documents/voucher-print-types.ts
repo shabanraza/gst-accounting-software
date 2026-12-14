@@ -79,6 +79,8 @@ export type VoucherPrintDocument = {
   reverseCharge: boolean
   isInterState: boolean
   isBillOfSupply: boolean
+  /** Rule 46 wording on an export invoice; null on domestic documents. */
+  exportDeclaration: string | null
   copyLabel: string
   lines: Array<VoucherPrintLine>
   hsnSummary: Array<VoucherPrintHsnRow>

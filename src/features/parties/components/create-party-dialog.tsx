@@ -32,12 +32,14 @@ import { Textarea } from '#/components/ui/textarea.tsx'
 import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
 import {
   indianStates,
+  supplyStates,
   paymentTermsOptions,
 } from '#/features/app-shell/data/india-masters.ts'
 import { getFormErrorMessage } from '#/features/app-shell/form-error.ts'
 import { gstinError } from '#/features/tools/gstin-service.ts'
 import { failForm } from '#/lib/form-validation.ts'
 import { isValidStateCode } from '#/features/accounting/voucher-math.ts'
+import { isExportSupply } from '#/features/gst/export-supply.ts'
 import { useTRPC } from '#/integrations/trpc/react.ts'
 import type { OpeningBalanceSide } from '#/features/parties/party-opening-balance-service.ts'
 import type {
@@ -261,6 +263,24 @@ export function CreatePartyDialog({
       return failField('party-gstin', gstinMessage)
     }
 
+    const abroad = isExportSupply(stateCode)
+    if (abroad && partyType !== 'customer') {
+      return failForm(setFormError, 'Only customers can be outside India.')
+    }
+    if (abroad && gstin.trim()) {
+      return failField(
+        'party-gstin',
+        'A customer outside India cannot have a GSTIN.',
+      )
+    }
+    // An export invoice has to show the buyer's address and country.
+    if (abroad && !(addressLine1.trim() && city.trim())) {
+      return failField(
+        !addressLine1.trim() ? 'party-addr1' : 'party-city',
+        'Address, city and country are required outside India.',
+      )
+    }
+
     const receivableAccountId = ledgerBySystemKey.customer_receivable ?? null
     const payableAccountId = ledgerBySystemKey.supplier_payable ?? null
 
@@ -451,7 +471,10 @@ export function CreatePartyDialog({
               </SelectTrigger>
               <SelectContent position="popper">
                 <SelectGroup>
-                  {indianStates.map((state) => (
+                  {(partyType === 'customer'
+                    ? supplyStates
+                    : indianStates
+                  ).map((state) => (
                     <SelectItem key={state.code} value={state.code}>
                       {state.name} ({state.code})
                     </SelectItem>
@@ -515,7 +538,7 @@ export function CreatePartyDialog({
             </div>
             <div className="flex flex-col gap-1.5">
               <Label className="text-sm" htmlFor="party-city">
-                City
+                {isExportSupply(stateCode) ? 'City and country' : 'City'}
               </Label>
               <Input
                 {...invalidProps('party-city')}

@@ -46,17 +46,20 @@ import {
   TableHeader,
   TableRow,
 } from '#/components/ui/table.tsx'
+import { Switch } from '#/components/ui/switch.tsx'
 import { Textarea } from '#/components/ui/textarea.tsx'
 import { MasterLookup } from '#/features/app-shell/components/master-lookup.tsx'
 import { WorkspacePage } from '#/features/app-shell/components/workspace-page.tsx'
 import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
 import {
   indianStates,
+  supplyStates,
   purchaseSeriesOptions,
   salesSeriesOptions,
   stateLabel,
   uqcForUnit,
 } from '#/features/app-shell/data/india-masters.ts'
+import { isExportSupply } from '#/features/gst/export-supply.ts'
 import { formatInr } from '#/lib/format-inr.ts'
 import {
   addScannedItem,
@@ -264,6 +267,7 @@ function VoucherEntryForm({
     Record<string, string>
   >({})
   const [prefillApplied, setPrefillApplied] = React.useState(false)
+  const [igstOnExport, setIgstOnExport] = React.useState(false)
   const [previewTarget, setPreviewTarget] =
     React.useState<VoucherPreviewTarget | null>(null)
   const [previewOpen, setPreviewOpen] = React.useState(false)
@@ -528,9 +532,13 @@ function VoucherEntryForm({
   ])
 
   const chargesGst = !isSales || !company || Boolean(company.gstin?.trim())
+  // Exports are zero rated: no tax unless IGST is paid to be claimed back.
+  const isExport =
+    isSales && region === 'central' && isExportSupply(placeOfSupply)
+  const showsGst = chargesGst && (!isExport || igstOnExport)
   const computedLines = lines.map((line) =>
     computeVoucherLine(
-      chargesGst ? line : { ...line, gstRate: '0.00' },
+      showsGst ? line : { ...line, gstRate: '0.00' },
       region,
       placeOfSupply,
       taxMode,
@@ -1062,7 +1070,7 @@ function VoucherEntryForm({
                           {stateLabel(placeOfSupply)}
                         </span>
                       </div>
-                      {chargesGst ? (
+                      {showsGst ? (
                         <SupplyRegionBadge region={region} />
                       ) : null}
                     </div>
@@ -1166,7 +1174,7 @@ function VoucherEntryForm({
                           {stateLabel(placeOfSupply)}
                         </span>
                       </div>
-                      {chargesGst ? (
+                      {showsGst ? (
                         <SupplyRegionBadge region={region} />
                       ) : null}
                     </div>
@@ -1280,7 +1288,7 @@ function VoucherEntryForm({
                       </SelectTrigger>
                       <SelectContent>
                         <SelectGroup>
-                          {indianStates.map((state) => (
+                          {supplyStates.map((state) => (
                             <SelectItem key={state.code} value={state.code}>
                               {state.name} ({state.code})
                             </SelectItem>
@@ -1611,6 +1619,16 @@ function VoucherEntryForm({
                 No GST: your company has no GSTIN
               </Badge>
             )}
+            {isExport && chargesGst ? (
+              <div className="flex items-center gap-2">
+                <Switch
+                  checked={igstOnExport}
+                  id="vch-export-igst"
+                  onCheckedChange={setIgstOnExport}
+                />
+                <Label htmlFor="vch-export-igst">Charge IGST on export</Label>
+              </div>
+            ) : null}
             <div
               className="overflow-x-auto rounded-md border border-border"
               data-voucher-grid
@@ -1623,10 +1641,10 @@ function VoucherEntryForm({
                     <TableHead data-voucher-col="unit">Unit</TableHead>
                     <TableHead data-voucher-col="rate">Rate</TableHead>
                     <TableHead data-voucher-col="disc">Disc%</TableHead>
-                    {chargesGst ? (
+                    {showsGst ? (
                       <TableHead data-voucher-col="taxable">Taxable</TableHead>
                     ) : null}
-                    {chargesGst ? (
+                    {showsGst ? (
                       <TableHead data-voucher-col="gst">
                         {region === 'local' ? 'GST' : 'IGST'}
                       </TableHead>
@@ -1757,7 +1775,7 @@ function VoucherEntryForm({
                           value={line.discountPercent}
                         />
                       </TableCell>
-                      {chargesGst ? (
+                      {showsGst ? (
                         <TableCell
                           className="text-sm tabular-nums"
                           data-voucher-col="taxable"
@@ -1765,7 +1783,7 @@ function VoucherEntryForm({
                           {formatInr(line.taxableAmount)}
                         </TableCell>
                       ) : null}
-                      {chargesGst ? (
+                      {showsGst ? (
                         <TableCell
                           className="text-sm tabular-nums"
                           data-voucher-col="gst"
@@ -1863,9 +1881,9 @@ function VoucherEntryForm({
             <div className="flex flex-col gap-2 text-sm sm:ml-auto sm:max-w-sm sm:w-full">
               <div className="flex flex-col gap-0.5">
                 <h2 className="text-sm font-medium">
-                  {chargesGst ? 'GST summary' : 'Bill summary'}
+                  {showsGst ? 'GST summary' : 'Bill summary'}
                 </h2>
-                {chargesGst ? (
+                {showsGst ? (
                   <p className="text-xs text-muted-foreground">
                     {region === 'local' ? 'CGST + SGST' : 'IGST'}
                   </p>
@@ -1874,13 +1892,13 @@ function VoucherEntryForm({
               <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-muted-foreground">
-                    {chargesGst ? 'Taxable' : 'Subtotal'}
+                    {showsGst ? 'Taxable' : 'Subtotal'}
                   </span>
                   <span className="font-medium tabular-nums">
                     {formatInr(totals.taxableAmount)}
                   </span>
                 </div>
-                {!chargesGst ? null : region === 'local' ? (
+                {!showsGst ? null : region === 'local' ? (
                   <>
                     <div className="flex items-center justify-between gap-3">
                       <span className="text-muted-foreground">
@@ -1937,7 +1955,7 @@ function VoucherEntryForm({
         >
           <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-end sm:gap-4">
             <div className="flex items-center justify-between gap-4 rounded-lg bg-muted/50 px-3 py-2 sm:hidden">
-              {chargesGst ? (
+              {showsGst ? (
                 <>
                   <div className="flex flex-col gap-0.5">
                     <span className="text-xs text-muted-foreground">Taxable</span>

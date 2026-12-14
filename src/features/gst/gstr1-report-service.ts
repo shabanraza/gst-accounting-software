@@ -1,5 +1,6 @@
 import Decimal from 'decimal.js'
 
+import { isExportSupply } from '#/features/gst/export-supply.ts'
 import { splitIntraStateGst } from '#/features/gst/gst-calculator.ts'
 import { summarizeHsnByRate } from '#/features/gst/hsn-summary-service.ts'
 
@@ -49,9 +50,11 @@ export type Gstr1Report = {
   b2b: Array<Gstr1Line>
   b2cl: Array<Gstr1Line>
   b2cs: Array<Gstr1B2csRow>
+  /** Table 6A: exports. */
+  exports: Array<Gstr1Line>
   /** Table 9B: credit notes to registered customers. */
   cdnr: Array<Gstr1Line>
-  /** Table 9B: credit notes to unregistered customers against B2C large invoices. */
+  /** Table 9B: credit notes to unregistered customers: B2C large and exports. */
   cdnur: Array<Gstr1Line>
   /** Table 12: HSN summary of supplies to registered customers. */
   hsnB2b: Array<Gstr1HsnRow>
@@ -266,8 +269,15 @@ export function buildGstr1Report(input: Gstr1ReportInput): Gstr1Report {
   const creditNotes = periodDocs.filter(
     (document) => document.documentType === 'credit_note',
   )
-  const b2cSales = sales.filter((document) => !document.partyGstin)
-  const b2cNotes = creditNotes.filter((document) => !document.partyGstin)
+  const isExport = (document: GstReportDocument) =>
+    isExportSupply(document.placeOfSupply)
+  const unregisteredSales = sales.filter((document) => !document.partyGstin)
+  const b2cSales = unregisteredSales.filter((document) => !isExport(document))
+  const unregisteredNotes = creditNotes.filter(
+    (document) => !document.partyGstin,
+  )
+  const b2cNotes = unregisteredNotes.filter((document) => !isExport(document))
+  const exports = unregisteredSales.filter(isExport).map(toLine)
 
   const b2b = sales.filter((document) => document.partyGstin).map(toLine)
   const b2cl = b2cSales.filter(isB2cLarge).map(toLine)
@@ -275,11 +285,14 @@ export function buildGstr1Report(input: Gstr1ReportInput): Gstr1Report {
     [...b2cSales, ...b2cNotes].filter((document) => !isB2cLarge(document)),
   )
   const cdnr = creditNotes.filter((document) => document.partyGstin).map(toLine)
-  const cdnur = b2cNotes.filter(isB2cLarge).map(toLine)
+  const cdnur = unregisteredNotes
+    .filter((document) => isExport(document) || isB2cLarge(document))
+    .map(toLine)
 
   const invoicesTaxable = sumTaxable(b2b)
     .plus(sumTaxable(b2cl))
     .plus(sumTaxable(b2cs))
+    .plus(sumTaxable(exports))
 
   return {
     companyId: input.companyId,
@@ -288,10 +301,11 @@ export function buildGstr1Report(input: Gstr1ReportInput): Gstr1Report {
     b2b,
     b2cl,
     b2cs,
+    exports,
     cdnr,
     cdnur,
     hsnB2b: summarizeHsnByRate(sales.filter((document) => document.partyGstin)),
-    hsnB2c: summarizeHsnByRate(b2cSales),
+    hsnB2c: summarizeHsnByRate(unregisteredSales),
     documentsIssued: [
       ...buildDocumentSeries('invoice', [
         ...sales.map((document) => ({
@@ -415,12 +429,14 @@ export function buildGstr1Json(report: Gstr1Report, gstin: string): string {
           itms: portalItems(line),
         }),
       ).map(([ctin, nt]) => ({ ctin, nt })),
+      exp: portalExports(report.exports),
       cdnur: report.cdnur.map((line) => ({
-        typ: 'B2CL',
+        ...(isExportSupply(line.placeOfSupply)
+          ? { typ: paymentType(line) === 'WPAY' ? 'EXPWP' : 'EXPWOP' }
+          : { typ: 'B2CL', pos: line.placeOfSupply }),
         ntty: 'C',
         nt_num: line.invoiceNumber,
         nt_dt: portalDate(line.documentDate),
-        pos: line.placeOfSupply,
         val: Number(line.totalAmount),
         itms: portalItems(line, true),
       })),
@@ -449,6 +465,32 @@ export function buildGstr1Json(report: Gstr1Report, gstin: string): string {
     null,
     2,
   )
+}
+
+/** WPAY when IGST was paid on an export, WOPAY under bond or LUT. */
+function paymentType(line: Gstr1Line) {
+  return Number(line.totalGstAmount) > 0 ? 'WPAY' : 'WOPAY'
+}
+
+function portalExports(lines: Array<Gstr1Line>) {
+  return (['WPAY', 'WOPAY'] as const)
+    .map((type) => ({
+      exp_typ: type,
+      inv: lines
+        .filter((line) => paymentType(line) === type)
+        .map((line) => ({
+          inum: line.invoiceNumber,
+          idt: portalDate(line.documentDate),
+          val: Number(line.totalAmount),
+          itms: line.rates.map((rate) => ({
+            txval: Number(rate.taxableAmount),
+            rt: Number(rate.gstRate),
+            iamt: Number(rate.igstAmount),
+            csamt: 0,
+          })),
+        })),
+    }))
+    .filter((group) => group.inv.length > 0)
 }
 
 /** Table 13 document type codes: 1 invoices for outward supply, 5 credit notes. */
