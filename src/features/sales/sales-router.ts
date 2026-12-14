@@ -4,6 +4,7 @@ import { amountSchema } from '#/lib/amount-schema.ts'
 import { recordDocumentEvent } from '#/features/audit/audit-service.ts'
 import { recordSalesSummary } from '#/features/dashboard/dashboard-summary-service.ts'
 import {
+  assertInvoiceEditable,
   cancelSalesInvoice,
   postSalesInvoice,
 } from '#/features/sales/sales-invoice-service.ts'
@@ -26,6 +27,7 @@ import { sendInvoiceEmail } from '#/lib/email.ts'
 
 import { TRPCError } from '@trpc/server'
 
+import type { EWayBillRepository } from '#/features/eway-bill/eway-bill-service.ts'
 import type { TRPCRouterRecord } from '@trpc/server'
 import type {
   PostingRepositories,
@@ -88,6 +90,7 @@ const postSalesInvoiceInputSchema = z.object({
   placeOfSupply: optionalStateCodeSchema,
   reverseCharge: z.boolean().optional(),
   invoiceNumber: z.string().min(1).optional(),
+  replacesInvoiceId: z.string().uuid().optional(),
   financialYearId: z.string().uuid().optional(),
   series: z.string().min(1).optional(),
   invoiceDate: z.string().min(1),
@@ -270,10 +273,29 @@ export async function postSalesInvoiceWithEffects(
   return invoice
 }
 
+async function cancelSalesInvoiceWithAudit(
+  tx: PostingRepositories,
+  input: { companyId: string; invoiceId: string },
+  actorUserId: string,
+) {
+  const invoice = await cancelSalesInvoice(tx, input)
+  await recordDocumentEvent(tx.audit, {
+    companyId: invoice.companyId,
+    actorUserId,
+    action: 'sales_invoice.cancelled',
+    entityType: 'sales_invoice',
+    entityId: invoice.id,
+    documentNumber: invoice.invoiceNumber,
+    amount: invoice.totalAmount,
+  })
+  return invoice
+}
+
 export const createSalesRouter = (
   invoices: SalesInvoiceRepository,
   transaction: PostingTransaction,
   sharing: InvoiceSharingDependencies,
+  eWayBills?: Pick<EWayBillRepository, 'findBySource'>,
 ) => {
   async function issueShareToken(invoice: SalesInvoiceRecord) {
     return signShareToken(
@@ -313,27 +335,39 @@ export const createSalesRouter = (
     postInvoice: capabilityProcedure('post_sales')
       .input(postSalesInvoiceInputSchema)
       .mutation(({ ctx, input }) =>
-        transaction((tx) => postSalesInvoiceWithEffects(tx, input, ctx.userId)),
+        transaction(async (tx) => {
+          // Editing is cancel and reissue, in one transaction, so a failure
+          // leaves the original invoice as it was.
+          if (input.replacesInvoiceId) {
+            await assertInvoiceEditable(
+              { ...tx, eWayBills },
+              {
+                companyId: input.companyId,
+                invoiceId: input.replacesInvoiceId,
+              },
+            )
+            await cancelSalesInvoiceWithAudit(
+              tx,
+              {
+                companyId: input.companyId,
+                invoiceId: input.replacesInvoiceId,
+              },
+              ctx.userId,
+            )
+          }
+          return postSalesInvoiceWithEffects(tx, input, ctx.userId)
+        }),
       ),
     cancelInvoice: capabilityProcedure('post_sales')
       .input(cancelSalesInvoiceInputSchema)
       .mutation(({ ctx, input }) =>
-        transaction(async (tx) => {
-          const invoice = await cancelSalesInvoice(tx, {
-            companyId: input.companyId,
-            invoiceId: input.id,
-          })
-          await recordDocumentEvent(tx.audit, {
-            companyId: invoice.companyId,
-            actorUserId: ctx.userId,
-            action: 'sales_invoice.cancelled',
-            entityType: 'sales_invoice',
-            entityId: invoice.id,
-            documentNumber: invoice.invoiceNumber,
-            amount: invoice.totalAmount,
-          })
-          return invoice
-        }),
+        transaction((tx) =>
+          cancelSalesInvoiceWithAudit(
+            tx,
+            { companyId: input.companyId, invoiceId: input.id },
+            ctx.userId,
+          ),
+        ),
       ),
     emailInvoice: capabilityProcedure('post_sales')
       .input(emailInvoiceInputSchema)

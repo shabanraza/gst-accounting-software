@@ -89,6 +89,8 @@ const postingTransaction = createPostingTransaction({
   audit: auditLogRepository,
 })
 
+const eWayBillRepository = createEWayBillRepository()
+
 export const trpcRouter = createTRPCRouter({
   health: {
     ping: publicProcedure.query(() => ({ ok: true })),
@@ -136,13 +138,21 @@ export const trpcRouter = createTRPCRouter({
     stockStore,
     itemRepository,
   ),
-  sales: createSalesRouter(salesInvoiceRepository, postingTransaction, {
-    companies: companyRepository,
-    parties: partyRepository,
-    items: itemRepository,
-    getSecret: () => process.env.INVOICE_LINK_SECRET,
-    rateLimiter: createFixedWindowRateLimiter({ limit: 30, windowMs: 60_000 }),
-  }),
+  sales: createSalesRouter(
+    salesInvoiceRepository,
+    postingTransaction,
+    {
+      companies: companyRepository,
+      parties: partyRepository,
+      items: itemRepository,
+      getSecret: () => process.env.INVOICE_LINK_SECRET,
+      rateLimiter: createFixedWindowRateLimiter({
+        limit: 30,
+        windowMs: 60_000,
+      }),
+    },
+    eWayBillRepository,
+  ),
   recurringInvoices: createRecurringInvoicesRouter({
     transaction: postingTransaction,
     recurring: recurringInvoiceRepository,
@@ -242,7 +252,7 @@ export const trpcRouter = createTRPCRouter({
     documentSequenceRepository,
   ),
   eWayBills: createEWayBillRouter({
-    eWayBills: createEWayBillRepository(),
+    eWayBills: eWayBillRepository,
     invoices: salesInvoiceRepository,
     salesDocuments: salesDocumentRepository,
     companies: companyRepository,

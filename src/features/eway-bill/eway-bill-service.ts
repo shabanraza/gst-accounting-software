@@ -1,3 +1,4 @@
+import { isExportSupply } from '#/features/gst/export-supply.ts'
 import Decimal from 'decimal.js'
 
 import { uqcForUnit } from '#/features/app-shell/data/india-masters.ts'
@@ -316,6 +317,11 @@ export function buildEWayBillJson(input: {
   // By road the LR number is optional, and its date goes with it.
   const sendTransportDoc =
     transportDocNumber !== '' && ISO_DATE.test(transport.transportDocDate)
+
+  // Exports need their own supply type, port and country codes.
+  if (isExportSupply(document.placeOfSupply)) {
+    invalid('E-way bill files for exports are not supported yet.')
+  }
 
   let subSupplyType = 1
   let subSupplyDesc = ''

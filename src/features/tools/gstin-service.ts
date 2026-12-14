@@ -1,3 +1,4 @@
+import { isExportSupply } from '#/features/gst/export-supply.ts'
 import { GST_STATE_NAMES } from '#/features/documents/gst-invoice-format.ts'
 
 const CHARSET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'
@@ -52,7 +53,10 @@ export function validateGstin(input: string): GstinResult {
 
   const stateCode = gstin.slice(0, 2)
   const stateName = GST_STATE_NAMES[stateCode]
-  if (!stateName) return { valid: false, reason: 'state' }
+  // A foreign country is a place of supply, never a registration state.
+  if (!stateName || isExportSupply(stateCode)) {
+    return { valid: false, reason: 'state' }
+  }
 
   const expectedCheckDigit = gstinCheckDigit(gstin.slice(0, 14))
   if (expectedCheckDigit !== gstin.charAt(14)) {

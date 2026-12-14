@@ -43,6 +43,7 @@ export const GST_STATE_NAMES: Record<string, string> = {
   '36': 'Telangana',
   '37': 'Andhra Pradesh',
   '38': 'Ladakh',
+  '96': 'Foreign Country',
   '97': 'Other Territory',
   '99': 'Centre Jurisdiction',
 }

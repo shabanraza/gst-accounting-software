@@ -233,6 +233,17 @@ describe('buildTallyXml masters', () => {
     expect(text(supplier, 'LEDSTATENAME')).toBe('Gujarat')
   })
 
+  test('does not call a customer outside India an Indian party', () => {
+    const input = baseInput()
+    const [first] = input.parties
+    const { masters } = buildTallyXml({
+      ...input,
+      parties: [{ ...first, gstin: null, stateCode: '96' }],
+    })
+
+    expect(masters).not.toContain('<COUNTRYNAME>India</COUNTRYNAME>')
+  })
+
   test('maps GST ledgers to Duties & Taxes and accounts to Tally groups', () => {
     for (const name of [
       'Output CGST',

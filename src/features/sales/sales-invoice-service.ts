@@ -2,6 +2,7 @@ import { DomainError } from '#/lib/domain-error.ts'
 import Decimal from 'decimal.js'
 
 import { postLedgerEntry } from '#/features/accounting/posting-engine.ts'
+import { isExportSupply } from '#/features/gst/export-supply.ts'
 import {
   calculateGst,
   calculateInclusiveGst,
@@ -27,6 +28,8 @@ import type { PartyRepository } from '#/features/parties/party-service.ts'
 import type { InvoicePartySnapshot } from '#/features/gst/tax-invoice-compliance.ts'
 
 import type { ListQueryOptions } from '#/lib/list-query.ts'
+import type { CreditDebitNoteRepository } from '#/features/returns/credit-debit-note-service.ts'
+import type { EWayBillRepository } from '#/features/eway-bill/eway-bill-service.ts'
 
 export type PaymentMode = 'credit' | 'cash'
 export type PaymentStatus = 'Paid' | 'Part paid' | 'Pending'
@@ -218,8 +221,13 @@ export async function postSalesInvoice(
   const taxMode = input.taxMode ?? 'exclusive'
   // An explicitly blank GSTIN means the company is unregistered and must not
   // collect GST; undefined keeps legacy callers on the registered path.
+  // Exports are billed without GST (under bond or LUT).
+  const isExport = isExportSupply(
+    input.placeOfSupply ?? input.customerStateCode,
+  )
   const chargesGst =
-    input.companyGstin === undefined || Boolean(input.companyGstin?.trim())
+    !isExport &&
+    (input.companyGstin === undefined || Boolean(input.companyGstin?.trim()))
   let taxableTotal = new Decimal(0)
   let gstTotal = new Decimal(0)
   let cogsTotal = new Decimal(0)
@@ -240,7 +248,10 @@ export async function postSalesInvoice(
     // An inclusive price keeps taxable + GST equal to the price entered.
     const gst =
       taxMode === 'inclusive' && gstRate.gt(0)
-        ? calculateInclusiveGst({ inclusiveAmount: formatMoney(net), ...supply })
+        ? calculateInclusiveGst({
+            inclusiveAmount: formatMoney(net),
+            ...supply,
+          })
         : calculateGst({ taxableAmount: formatMoney(net), ...supply })
 
     taxableTotal = taxableTotal.plus(money(gst.taxableAmount))
@@ -279,6 +290,13 @@ export async function postSalesInvoice(
   const customer = await deps.parties.findById(input.customerId)
   if (!customer) {
     throw new Error(`Customer not found: ${input.customerId}`)
+  }
+
+  if (
+    isExport &&
+    (!isExportSupply(customer.stateCode) || customer.gstin?.trim())
+  ) {
+    throw new ExportCustomerError()
   }
 
   const partySnapshot = buildInvoicePartySnapshot(customer)
@@ -450,6 +468,63 @@ export class InvoiceAlreadyCancelledError extends DomainError {
   constructor(invoiceNumber: string) {
     super(`Sales invoice ${invoiceNumber} is already cancelled`)
     this.name = 'InvoiceAlreadyCancelledError'
+  }
+}
+
+export class ExportCustomerError extends DomainError {
+  constructor() {
+    super(
+      'Only a customer outside India, without a GSTIN, can be billed as an export.',
+    )
+    this.name = 'ExportCustomerError'
+  }
+}
+
+export class InvoiceNotEditableError extends DomainError {
+  constructor(
+    message = 'This invoice has a payment or return against it, so it cannot be edited.',
+  ) {
+    super(message)
+    this.name = 'InvoiceNotEditableError'
+  }
+}
+
+/**
+ * Editing cancels the invoice and posts a new one. Money or goods already
+ * recorded against it would be left pointing at a cancelled document. A
+ * cancelled or foreign invoice is refused by the cancellation itself.
+ */
+export async function assertInvoiceEditable(
+  deps: {
+    invoices: SalesInvoiceRepository
+    creditDebitNotes: Pick<CreditDebitNoteRepository, 'listByReference'>
+    eWayBills?: Pick<EWayBillRepository, 'findBySource'>
+  },
+  input: CancelSalesInvoiceInput,
+) {
+  const invoice = deps.invoices.lockById
+    ? await deps.invoices.lockById(input.invoiceId)
+    : await deps.invoices.findById(input.invoiceId)
+  if (!invoice || invoice.companyId !== input.companyId) return
+
+  const notes = await deps.creditDebitNotes.listByReference(
+    input.companyId,
+    input.invoiceId,
+  )
+  const paid =
+    invoice.paymentMode === 'credit' &&
+    !money(invoice.outstandingAmount).eq(money(invoice.totalAmount))
+  if (paid || notes.length > 0) throw new InvoiceNotEditableError()
+
+  // The portal's bill cites the old invoice number.
+  const eWayBill = await deps.eWayBills?.findBySource(input.companyId, {
+    kind: 'invoice',
+    id: input.invoiceId,
+  })
+  if (eWayBill) {
+    throw new InvoiceNotEditableError(
+      'Remove the e-way bill recorded against this invoice before editing it.',
+    )
   }
 }
 

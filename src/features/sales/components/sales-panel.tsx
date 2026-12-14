@@ -11,6 +11,7 @@ import {
   BanIcon,
   EyeIcon,
   PlusIcon,
+  PencilIcon,
   PrinterIcon,
   Repeat2Icon,
   TruckIcon,
@@ -305,6 +306,24 @@ export function SalesPanel({
                           </TooltipTrigger>
                           <TooltipContent>Print</TooltipContent>
                         </Tooltip>
+                        {row.status === 'cancelled' ||
+                        (row.paymentMode === 'credit' &&
+                          row.outstandingAmount !== row.totalAmount) ? null : (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button asChild size="icon-sm" variant="ghost">
+                                <Link
+                                  search={{ edit: row.id }}
+                                  to="/app/sales/new"
+                                >
+                                  <PencilIcon />
+                                  <span className="sr-only">Edit invoice</span>
+                                </Link>
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>Edit</TooltipContent>
+                          </Tooltip>
+                        )}
                         {row.status === 'cancelled' ? null : (
                           <Tooltip>
                             <TooltipTrigger asChild>

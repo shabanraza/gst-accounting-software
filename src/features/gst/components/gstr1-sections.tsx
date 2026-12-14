@@ -314,6 +314,13 @@ export function Gstr1Sections({ report }: { report: Gstr1Report | undefined }) {
         </CardContent>
       </Card>
       <DocumentSection
+        documentLabel="Invoice"
+        emptyLabel="No exports in period."
+        lines={report?.exports ?? []}
+        showParty
+        title="6A · Exports"
+      />
+      <DocumentSection
         documentLabel="Credit note"
         emptyLabel="No credit notes to registered customers in period."
         lines={report?.cdnr ?? []}
@@ -322,7 +329,7 @@ export function Gstr1Sections({ report }: { report: Gstr1Report | undefined }) {
       />
       <DocumentSection
         documentLabel="Credit note"
-        emptyLabel="No credit notes against B2C large invoices in period."
+        emptyLabel="No credit notes against B2C large or export invoices in period."
         lines={report?.cdnur ?? []}
         showParty={false}
         title="9B · Credit notes (unregistered)"

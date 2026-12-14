@@ -1,5 +1,7 @@
 import Decimal from 'decimal.js'
 
+import { isExportSupply } from '#/features/gst/export-supply.ts'
+
 import type {
   GstReportDocument,
   GstReportPeriodInput,
@@ -18,6 +20,8 @@ export type Gstr3bReport = {
   outwardTaxableValue: string
   /** Table 3.1(a): outward taxable supplies, net of credit notes. */
   outwardTaxableSupplies: Gstr3bTaxSplit & { taxableValue: string }
+  /** Table 3.1(b): exports, with or without IGST, net of credit notes. */
+  zeroRatedSupplies: { taxableValue: string; igst: string }
   /** Table 3.1(c): 0% rated sales, net of credit notes. */
   nilRatedExemptValue: string
   /** Table 3.1(d): inward supplies liable to reverse charge, net of debit notes. */
@@ -105,19 +109,23 @@ export function buildGstr3bReport(input: GstReportPeriodInput): Gstr3bReport {
   )
 
   const outward = emptyTotals()
+  const exported = emptyTotals()
   const itc = emptyTotals()
   const reverseCharge = emptyTotals()
   let nilRated = new Decimal(0)
 
   for (const document of periodDocs) {
-    if (document.documentType === 'sales_invoice') {
-      addDocument(outward, document, 1)
-      nilRated = nilRated.plus(nilRatedTaxable(document))
-    }
-
-    if (document.documentType === 'credit_note') {
-      addDocument(outward, document, -1)
-      nilRated = nilRated.minus(nilRatedTaxable(document))
+    if (
+      document.documentType === 'sales_invoice' ||
+      document.documentType === 'credit_note'
+    ) {
+      const sign = document.documentType === 'sales_invoice' ? 1 : -1
+      if (isExportSupply(document.placeOfSupply)) {
+        addDocument(exported, document, sign)
+      } else {
+        addDocument(outward, document, sign)
+        nilRated = nilRated.plus(nilRatedTaxable(document).times(sign))
+      }
     }
 
     const inward = document.reverseCharge ? reverseCharge : itc
@@ -130,7 +138,7 @@ export function buildGstr3bReport(input: GstReportPeriodInput): Gstr3bReport {
     }
   }
 
-  const outputGst = outward.totalGst
+  const outputGst = outward.totalGst.plus(exported.totalGst)
   const reverseChargeTax = reverseCharge.totalGst
   const inputGst = itc.totalGst.plus(reverseChargeTax)
 
@@ -138,10 +146,14 @@ export function buildGstr3bReport(input: GstReportPeriodInput): Gstr3bReport {
     companyId: input.companyId,
     periodStart: input.periodStart,
     periodEnd: input.periodEnd,
-    outwardTaxableValue: outward.taxable.toFixed(2),
+    outwardTaxableValue: outward.taxable.plus(exported.taxable).toFixed(2),
     outwardTaxableSupplies: {
       taxableValue: outward.taxable.minus(nilRated).toFixed(2),
       ...taxSplit(outward),
+    },
+    zeroRatedSupplies: {
+      taxableValue: exported.taxable.toFixed(2),
+      igst: exported.igst.toFixed(2),
     },
     nilRatedExemptValue: nilRated.toFixed(2),
     inwardReverseCharge: {

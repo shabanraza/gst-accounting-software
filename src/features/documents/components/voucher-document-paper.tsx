@@ -525,6 +525,11 @@ export function VoucherDocumentPaper({
                 {company.invoiceTerms?.trim() ||
                   'Goods once sold will not be taken back. Interest @18% p.a. on overdue bills. Subject to local jurisdiction.'}
               </p>
+              {document.exportDeclaration ? (
+                <p className="mt-1 text-[10px] font-semibold">
+                  {document.exportDeclaration}
+                </p>
+              ) : null}
               {showTax ? (
                 <p className="mt-1 text-[10px]">
                   Reverse Charge: {document.reverseCharge ? 'Yes' : 'No'}

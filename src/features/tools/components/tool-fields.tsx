@@ -12,7 +12,8 @@ import { GST_STATE_NAMES } from '#/features/documents/gst-invoice-format.ts'
 import { cn } from '#/lib/utils.ts'
 
 export const STATE_OPTIONS = Object.entries(GST_STATE_NAMES)
-  .filter(([code]) => code !== '28' && code !== '99')
+  // '96' is a foreign country; these tools do not handle exports.
+  .filter(([code]) => !['28', '96', '99'].includes(code))
   .map(([code, name]) => ({ code, name }))
   .sort((a, b) => a.name.localeCompare(b.name))
 
