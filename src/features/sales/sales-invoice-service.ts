@@ -27,6 +27,7 @@ import type { PartyRepository } from '#/features/parties/party-service.ts'
 import type { InvoicePartySnapshot } from '#/features/gst/tax-invoice-compliance.ts'
 
 import type { ListQueryOptions } from '#/lib/list-query.ts'
+import type { CreditDebitNoteRepository } from '#/features/returns/credit-debit-note-service.ts'
 
 export type PaymentMode = 'credit' | 'cash'
 export type PaymentStatus = 'Paid' | 'Part paid' | 'Pending'
@@ -451,6 +452,42 @@ export class InvoiceAlreadyCancelledError extends DomainError {
     super(`Sales invoice ${invoiceNumber} is already cancelled`)
     this.name = 'InvoiceAlreadyCancelledError'
   }
+}
+
+export class InvoiceNotEditableError extends DomainError {
+  constructor() {
+    super(
+      'This invoice has a payment or return against it, so it cannot be edited.',
+    )
+    this.name = 'InvoiceNotEditableError'
+  }
+}
+
+/**
+ * Editing cancels the invoice and posts a new one. Money or goods already
+ * recorded against it would be left pointing at a cancelled document. A
+ * cancelled or foreign invoice is refused by the cancellation itself.
+ */
+export async function assertInvoiceEditable(
+  deps: {
+    invoices: SalesInvoiceRepository
+    creditDebitNotes: Pick<CreditDebitNoteRepository, 'listByReference'>
+  },
+  input: CancelSalesInvoiceInput,
+) {
+  const invoice = deps.invoices.lockById
+    ? await deps.invoices.lockById(input.invoiceId)
+    : await deps.invoices.findById(input.invoiceId)
+  if (!invoice || invoice.companyId !== input.companyId) return
+
+  const notes = await deps.creditDebitNotes.listByReference(
+    input.companyId,
+    input.invoiceId,
+  )
+  const paid =
+    invoice.paymentMode === 'credit' &&
+    !money(invoice.outstandingAmount).eq(money(invoice.totalAmount))
+  if (paid || notes.length > 0) throw new InvoiceNotEditableError()
 }
 
 export async function cancelSalesInvoice(

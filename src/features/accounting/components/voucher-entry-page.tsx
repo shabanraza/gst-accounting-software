@@ -107,6 +107,8 @@ import type { PartyRecord } from '#/features/parties/party-service.ts'
 type SalesVoucherProps = {
   mode: 'sales' | 'purchase'
   sourceDocumentId?: string
+  /** A sales invoice to cancel and reissue with the changes made here. */
+  editInvoiceId?: string
   sourceGrnId?: string
   gstr2bPrefill?: {
     supplierGstin?: string
@@ -186,6 +188,7 @@ export function VoucherEntryPage(props: SalesVoucherProps) {
 function VoucherEntryForm({
   mode,
   sourceDocumentId,
+  editInvoiceId,
   sourceGrnId,
   gstr2bPrefill,
   onCreateAnother,
@@ -402,6 +405,72 @@ function VoucherEntryForm({
     ),
     enabled: isSales && Boolean(sourceDocumentId) && !prefillApplied,
   })
+
+  const editQuery = useQuery({
+    ...trpc.sales.getById.queryOptions(
+      companyId && editInvoiceId
+        ? { companyId, id: editInvoiceId }
+        : skipToken,
+    ),
+    enabled: isSales && Boolean(editInvoiceId) && !prefillApplied,
+  })
+  const replacedInvoice = editQuery.data
+
+  React.useEffect(() => {
+    if (prefillApplied || !replacedInvoice || items.length === 0) return
+
+    const invoice = replacedInvoice
+    const itemById = new Map(items.map((item) => [item.id, item]))
+    const igstPaid = Number(invoice.totalGstAmount) > 0
+    const zeroRated = isExportSupply(invoice.placeOfSupply) && !igstPaid
+    const invoiceSeries = seriesOptions.find((entry) =>
+      invoice.invoiceNumber.startsWith(`${entry}-`),
+    )
+
+    setPartyId(invoice.customerId)
+    setRegion(invoice.placeOfSupply === companyState ? 'local' : 'central')
+    setPlaceOfSupply(invoice.placeOfSupply)
+    setIgstOnExport(isExportSupply(invoice.placeOfSupply) && igstPaid)
+    if (invoiceSeries) setSeries(invoiceSeries)
+    setVoucherDate(invoice.invoiceDate)
+    setPaymentMode(invoice.paymentMode)
+    setTaxMode(invoice.taxMode)
+    setDueDate(invoice.dueDate)
+    setPoReference(invoice.poReference)
+    setTransportMode(invoice.transportMode)
+    setVehicleNo(invoice.vehicleNo)
+    setLrNumber(invoice.lrNumber)
+    setChallanRef(invoice.challanRef)
+    setNarration(invoice.narration)
+    setFreight(invoice.freight)
+    setPacking(invoice.packing)
+    setRoundOff(invoice.roundOff)
+    setBillDiscountMode('amount')
+    setBillDiscountInput(invoice.billDiscount)
+    if (invoice.godownName) setGodown(invoice.godownName)
+    setLines([
+      ...invoice.lines.map((line) => {
+        const item = itemById.get(line.itemId)
+        return {
+          key: crypto.randomUUID(),
+          itemId: line.itemId,
+          itemName: line.description,
+          hsnCode: item?.hsnCode ?? '',
+          // An export without tax stored 0%; keep the item's own rate so
+          // that switching IGST on still works.
+          gstRate: zeroRated ? (item?.gstRate ?? line.gstRate) : line.gstRate,
+          unit: line.unit,
+          uqc: uqcForUnit(line.unit),
+          quantity: line.quantity,
+          rate: line.rate,
+          discountPercent: line.discountPercent,
+          godownName: line.godownName ?? godown,
+        }
+      }),
+      emptyVoucherLine(godown),
+    ])
+    setPrefillApplied(true)
+  }, [replacedInvoice, items, companyState, godown, prefillApplied])
 
   const grnDraftQuery = useQuery({
     ...trpc.purchaseGrns.buildBillDraft.queryOptions(
@@ -791,6 +860,10 @@ function VoucherEntryForm({
 
     try {
       if (isSales) {
+        if (editInvoiceId && !prefillApplied) {
+          reportSaveError('The invoice to edit has not loaded yet.')
+          return
+        }
         const gstPartyState = partyStateForRegion(
           region,
           resolvedPlaceOfSupply,
@@ -838,6 +911,7 @@ function VoucherEntryForm({
           cashAccountId,
           cogsAccountId,
           stockAccountId,
+          replacesInvoiceId: editInvoiceId,
           lines: filledLines.map((line) => ({
             itemId: line.itemId,
             description: line.itemName,
@@ -1016,7 +1090,13 @@ function VoucherEntryForm({
           </Link>
         </Button>
       }
-      title={isSales ? 'New sales invoice' : 'New purchase bill'}
+      title={
+        editInvoiceId
+          ? 'Edit sales invoice'
+          : isSales
+            ? 'New sales invoice'
+            : 'New purchase bill'
+      }
     >
       <form
         className="flex flex-col gap-4 pb-[calc(5.75rem+env(safe-area-inset-bottom,0px))] sm:pb-24"
@@ -1614,6 +1694,11 @@ function VoucherEntryForm({
                 </Button>
               </div>
             </div>
+            {replacedInvoice ? (
+              <Badge className="w-fit" role="status" variant="info">
+                Replaces {replacedInvoice.invoiceNumber}
+              </Badge>
+            ) : null}
             {chargesGst ? null : (
               <Badge className="w-fit" role="status" variant="warning">
                 No GST: your company has no GSTIN
