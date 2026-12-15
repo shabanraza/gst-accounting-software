@@ -172,6 +172,8 @@ async function seed() {
     authorizedSignatory: '',
     logoUrl: '',
     invoiceTerms: '',
+    upiId: '',
+    invoiceTemplate: 'classic',
     createdAt: new Date(),
   })
 

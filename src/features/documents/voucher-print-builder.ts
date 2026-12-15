@@ -4,6 +4,7 @@ import {
   exportEndorsement,
   isExportSupply,
 } from '#/features/gst/export-supply.ts'
+import { parseInvoiceTemplate } from '#/features/documents/invoice-template.ts'
 import {
   amountInWords,
   isInterStateSupply,
@@ -163,6 +164,7 @@ export function buildVoucherPrintDocument(
         ? exportEndorsement(input.totalGstAmount)
         : null,
     copyLabel: input.copyLabel ?? 'Original for Recipient',
+    invoiceTemplate: parseInvoiceTemplate(input.company.invoiceTemplate),
     lines,
     hsnSummary,
     freight: input.freight,

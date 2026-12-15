@@ -14,6 +14,7 @@ import {
 } from '#/components/ui/sheet.tsx'
 import { VoucherDocumentPaper } from '#/features/documents/components/voucher-document-paper.tsx'
 import { InvoiceShareActions } from '#/features/documents/components/invoice-share-actions.tsx'
+import { InvoiceTemplateControl } from '#/features/documents/components/invoice-template-control.tsx'
 import { VoucherPrintToolbar } from '#/features/documents/components/voucher-print-toolbar.tsx'
 import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
 import { buildInvoicePrintDocument } from '#/features/sales/invoice-print-service.ts'
@@ -23,6 +24,8 @@ import {
   toPrintParty,
 } from '#/features/documents/voucher-print-mappers.ts'
 import { useTRPC } from '#/integrations/trpc/react.ts'
+
+import type { InvoiceTemplate } from '#/features/documents/invoice-template.ts'
 
 export type VoucherPreviewTarget =
   | { kind: 'sales'; id: string; number: string }
@@ -128,6 +131,16 @@ export function VoucherPreviewSheet({
     target,
   ])
 
+  // A pick applies to the voucher it was made on; the next one starts from the default.
+  const [chosen, setChosen] = React.useState<{
+    key: string
+    template: InvoiceTemplate
+  } | null>(null)
+  const targetKey = target ? `${target.kind}:${target.id}` : ''
+  const savedTemplate = company?.invoiceTemplate ?? printDocument?.invoiceTemplate
+  const template =
+    chosen?.key === targetKey ? chosen.template : (savedTemplate ?? 'classic')
+
   const isLoading =
     !printDocument &&
     (salesQuery.isLoading ||
@@ -177,10 +190,21 @@ export function VoucherPreviewSheet({
 
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="shrink-0 border-b px-6 py-3">
-            <VoucherPrintToolbar
-              fullPageHref={fullPageHref}
-              pdfHref={pdfHref}
-            />
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <VoucherPrintToolbar
+                fullPageHref={fullPageHref}
+                pdfHref={pdfHref}
+              />
+              {printDocument ? (
+                <InvoiceTemplateControl
+                  onValueChange={(next) =>
+                    setChosen({ key: targetKey, template: next })
+                  }
+                  savedTemplate={savedTemplate ?? 'classic'}
+                  value={template}
+                />
+              ) : null}
+            </div>
           </div>
 
           <div className="flex min-h-0 flex-1 justify-center overflow-y-auto bg-background px-4 py-6 sm:px-6 sm:py-8">
@@ -193,6 +217,7 @@ export function VoucherPreviewSheet({
                 <VoucherDocumentPaper
                   className="h-full min-h-0 overflow-y-auto shadow-(--elevation-1) print:h-auto print:overflow-visible"
                   document={printDocument}
+                  template={template}
                 />
               </div>
             ) : (

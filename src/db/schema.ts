@@ -111,6 +111,7 @@ export const companies = pgTable(
     logoUrl: text('logo_url').notNull().default(''),
     invoiceTerms: text('invoice_terms').notNull().default(''),
     upiId: text('upi_id').notNull().default(''),
+    invoiceTemplate: text('invoice_template').notNull().default('classic'),
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   (table) => [

@@ -1,11 +1,15 @@
-import { describe, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 
 import { InMemoryAuditLogRepository } from '#/features/audit/audit-store.ts'
 import { InMemoryLedgerAccountRepository } from '#/features/accounting/ledger-account-store.ts'
 import { createCompaniesRouter } from '#/features/companies/company-router.ts'
 import { InMemoryCompanyRepository } from '#/features/companies/company-store.ts'
 import { InMemoryFinancialYearRepository } from '#/features/companies/financial-year-store.ts'
-import { InMemoryMembershipRepository } from '#/features/companies/membership-store.ts'
+import {
+  InMemoryMembershipRepository,
+  membershipRepository,
+  resetMembershipRepositoryForTests,
+} from '#/features/companies/membership-store.ts'
 import { InMemoryGodownRepository } from '#/features/inventory/godown-store.ts'
 import { createTRPCRouter } from '#/integrations/trpc/init.ts'
 
@@ -148,5 +152,86 @@ describe('companies router', () => {
     expect(Object.keys(first.ledgerBySystemKey).length).toBe(
       Object.keys(second.ledgerBySystemKey).length,
     )
+  })
+
+  describe('invoice template', () => {
+    const profileInput = (companyId: string) => ({
+      companyId,
+      addressLine1: 'Shop 4, Station Road',
+      addressLine2: '',
+      city: 'Pune',
+      pincode: '411001',
+      pan: '',
+      contactPhone: '',
+      contactEmail: '',
+      bankName: '',
+      bankAccountNumber: '',
+      bankIfsc: '',
+      authorizedSignatory: '',
+      logoUrl: '',
+      invoiceTerms: '',
+    })
+
+    // Company-scoped procedures read memberships from the shared repository.
+    beforeEach(() => {
+      resetMembershipRepositoryForTests()
+    })
+
+    const setup = async () => {
+      const userId = crypto.randomUUID()
+      const caller = appRouter().createCaller(testContext(userId))
+      const { company } = await caller.companies.createWithSetup({
+        legalName: 'Shaban Textiles Private Limited',
+        tradeName: 'Shaban Textiles',
+        gstin: null,
+        stateCode: '27',
+        financialYearStart: '2026-04-01',
+        businessType: 'wholesale',
+      })
+      await membershipRepository.create({
+        id: crypto.randomUUID(),
+        companyId: company.id,
+        userId,
+        role: 'owner',
+        createdAt: new Date(),
+      })
+      return { caller, companyId: company.id }
+    }
+
+    test('persists the chosen template', async () => {
+      const { caller, companyId } = await setup()
+
+      const updated = await caller.companies.updateProfile({
+        ...profileInput(companyId),
+        invoiceTemplate: 'modern',
+      })
+
+      expect(updated?.invoiceTemplate).toBe('modern')
+    })
+
+    test('keeps the saved template when the field is omitted', async () => {
+      const { caller, companyId } = await setup()
+      await caller.companies.updateProfile({
+        ...profileInput(companyId),
+        invoiceTemplate: 'compact',
+      })
+
+      const updated = await caller.companies.updateProfile(
+        profileInput(companyId),
+      )
+
+      expect(updated?.invoiceTemplate).toBe('compact')
+    })
+
+    test('rejects an unknown template', async () => {
+      const { caller, companyId } = await setup()
+
+      await expect(
+        caller.companies.updateProfile({
+          ...profileInput(companyId),
+          invoiceTemplate: 'fancy' as never,
+        }),
+      ).rejects.toThrow()
+    })
   })
 })

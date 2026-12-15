@@ -1,3 +1,5 @@
+import type { InvoiceTemplate } from '#/features/documents/invoice-template.ts'
+
 export type VoucherPrintPartyInfo = {
   name: string
   gstin: string | null
@@ -28,6 +30,8 @@ export type VoucherPrintCompanyInfo = {
   logoUrl?: string
   invoiceTerms?: string
   upiId?: string
+  /** The company's default invoice layout. */
+  invoiceTemplate?: InvoiceTemplate
 }
 
 export type VoucherPrintLine = {
@@ -82,6 +86,8 @@ export type VoucherPrintDocument = {
   /** Rule 46 wording on an export invoice; null on domestic documents. */
   exportDeclaration: string | null
   copyLabel: string
+  /** Layout the company prints with by default. */
+  invoiceTemplate: InvoiceTemplate
   lines: Array<VoucherPrintLine>
   hsnSummary: Array<VoucherPrintHsnRow>
   freight: string

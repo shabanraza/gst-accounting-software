@@ -32,6 +32,7 @@ export function toPrintCompany(
     logoUrl: company.logoUrl,
     invoiceTerms: company.invoiceTerms,
     upiId: company.upiId,
+    invoiceTemplate: company.invoiceTemplate,
   }
 }
 

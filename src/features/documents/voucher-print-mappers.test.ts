@@ -29,6 +29,7 @@ function makeCompany(): CompanyRecord {
     logoUrl: '',
     invoiceTerms: '',
     upiId: '',
+    invoiceTemplate: 'classic',
     financialYearStart: '2026-04-01',
     createdAt: new Date('2026-01-01'),
   }
@@ -61,6 +62,14 @@ function makeParty(): PartyRecord {
 }
 
 describe('voucher print mappers', () => {
+  test('carries the company invoice template', () => {
+    expect(toPrintCompany(makeCompany()).invoiceTemplate).toBe('classic')
+    expect(
+      toPrintCompany({ ...makeCompany(), invoiceTemplate: 'thermal' })
+        .invoiceTemplate,
+    ).toBe('thermal')
+  })
+
   test('maps company address lines for tax invoice header', () => {
     const company = toPrintCompany(makeCompany())
 

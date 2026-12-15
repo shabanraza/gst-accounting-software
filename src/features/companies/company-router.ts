@@ -14,6 +14,7 @@ import {
 import { createFinancialYear } from '#/features/companies/financial-year-service.ts'
 import { listRoleCapabilities } from '#/features/companies/membership-service.ts'
 import { createCompanyWithSetup } from '#/features/companies/company-setup-service.ts'
+import { INVOICE_TEMPLATES } from '#/features/documents/invoice-template.ts'
 import { ensureDefaultGodowns } from '#/features/inventory/godown-service.ts'
 import { capabilityProcedure } from '#/integrations/trpc/company-procedures.ts'
 import { protectedProcedure } from '#/integrations/trpc/init.ts'
@@ -80,6 +81,8 @@ const updateProfileInputSchema = z.object({
   logoUrl: z.string(),
   invoiceTerms: z.string(),
   upiId: z.string().max(330).default(''),
+  // Omitted by older clients: the saved choice is kept.
+  invoiceTemplate: z.enum(INVOICE_TEMPLATES).optional(),
 })
 
 export type CompaniesRouterDependencies = CompanySetupDependencies
@@ -114,7 +117,11 @@ export const createCompaniesRouter = (deps: CompaniesRouterDependencies) =>
         const company = await updateCompanyProfile(
           deps.companies,
           companyId,
-          profile,
+          {
+            ...profile,
+            invoiceTemplate:
+              profile.invoiceTemplate ?? existing?.invoiceTemplate ?? 'classic',
+          },
         )
         if (before && company) {
           await recordMasterEvent(deps.audit, {

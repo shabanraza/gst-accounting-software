@@ -169,6 +169,13 @@
       "when": 1783891000000,
       "tag": "0023_schema_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1783892000000,
+      "tag": "0024_invoice_template",
+      "breakpoints": true
     }
   ]
 }

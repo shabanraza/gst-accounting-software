@@ -2,6 +2,7 @@ import * as React from 'react'
 import { skipToken, useQuery } from '@tanstack/react-query'
 
 import { VoucherDocumentPaper } from '#/features/documents/components/voucher-document-paper.tsx'
+import { InvoiceTemplateControl } from '#/features/documents/components/invoice-template-control.tsx'
 import { VoucherPrintToolbar } from '#/features/documents/components/voucher-print-toolbar.tsx'
 import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
 import { buildPurchaseBillPrintDocument } from '#/features/purchases/purchase-bill-print-service.ts'
@@ -11,6 +12,7 @@ import {
 } from '#/features/documents/voucher-print-mappers.ts'
 import { useTRPC } from '#/integrations/trpc/react.ts'
 
+import type { InvoiceTemplate } from '#/features/documents/invoice-template.ts'
 import type { VoucherPrintDocument } from '#/features/documents/voucher-print-types.ts'
 
 type PurchaseBillPrintViewProps = {
@@ -71,6 +73,9 @@ export function PurchaseBillPrintView({
     })
   }, [bill, company, initialDocument, itemById, supplier])
 
+  const [chosenTemplate, setChosenTemplate] =
+    React.useState<InvoiceTemplate | null>(null)
+
   React.useEffect(() => {
     if (autoprint && printDoc) {
       const timer = window.setTimeout(() => window.print(), 300)
@@ -84,6 +89,8 @@ export function PurchaseBillPrintView({
     )
   }
 
+  const savedTemplate = company?.invoiceTemplate ?? printDoc.invoiceTemplate
+  const template = chosenTemplate ?? printDoc.invoiceTemplate
   const fullPageHref = `/app/purchases/${billId}/print`
 
   return (
@@ -93,7 +100,13 @@ export function PurchaseBillPrintView({
         fullPageHref={fullPageHref}
         pdfHref={`${fullPageHref}?autoprint=1`}
       />
-      <VoucherDocumentPaper document={printDoc} />
+      <InvoiceTemplateControl
+        className="mb-4"
+        onValueChange={setChosenTemplate}
+        savedTemplate={savedTemplate}
+        value={template}
+      />
+      <VoucherDocumentPaper document={printDoc} template={template} />
     </div>
   )
 }
