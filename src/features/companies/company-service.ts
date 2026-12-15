@@ -1,5 +1,8 @@
 import { DomainError } from '#/lib/domain-error.ts'
 import { isValidUpiId } from '#/features/documents/upi-payment.ts'
+import { parseInvoiceTemplate } from '#/features/documents/invoice-template.ts'
+
+import type { InvoiceTemplate } from '#/features/documents/invoice-template.ts'
 
 export type BusinessType =
   | 'trading'
@@ -25,6 +28,7 @@ export type CompanyProfile = {
   logoUrl: string
   invoiceTerms: string
   upiId: string
+  invoiceTemplate: InvoiceTemplate
 }
 
 export const emptyCompanyProfile: CompanyProfile = {
@@ -42,6 +46,7 @@ export const emptyCompanyProfile: CompanyProfile = {
   logoUrl: '',
   invoiceTerms: '',
   upiId: '',
+  invoiceTemplate: 'classic',
 }
 
 export type CreateCompanyInput = {
@@ -129,7 +134,11 @@ export async function updateCompanyProfile(
   if (upiId && !isValidUpiId(upiId)) {
     throw new InvalidUpiIdError()
   }
-  return repository.updateProfile(id, { ...profile, upiId })
+  return repository.updateProfile(id, {
+    ...profile,
+    upiId,
+    invoiceTemplate: parseInvoiceTemplate(profile.invoiceTemplate),
+  })
 }
 
 export async function listCompaniesByAccount(

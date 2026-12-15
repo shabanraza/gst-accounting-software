@@ -192,6 +192,29 @@ describe('updateCompanyProfile UPI ID', () => {
     expect(updated?.upiId).toBe('')
   })
 
+  test('new companies default to the classic invoice template', async () => {
+    const { company } = await setup()
+    expect(company.invoiceTemplate).toBe('classic')
+  })
+
+  test('saves a chosen invoice template', async () => {
+    const { repository, company } = await setup()
+    const updated = await updateCompanyProfile(repository, company.id, {
+      ...emptyCompanyProfile,
+      invoiceTemplate: 'thermal',
+    })
+    expect(updated?.invoiceTemplate).toBe('thermal')
+  })
+
+  test('falls back to classic for an unknown invoice template', async () => {
+    const { repository, company } = await setup()
+    const updated = await updateCompanyProfile(repository, company.id, {
+      ...emptyCompanyProfile,
+      invoiceTemplate: 'fancy' as never,
+    })
+    expect(updated?.invoiceTemplate).toBe('classic')
+  })
+
   test.each(['shaban', 'shaban@', '@okhdfc', 'shaban@okhdfc.com', 'a b@ybl'])(
     'rejects an invalid UPI ID %j',
     async (upiId) => {

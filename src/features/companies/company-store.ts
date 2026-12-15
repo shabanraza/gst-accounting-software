@@ -2,6 +2,7 @@ import { and, eq, inArray } from 'drizzle-orm'
 
 import { getDb } from '#/db/client.ts'
 import * as schema from '#/db/schema.ts'
+import { parseInvoiceTemplate } from '#/features/documents/invoice-template.ts'
 
 import type { AppDatabase } from '#/db/client.ts'
 import type {
@@ -70,6 +71,7 @@ function mapRowToCompanyRecord(row: CompanyRow): CompanyRecord {
     logoUrl: row.logoUrl,
     invoiceTerms: row.invoiceTerms,
     upiId: row.upiId,
+    invoiceTemplate: parseInvoiceTemplate(row.invoiceTemplate),
     createdAt: row.createdAt,
   }
 }
@@ -122,6 +124,7 @@ export class DrizzleCompanyRepository implements CompanyRepository {
         logoUrl: company.logoUrl,
         invoiceTerms: company.invoiceTerms,
         upiId: company.upiId,
+        invoiceTemplate: company.invoiceTemplate,
         createdAt: company.createdAt,
       })
       .returning()

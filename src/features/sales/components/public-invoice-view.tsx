@@ -143,8 +143,17 @@ export function PublicInvoiceView({ token }: { token: string }) {
           className="overflow-x-auto rounded-lg shadow-(--elevation-1) print:overflow-visible print:rounded-none print:shadow-none"
           data-ui="data"
         >
-          <div className="min-w-[720px] print:min-w-0">
-            <VoucherDocumentPaper document={document} />
+          <div
+            className={
+              document.invoiceTemplate === 'thermal'
+                ? ''
+                : 'min-w-[720px] print:min-w-0'
+            }
+          >
+            <VoucherDocumentPaper
+              document={document}
+              template={document.invoiceTemplate}
+            />
           </div>
         </div>
       </>

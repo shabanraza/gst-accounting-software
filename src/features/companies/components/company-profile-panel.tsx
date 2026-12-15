@@ -14,9 +14,12 @@ import {
 import { Input } from '#/components/ui/input.tsx'
 import { Label } from '#/components/ui/label.tsx'
 import { Textarea } from '#/components/ui/textarea.tsx'
+import { InvoiceTemplateSelect } from '#/features/documents/components/invoice-template-select.tsx'
 import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
 import { getFormErrorMessage } from '#/features/app-shell/form-error.ts'
 import { useTRPC } from '#/integrations/trpc/react.ts'
+
+import type { InvoiceTemplate } from '#/features/documents/invoice-template.ts'
 
 type ProfileFields = {
   addressLine1: string
@@ -33,6 +36,7 @@ type ProfileFields = {
   logoUrl: string
   invoiceTerms: string
   upiId: string
+  invoiceTemplate: InvoiceTemplate
 }
 
 const emptyProfile: ProfileFields = {
@@ -50,10 +54,11 @@ const emptyProfile: ProfileFields = {
   logoUrl: '',
   invoiceTerms: '',
   upiId: '',
+  invoiceTemplate: 'classic',
 }
 
 const fields: Array<{
-  key: keyof ProfileFields
+  key: Exclude<keyof ProfileFields, 'invoiceTemplate'>
   label: string
   placeholder?: string
 }> = [
@@ -109,6 +114,7 @@ export function CompanyProfilePanel() {
       logoUrl: company.logoUrl,
       invoiceTerms: company.invoiceTerms,
       upiId: company.upiId,
+      invoiceTemplate: company.invoiceTemplate,
     })
   }, [company])
 
@@ -179,6 +185,19 @@ export function CompanyProfilePanel() {
             )}
           </div>
         ))}
+        <div className="flex flex-col gap-1.5">
+          <Label className="text-sm" htmlFor="company-invoiceTemplate">
+            Invoice template
+          </Label>
+          <InvoiceTemplateSelect
+            className="w-full"
+            id="company-invoiceTemplate"
+            onValueChange={(invoiceTemplate) =>
+              setProfile((current) => ({ ...current, invoiceTemplate }))
+            }
+            value={profile.invoiceTemplate}
+          />
+        </div>
       </CardContent>
       <CardFooter className="justify-end">
         <Button
