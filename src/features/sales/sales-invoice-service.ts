@@ -129,6 +129,11 @@ export type SalesInvoiceRecord = {
 export interface SalesInvoiceRepository {
   create: (invoice: SalesInvoiceRecord) => Promise<SalesInvoiceRecord>
   findById: (id: string) => Promise<SalesInvoiceRecord | null>
+  /** The invoice of the company with exactly this number, if any. */
+  findByNumber?: (
+    companyId: string,
+    invoiceNumber: string,
+  ) => Promise<SalesInvoiceRecord | null>
   /** Row-locking read for read-modify-write inside a transaction. */
   lockById?: (id: string) => Promise<SalesInvoiceRecord | null>
   save: (invoice: SalesInvoiceRecord) => Promise<SalesInvoiceRecord>

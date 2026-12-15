@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 
 import { getDb } from '#/db/client.ts'
 import * as schema from '#/db/schema.ts'
@@ -21,6 +21,17 @@ function scopeKey(scope: DocumentSequenceScope) {
 export class InMemoryDocumentSequenceRepository implements DocumentSequenceRepository {
   private nextNumbers = new Map<string, number>()
 
+  async listSeries(companyId: string, voucherType: string) {
+    const found = new Set<string>()
+    for (const key of this.nextNumbers.keys()) {
+      const [company, , type, series] = key.split('|')
+      if (company === companyId && type === voucherType) {
+        found.add(series)
+      }
+    }
+    return [...found].sort()
+  }
+
   async allocateNext(scope: DocumentSequenceScope) {
     const key = scopeKey(scope)
     const value = this.nextNumbers.get(key) ?? 1
@@ -31,6 +42,19 @@ export class InMemoryDocumentSequenceRepository implements DocumentSequenceRepos
 
 export class DrizzleDocumentSequenceRepository implements DocumentSequenceRepository {
   constructor(private readonly database: AppDatabase) {}
+
+  async listSeries(companyId: string, voucherType: string) {
+    const rows = await this.database
+      .selectDistinct({ series: schema.documentSequences.series })
+      .from(schema.documentSequences)
+      .where(
+        and(
+          eq(schema.documentSequences.companyId, companyId),
+          eq(schema.documentSequences.voucherType, voucherType),
+        ),
+      )
+    return rows.map((row) => row.series).sort()
+  }
 
   /**
    * One upsert statement: Postgres row-locks the scope row, so concurrent
