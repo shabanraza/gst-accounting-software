@@ -8,6 +8,10 @@ import {
   cancelSalesInvoice,
   postSalesInvoice,
 } from '#/features/sales/sales-invoice-service.ts'
+import {
+  InvalidInvoiceNumberError,
+  parseInvoiceNumber,
+} from '#/features/sales/invoice-number.ts'
 import { nextDocumentNumber } from '#/features/documents/document-sequence-service.ts'
 import {
   ShareSecretMissingError,
@@ -206,7 +210,7 @@ async function loadPublicInvoiceDocument(
   })
 }
 
-function allocateInvoiceNumber(
+async function allocateInvoiceNumber(
   tx: PostingRepositories,
   input: { companyId: string; financialYearId?: string; series?: string },
 ) {
@@ -216,13 +220,49 @@ function allocateInvoiceNumber(
       message: 'invoiceNumber or financialYearId and series is required',
     })
   }
-  return nextDocumentNumber(tx.sequences, {
-    companyId: input.companyId,
-    financialYearId: input.financialYearId,
-    voucherType: 'sales',
-    series: input.series,
-    padLength: 4,
+  // A number the user typed by hand may sit in the auto series; skip it.
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const candidate = await nextDocumentNumber(tx.sequences, {
+      companyId: input.companyId,
+      financialYearId: input.financialYearId,
+      voucherType: 'sales',
+      series: input.series,
+      padLength: 4,
+    })
+    const taken = await tx.invoices.findByNumber?.(input.companyId, candidate)
+    if (!taken) {
+      return candidate
+    }
+  }
+  throw new TRPCError({
+    code: 'CONFLICT',
+    message: 'Could not find a free invoice number in this series.',
   })
+}
+
+/** Checks a number typed by the user: valid for GST and not used yet. */
+async function resolveTypedInvoiceNumber(
+  tx: PostingRepositories,
+  companyId: string,
+  raw: string,
+) {
+  let invoiceNumber: string
+  try {
+    invoiceNumber = parseInvoiceNumber(raw)
+  } catch (error) {
+    if (error instanceof InvalidInvoiceNumberError) {
+      throw new TRPCError({ code: 'BAD_REQUEST', message: error.message })
+    }
+    throw error
+  }
+  const existing = await tx.invoices.findByNumber?.(companyId, invoiceNumber)
+  if (existing) {
+    throw new TRPCError({
+      code: 'CONFLICT',
+      message: `Invoice number ${invoiceNumber} is already used.`,
+    })
+  }
+  return invoiceNumber
 }
 
 export type PostSalesInvoiceRequest = Omit<
@@ -243,8 +283,9 @@ export async function postSalesInvoiceWithEffects(
   input: PostSalesInvoiceRequest,
   actorUserId: string,
 ) {
-  const invoiceNumber =
-    input.invoiceNumber ?? (await allocateInvoiceNumber(tx, input))
+  const invoiceNumber = input.invoiceNumber
+    ? await resolveTypedInvoiceNumber(tx, input.companyId, input.invoiceNumber)
+    : await allocateInvoiceNumber(tx, input)
   const invoice = await postSalesInvoice(tx, {
     ...input,
     invoiceNumber,

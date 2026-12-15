@@ -33,6 +33,16 @@ export class InMemorySalesInvoiceRepository implements SalesInvoiceRepository {
     return this.invoices.find((invoice) => invoice.id === id) ?? null
   }
 
+  async findByNumber(companyId: string, invoiceNumber: string) {
+    return (
+      this.invoices.find(
+        (invoice) =>
+          invoice.companyId === companyId &&
+          invoice.invoiceNumber === invoiceNumber,
+      ) ?? null
+    )
+  }
+
   async lockById(id: string) {
     return this.findById(id)
   }
@@ -216,6 +226,20 @@ export class DrizzleSalesInvoiceRepository implements SalesInvoiceRepository {
 
   async findById(id: string) {
     return this.load(id, false)
+  }
+
+  async findByNumber(companyId: string, invoiceNumber: string) {
+    const rows = await this.database
+      .select({ id: schema.salesInvoices.id })
+      .from(schema.salesInvoices)
+      .where(
+        and(
+          eq(schema.salesInvoices.companyId, companyId),
+          eq(schema.salesInvoices.invoiceNumber, invoiceNumber),
+        ),
+      )
+      .limit(1)
+    return rows.length > 0 ? this.load(rows[0].id, false) : null
   }
 
   /** Like findById, but row-locks the invoice until the transaction ends. */

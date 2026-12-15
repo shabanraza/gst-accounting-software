@@ -231,6 +231,7 @@ function VoucherEntryForm({
 
   const [series, setSeries] = React.useState<string>(seriesOptions[0])
   const [voucherNoPreview, setVoucherNoPreview] = React.useState('Auto')
+  const [customInvoiceNumber, setCustomInvoiceNumber] = React.useState('')
   const [voucherDate, setVoucherDate] = React.useState(
     new Date().toISOString().slice(0, 10),
   )
@@ -885,6 +886,7 @@ function VoucherEntryForm({
           placeOfSupply: resolvedPlaceOfSupply,
           financialYearId: activeFinancialYearId ?? undefined,
           series,
+          invoiceNumber: customInvoiceNumber.trim() || undefined,
           invoiceDate: voucherDate,
           dueDate: dueDate || voucherDate,
           poReference,
@@ -930,6 +932,7 @@ function VoucherEntryForm({
           })
         }
         setVoucherNoPreview(invoice.invoiceNumber)
+        setCustomInvoiceNumber('')
         await queryClient.invalidateQueries({
           queryKey: trpc.sales.list.pathKey(),
         })
@@ -1413,14 +1416,23 @@ function VoucherEntryForm({
                     </Select>
                   </div>
                   <div className="flex flex-col justify-end gap-1.5">
-                    <span className="text-xs text-muted-foreground">
-                      Voucher no.
-                    </span>
-                    <Badge className="w-fit font-mono" variant="outline">
-                      {voucherNoPreview === 'Auto'
-                        ? `${series} · auto`
-                        : voucherNoPreview}
-                    </Badge>
+                    <Label
+                      className="text-xs font-normal text-muted-foreground"
+                      htmlFor="invoice-no"
+                    >
+                      Invoice no.
+                    </Label>
+                    <Input
+                      autoComplete="off"
+                      className="font-mono"
+                      id="invoice-no"
+                      maxLength={16}
+                      onChange={(event) =>
+                        setCustomInvoiceNumber(event.target.value)
+                      }
+                      placeholder={`${series} · auto`}
+                      value={customInvoiceNumber}
+                    />
                   </div>
                 </section>
               </CollapsibleContent>
