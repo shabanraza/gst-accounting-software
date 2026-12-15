@@ -38,7 +38,7 @@ export function ClassicVoucher({
   return (
     <div
       className={cn(
-        'mx-auto w-full max-w-[210mm] bg-white p-2 text-black print:p-0',
+        'mx-auto min-h-[297mm] w-full max-w-[210mm] bg-white p-[8mm] text-black shadow-(--elevation-1) print:min-h-0 print:p-0 print:shadow-none',
         className,
       )}
       data-invoice-paper=""

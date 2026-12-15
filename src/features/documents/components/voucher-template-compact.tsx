@@ -62,7 +62,7 @@ export function CompactVoucher({
   return (
     <div
       className={cn(
-        'mx-auto flex w-full max-w-[210mm] flex-col gap-2 bg-white p-2 text-[9px] leading-tight text-black print:p-0',
+        'mx-auto flex min-h-[297mm] w-full max-w-[210mm] flex-col gap-2 bg-white p-[8mm] text-[9px] leading-tight text-black shadow-(--elevation-1) print:min-h-0 print:p-0 print:shadow-none',
         className,
       )}
       data-invoice-paper=""
