@@ -11,7 +11,9 @@ import {
 import {
   InvalidInvoiceNumberError,
   parseInvoiceNumber,
+  parseSeries,
 } from '#/features/sales/invoice-number.ts'
+import { salesSeriesOptions } from '#/features/app-shell/data/india-masters.ts'
 import { nextDocumentNumber } from '#/features/documents/document-sequence-service.ts'
 import {
   ShareSecretMissingError,
@@ -220,13 +222,22 @@ async function allocateInvoiceNumber(
       message: 'invoiceNumber or financialYearId and series is required',
     })
   }
+  let series: string
+  try {
+    series = parseSeries(input.series)
+  } catch (error) {
+    if (error instanceof InvalidInvoiceNumberError) {
+      throw new TRPCError({ code: 'BAD_REQUEST', message: error.message })
+    }
+    throw error
+  }
   // A number the user typed by hand may sit in the auto series; skip it.
   for (let attempt = 0; attempt < 100; attempt += 1) {
     const candidate = await nextDocumentNumber(tx.sequences, {
       companyId: input.companyId,
       financialYearId: input.financialYearId,
       voucherType: 'sales',
-      series: input.series,
+      series,
       padLength: 4,
     })
     const taken = await tx.invoices.findByNumber?.(input.companyId, candidate)
@@ -373,6 +384,15 @@ export const createSalesRouter = (
         }
         return invoice
       }),
+    listSeries: capabilityProcedure('view')
+      .input(z.object({ companyId: z.string().uuid() }))
+      .query(({ input }) =>
+        transaction(async (tx) => {
+          const used =
+            (await tx.sequences.listSeries?.(input.companyId, 'sales')) ?? []
+          return [...new Set([...salesSeriesOptions, ...used])]
+        }),
+      ),
     postInvoice: capabilityProcedure('post_sales')
       .input(postSalesInvoiceInputSchema)
       .mutation(({ ctx, input }) =>

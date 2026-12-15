@@ -171,6 +171,8 @@ const CollapsibleSectionTrigger = React.forwardRef<
   )
 })
 
+const NEW_SERIES = '__new__'
+
 export function VoucherEntryPage(props: SalesVoucherProps) {
   // "Create another" links back to this same route, so React would keep the
   // saved voucher in state; a new key mounts a blank form instead.
@@ -232,6 +234,9 @@ function VoucherEntryForm({
   const [series, setSeries] = React.useState<string>(seriesOptions[0])
   const [voucherNoPreview, setVoucherNoPreview] = React.useState('Auto')
   const [customInvoiceNumber, setCustomInvoiceNumber] = React.useState('')
+  const [addingSeries, setAddingSeries] = React.useState(false)
+  const [seriesDraft, setSeriesDraft] = React.useState('')
+  const effectiveSeries = addingSeries ? seriesDraft.trim() : series
   const [voucherDate, setVoucherDate] = React.useState(
     new Date().toISOString().slice(0, 10),
   )
@@ -405,6 +410,14 @@ function VoucherEntryForm({
     enabled: isSales && Boolean(sourceDocumentId) && !prefillApplied,
   })
 
+  const seriesQuery = useQuery({
+    ...trpc.sales.listSeries.queryOptions(
+      companyId ? { companyId } : skipToken,
+    ),
+    enabled: isSales,
+  })
+  const salesSeriesChoices = seriesQuery.data ?? [...salesSeriesOptions]
+
   const editQuery = useQuery({
     ...trpc.sales.getById.queryOptions(
       companyId && editInvoiceId ? { companyId, id: editInvoiceId } : skipToken,
@@ -419,7 +432,7 @@ function VoucherEntryForm({
     const invoice = replacedInvoice
     const itemById = new Map(items.map((item) => [item.id, item]))
     const exported = isExportSupply(invoice.placeOfSupply)
-    const invoiceSeries = seriesOptions.find((entry) =>
+    const invoiceSeries = salesSeriesChoices.find((entry) =>
       invoice.invoiceNumber.startsWith(`${entry}-`),
     )
 
@@ -885,7 +898,7 @@ function VoucherEntryForm({
           customerStateCode: gstPartyState,
           placeOfSupply: resolvedPlaceOfSupply,
           financialYearId: activeFinancialYearId ?? undefined,
-          series,
+          series: effectiveSeries,
           invoiceNumber: customInvoiceNumber.trim() || undefined,
           invoiceDate: voucherDate,
           dueDate: dueDate || voucherDate,
@@ -1311,20 +1324,44 @@ function VoucherEntryForm({
                     <span className="text-xs text-muted-foreground">
                       Series
                     </span>
-                    <Select onValueChange={setSeries} value={series}>
+                    <Select
+                      onValueChange={(value) => {
+                        if (value === NEW_SERIES) {
+                          setAddingSeries(true)
+                          return
+                        }
+                        setAddingSeries(false)
+                        setSeries(value)
+                      }}
+                      value={addingSeries ? NEW_SERIES : series}
+                    >
                       <SelectTrigger className="w-full">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
                         <SelectGroup>
-                          {seriesOptions.map((entry) => (
+                          {salesSeriesChoices.map((entry) => (
                             <SelectItem key={entry} value={entry}>
                               {entry}
                             </SelectItem>
                           ))}
+                          <SelectItem value={NEW_SERIES}>
+                            New series…
+                          </SelectItem>
                         </SelectGroup>
                       </SelectContent>
                     </Select>
+                    {addingSeries ? (
+                      <Input
+                        aria-label="New series prefix"
+                        autoComplete="off"
+                        className="font-mono uppercase"
+                        maxLength={11}
+                        onChange={(event) => setSeriesDraft(event.target.value)}
+                        placeholder="EXP"
+                        value={seriesDraft}
+                      />
+                    ) : null}
                   </div>
                   <div className="flex flex-col gap-1.5">
                     <span className="text-xs text-muted-foreground">
@@ -1430,7 +1467,7 @@ function VoucherEntryForm({
                       onChange={(event) =>
                         setCustomInvoiceNumber(event.target.value)
                       }
-                      placeholder={`${series} · auto`}
+                      placeholder={`${effectiveSeries || 'Series'} · auto`}
                       value={customInvoiceNumber}
                     />
                   </div>

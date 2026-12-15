@@ -28,3 +28,25 @@ export function parseInvoiceNumber(raw: string): string {
   }
   return value
 }
+
+/** Longest prefix that still fits "PREFIX-0001" inside 16 characters. */
+export const SERIES_MAX_LENGTH = INVOICE_NUMBER_MAX_LENGTH - 5
+
+/** Validates an invoice series prefix typed by the user, upper-cased. */
+export function parseSeries(raw: string): string {
+  const value = raw.trim().toUpperCase()
+  if (!value) {
+    throw new InvalidInvoiceNumberError('Enter a series prefix.')
+  }
+  if (value.length > SERIES_MAX_LENGTH) {
+    throw new InvalidInvoiceNumberError(
+      `A series prefix can have at most ${SERIES_MAX_LENGTH} characters.`,
+    )
+  }
+  if (!ALLOWED.test(value)) {
+    throw new InvalidInvoiceNumberError(
+      'Use only letters, digits, hyphen (-) and slash (/) in a series prefix.',
+    )
+  }
+  return value
+}

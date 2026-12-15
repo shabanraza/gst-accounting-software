@@ -8,6 +8,11 @@ export type DocumentSequenceScope = {
 export interface DocumentSequenceRepository {
   /** Atomically reserves the next number in the scope and returns it. */
   allocateNext: (scope: DocumentSequenceScope) => Promise<number>
+  /** Series names the company has used for this voucher type. */
+  listSeries?: (
+    companyId: string,
+    voucherType: string,
+  ) => Promise<Array<string>>
 }
 
 export type NextDocumentNumberInput = DocumentSequenceScope & {

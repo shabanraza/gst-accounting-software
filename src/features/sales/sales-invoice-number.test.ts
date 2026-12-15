@@ -171,6 +171,42 @@ const owner = async () => {
   })
 }
 
+describe('invoice series', () => {
+  beforeEach(owner)
+
+  test('a new series starts at 1 and does not disturb the others', async () => {
+    const { caller, request } = await seed()
+
+    const first = await caller.sales.postInvoice({ ...request, series: 'exp' })
+    const second = await caller.sales.postInvoice({ ...request, series: 'EXP' })
+    const normal = await caller.sales.postInvoice(request)
+
+    expect(first.invoiceNumber).toBe('EXP-0001')
+    expect(second.invoiceNumber).toBe('EXP-0002')
+    expect(normal.invoiceNumber).toBe('INV-0001')
+  })
+
+  test('refuses a series that cannot make a valid invoice number', async () => {
+    const { caller, request } = await seed()
+
+    await expect(
+      caller.sales.postInvoice({ ...request, series: 'EX P' }),
+    ).rejects.toThrow(/letters, digits/)
+    await expect(
+      caller.sales.postInvoice({ ...request, series: 'A'.repeat(12) }),
+    ).rejects.toThrow(/at most 11/)
+  })
+
+  test('lists the standard series plus the ones already used', async () => {
+    const { caller, request } = await seed()
+    await caller.sales.postInvoice({ ...request, series: 'EXP' })
+
+    const series = await caller.sales.listSeries({ companyId })
+
+    expect(series).toEqual(['INV', 'TAX', 'RET', 'EXP'])
+  })
+})
+
 describe('typing your own invoice number', () => {
   beforeEach(owner)
 
