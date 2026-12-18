@@ -13,6 +13,7 @@ import {
   InMemoryItemRepository,
   InMemoryStockStore,
 } from '#/features/inventory/inventory-store.ts'
+import { InMemoryCreditDebitNoteRepository } from '#/features/returns/credit-debit-note-store.ts'
 import { createParty } from '#/features/parties/party-service.ts'
 import { InMemoryPartyRepository } from '#/features/parties/party-store.ts'
 import {
@@ -587,6 +588,8 @@ describe('cancelSalesInvoice', () => {
         posting: context.ledgerPosting,
         stock: context.stock,
         items: context.items,
+        parties: context.parties,
+        creditDebitNotes: new InMemoryCreditDebitNoteRepository(),
       },
       { companyId: context.companyId, invoiceId: invoice.id },
     )
@@ -648,6 +651,8 @@ describe('cancelSalesInvoice', () => {
         posting: context.ledgerPosting,
         stock: context.stock,
         items: context.items,
+        parties: context.parties,
+        creditDebitNotes: new InMemoryCreditDebitNoteRepository(),
       },
       { companyId: context.companyId, invoiceId: invoice.id },
     )
@@ -658,6 +663,9 @@ describe('cancelSalesInvoice', () => {
           invoices: context.invoices,
           posting: context.ledgerPosting,
           stock: context.stock,
+          items: context.items,
+          parties: context.parties,
+          creditDebitNotes: new InMemoryCreditDebitNoteRepository(),
         },
         { companyId: context.companyId, invoiceId: invoice.id },
       ),
@@ -712,6 +720,7 @@ describe('sales cost of goods sold', () => {
       stock: context.stock,
       items: context.items,
       parties: context.parties,
+      creditDebitNotes: new InMemoryCreditDebitNoteRepository(),
     }
     const input = {
       companyId: context.companyId,
