@@ -24,6 +24,10 @@ import {
 import { createParty } from '#/features/parties/party-service.ts'
 import { InMemoryPartyOpeningBalanceRepository } from '#/features/parties/party-opening-balance-store.ts'
 import { InMemoryPartyRepository } from '#/features/parties/party-store.ts'
+import {
+  cancelPaymentVoucher,
+  postPaymentVoucher,
+} from '#/features/payments/payment-voucher-service.ts'
 import { InMemoryPaymentVoucherRepository } from '#/features/payments/payment-voucher-store.ts'
 import { InMemoryPurchaseBillRepository } from '#/features/purchases/purchase-bill-store.ts'
 import { createRecurringInvoicesRouter } from '#/features/sales/recurring-invoice-router.ts'
@@ -169,7 +173,16 @@ async function seed(today: string) {
   } satisfies Parameters<typeof caller.sales.postInvoice>[0]
   const invoice = await caller.sales.postInvoice(request)
 
-  return { caller, audit, repositories, invoice, request, eWayBills }
+  return {
+    caller,
+    audit,
+    repositories,
+    invoice,
+    request,
+    eWayBills,
+    ledgers,
+    financialYears,
+  }
 }
 
 const owner = async () => {
@@ -346,5 +359,105 @@ describe('exporting', () => {
       totalAmount: '1000.00',
       outstandingAmount: '1000.00',
     })
+  })
+})
+
+describe('cancelling a sales invoice', () => {
+  beforeEach(owner)
+
+  async function seedAndCancel() {
+    const seeded = await seed('2026-08-05')
+    const { caller, invoice, repositories } = seeded
+    const cancel = () =>
+      caller.sales.cancelInvoice({ companyId, id: invoice.id })
+    const receive = async () => {
+      const cash = seeded.request.cashAccountId
+      return postPaymentVoucher(
+        {
+          ...repositories,
+          ledgers: seeded.ledgers,
+          financialYears: seeded.financialYears,
+        },
+        {
+          companyId,
+          kind: 'receipt',
+          partyId: invoice.customerId,
+          voucherDate: '2026-07-06',
+          mode: 'cash',
+          cashBankAccountId: cash,
+          amount: '500.00',
+          allocations: [{ documentId: invoice.id, amount: '500.00' }],
+        },
+      )
+    }
+    return { ...seeded, cancel, receive }
+  }
+
+  test('is refused while a receipt is adjusted against it', async () => {
+    const { cancel, receive, repositories } = await seedAndCancel()
+    await receive()
+    const entries = await repositories.posting.listByCompanyId(companyId)
+
+    await expect(cancel()).rejects.toThrow(
+      'This invoice has a payment against it. Cancel the receipt first, then cancel the invoice.',
+    )
+    expect(await statuses(repositories)).toEqual(['INV-0001 posted'])
+    expect(await repositories.posting.listByCompanyId(companyId)).toHaveLength(
+      entries.length,
+    )
+  })
+
+  test('is allowed once that receipt is cancelled', async () => {
+    const seeded = await seedAndCancel()
+    const { cancel, receive, repositories } = seeded
+    const voucher = await receive()
+    await cancelPaymentVoucher(
+      {
+        ...repositories,
+        ledgers: seeded.ledgers,
+        financialYears: seeded.financialYears,
+      },
+      { companyId, voucherId: voucher.id },
+    )
+
+    await cancel()
+
+    expect(await statuses(repositories)).toEqual(['INV-0001 cancelled'])
+  })
+
+  test('is refused once goods have been returned against it', async () => {
+    const { cancel, invoice, repositories } = await seedAndCancel()
+    await repositories.creditDebitNotes.create({
+      id: crypto.randomUUID(),
+      companyId,
+      noteType: 'credit',
+      noteNumber: 'CN-0001',
+      noteDate: '2026-07-06',
+      partyId: invoice.customerId,
+      referenceDocumentId: invoice.id,
+      taxableAmount: '100.00',
+      totalGstAmount: '18.00',
+      totalAmount: '118.00',
+      ledgerEntryId: crypto.randomUUID(),
+      narration: '',
+      createdAt: new Date(),
+    })
+
+    await expect(cancel()).rejects.toThrow(
+      'This invoice has a return (credit note CN-0001) against it, so it cannot be cancelled.',
+    )
+    expect(await statuses(repositories)).toEqual(['INV-0001 posted'])
+  })
+
+  test('is allowed for a cash sale, which is paid as it is billed', async () => {
+    const { caller, request, repositories } = await seed('2026-08-05')
+    const sale = await caller.sales.postInvoice({
+      ...request,
+      paymentMode: 'cash',
+    })
+
+    await caller.sales.cancelInvoice({ companyId, id: sale.id })
+
+    expect(await statuses(repositories)).toContain('INV-0002 cancelled')
   })
 })
