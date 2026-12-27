@@ -4,6 +4,7 @@ import { Link, useNavigate } from '@tanstack/react-router'
 import {
   ArrowUpIcon,
   ArrowUpRightIcon,
+  LifeBuoyIcon,
   SparklesIcon,
   SquarePenIcon,
 } from 'lucide-react'
@@ -29,6 +30,7 @@ import { ScrollArea } from '#/components/ui/scroll-area.tsx'
 import { Skeleton } from '#/components/ui/skeleton.tsx'
 import { Spinner } from '#/components/ui/spinner.tsx'
 import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
+import { ReportProblemDialog } from '#/features/support/components/report-problem-dialog.tsx'
 import { useTRPC } from '#/integrations/trpc/react.ts'
 
 import type { AssistantLink } from '#/features/assistant/assistant-tools.ts'
@@ -93,6 +95,7 @@ export function AssistantChatPage({
     loadTurns(companyId),
   )
   const [draft, setDraft] = React.useState('')
+  const [supportOpen, setSupportOpen] = React.useState(false)
   const threadEndRef = React.useRef<HTMLDivElement>(null)
   const askedInitial = React.useRef(false)
 
@@ -183,18 +186,30 @@ export function AssistantChatPage({
           <SparklesIcon className="size-4 text-muted-foreground" />
           Ask AI
         </h1>
-        {turns.length > 0 ? (
+        <div className="flex items-center gap-1">
           <Button
-            disabled={ask.isPending}
-            onClick={() => setTurns([])}
+            onClick={() => setSupportOpen(true)}
             size="sm"
+            type="button"
             variant="ghost"
           >
-            <SquarePenIcon data-icon="inline-start" />
-            New chat
+            <LifeBuoyIcon data-icon="inline-start" />
+            Contact support
           </Button>
-        ) : null}
+          {turns.length > 0 ? (
+            <Button
+              disabled={ask.isPending}
+              onClick={() => setTurns([])}
+              size="sm"
+              variant="ghost"
+            >
+              <SquarePenIcon data-icon="inline-start" />
+              New chat
+            </Button>
+          ) : null}
+        </div>
       </div>
+      <ReportProblemDialog onOpenChange={setSupportOpen} open={supportOpen} />
 
       <ScrollArea className="min-h-0 flex-1">
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-3 py-4 sm:px-4">
