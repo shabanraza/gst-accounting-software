@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { amountSchema } from '#/lib/amount-schema.ts'
+import { amountSchema, unsignedNumberSchema } from '#/lib/amount-schema.ts'
 
 describe('amountSchema', () => {
   test.each(['', '0', '0.00', '12.5', '-3.25', '+4', '1000'])(
@@ -24,6 +24,22 @@ describe('amountSchema', () => {
           'Enter an amount in numbers only, like 250 or 250.50',
         )
       }
+    },
+  )
+})
+
+describe('unsignedNumberSchema', () => {
+  test.each(['', '0', '80', '12.5', '0.0833', ' 80 '])(
+    'accepts %j',
+    (value) => {
+      expect(unsignedNumberSchema.safeParse(value).success).toBe(true)
+    },
+  )
+
+  test.each(['80 Rs', '1,000', '-5', '+5', '1e3', '.'])(
+    'refuses %j',
+    (value) => {
+      expect(unsignedNumberSchema.safeParse(value).success).toBe(false)
     },
   )
 })

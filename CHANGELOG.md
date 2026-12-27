@@ -15,7 +15,7 @@ built. Never include customer names, balances or other real data.
 
 ### Fixed
 
-- Adding an item with something like "50 BOX" in Opening stock qty now asks for a number only, instead of failing with a technical error.
+- Item rates, MRP, conversion, reorder level and opening stock qty now accept numbers only. Something like "50 BOX" or "80 Rs" asks you to correct it, instead of failing with a technical error or being saved as typed.
 
 ## [0.7.0] - 2026-12-08
 

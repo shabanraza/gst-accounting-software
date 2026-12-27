@@ -36,6 +36,7 @@ import {
 } from '#/features/inventory/stock-movement-service.ts'
 import { averageRate } from '#/features/inventory/stock-valuation-service.ts'
 import { capabilityProcedure } from '#/integrations/trpc/company-procedures.ts'
+import { unsignedNumberSchema } from '#/lib/amount-schema.ts'
 import { quantitySchema } from '#/lib/quantity-schema.ts'
 
 import type { TRPCRouterRecord } from '@trpc/server'
@@ -67,11 +68,11 @@ const createItemInputSchema = z.object({
   gstRate: z.string().min(1),
   baseUnit: z.string().min(1),
   alternateUnit: z.string().optional(),
-  conversionFactor: z.string().optional(),
-  mrp: z.string().optional(),
-  reorderLevel: z.string().optional(),
-  purchaseRate: z.string().min(1),
-  saleRate: z.string().min(1),
+  conversionFactor: unsignedNumberSchema.optional(),
+  mrp: unsignedNumberSchema.optional(),
+  reorderLevel: quantitySchema.optional(),
+  purchaseRate: unsignedNumberSchema.min(1),
+  saleRate: unsignedNumberSchema.min(1),
   tracksInventory: z.boolean(),
 })
 

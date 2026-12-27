@@ -31,8 +31,9 @@ import {
   uqcForUnit,
 } from '#/features/app-shell/data/india-masters.ts'
 import { getFormErrorMessage } from '#/features/app-shell/form-error.ts'
+import { unsignedNumberSchema } from '#/lib/amount-schema.ts'
 import { failForm } from '#/lib/form-validation.ts'
-import { QUANTITY_MESSAGE, quantitySchema } from '#/lib/quantity-schema.ts'
+import { quantitySchema } from '#/lib/quantity-schema.ts'
 import { useTRPC } from '#/integrations/trpc/react.ts'
 import type { ItemRecord } from '#/features/inventory/item-service.ts'
 
@@ -152,12 +153,41 @@ export function CreateItemDialog({
     if (!form.hsnCode.trim()) {
       return failForm(setFormError, 'HSN code is required.')
     }
-    if (
+    const numberFields = [
+      form.altUnit !== 'none' && {
+        label: 'Conversion',
+        value: form.conversionFactor,
+        schema: unsignedNumberSchema,
+      },
+      {
+        label: 'Purchase rate',
+        value: form.purchaseRate,
+        schema: unsignedNumberSchema,
+      },
+      {
+        label: 'Sale rate',
+        value: form.saleRate,
+        schema: unsignedNumberSchema,
+      },
+      { label: 'MRP', value: form.mrp, schema: unsignedNumberSchema },
+      {
+        label: 'Reorder level',
+        value: form.reorderLevel,
+        schema: quantitySchema,
+      },
       !item &&
-      form.tracksInventory === 'yes' &&
-      !quantitySchema.safeParse(form.openingQuantity).success
-    ) {
-      return failForm(setFormError, `Opening stock qty: ${QUANTITY_MESSAGE}.`)
+        form.tracksInventory === 'yes' && {
+          label: 'Opening stock qty',
+          value: form.openingQuantity,
+          schema: quantitySchema,
+        },
+    ]
+    for (const field of numberFields) {
+      if (!field) continue
+      const error = field.schema.safeParse(field.value).error?.issues[0]
+      if (error) {
+        return failForm(setFormError, `${field.label}: ${error.message}.`)
+      }
     }
 
     setFormError(null)

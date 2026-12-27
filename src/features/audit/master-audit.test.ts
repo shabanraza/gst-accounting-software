@@ -330,6 +330,29 @@ describe('master and team audit trail', () => {
     ).toEqual([])
   })
 
+  test.each([
+    'purchaseRate',
+    'saleRate',
+    'mrp',
+    'conversionFactor',
+    'reorderLevel',
+  ])('refuses text in item %s and saves nothing', async (field) => {
+    const { audit, caller } = await seed()
+
+    await expect(
+      caller.inventory.createItemWithOpening({
+        ...itemInput,
+        [field]: '80 Rs',
+        openingQuantity: '10',
+      }),
+    ).rejects.toThrow(field)
+
+    expect(events(audit)).toEqual([])
+    expect(
+      await caller.inventory.listItems({ companyId: itemInput.companyId }),
+    ).toEqual([])
+  })
+
   test('records item created, opening stock posted, and item updated', async () => {
     const { audit, caller } = await seed()
 
