@@ -32,6 +32,7 @@ import {
 } from '#/features/app-shell/data/india-masters.ts'
 import { getFormErrorMessage } from '#/features/app-shell/form-error.ts'
 import { failForm } from '#/lib/form-validation.ts'
+import { QUANTITY_MESSAGE, quantitySchema } from '#/lib/quantity-schema.ts'
 import { useTRPC } from '#/integrations/trpc/react.ts'
 import type { ItemRecord } from '#/features/inventory/item-service.ts'
 
@@ -150,6 +151,13 @@ export function CreateItemDialog({
     }
     if (!form.hsnCode.trim()) {
       return failForm(setFormError, 'HSN code is required.')
+    }
+    if (
+      !item &&
+      form.tracksInventory === 'yes' &&
+      !quantitySchema.safeParse(form.openingQuantity).success
+    ) {
+      return failForm(setFormError, `Opening stock qty: ${QUANTITY_MESSAGE}.`)
     }
 
     setFormError(null)

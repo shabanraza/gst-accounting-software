@@ -36,6 +36,7 @@ import {
 } from '#/features/inventory/stock-movement-service.ts'
 import { averageRate } from '#/features/inventory/stock-valuation-service.ts'
 import { capabilityProcedure } from '#/integrations/trpc/company-procedures.ts'
+import { quantitySchema } from '#/lib/quantity-schema.ts'
 
 import type { TRPCRouterRecord } from '@trpc/server'
 import type { LedgerAccountRepository } from '#/features/accounting/chart-of-accounts.ts'
@@ -75,7 +76,7 @@ const createItemInputSchema = z.object({
 })
 
 const createItemWithOpeningInputSchema = createItemInputSchema.extend({
-  openingQuantity: z.string().nullable().optional(),
+  openingQuantity: quantitySchema.nullable().optional(),
   openingOccurredOn: z.string().optional(),
 })
 
