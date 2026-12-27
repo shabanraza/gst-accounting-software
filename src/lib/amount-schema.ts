@@ -26,3 +26,11 @@ export const amountSchema = z
   .string()
   .regex(AMOUNT_PATTERN, { message: AMOUNT_MESSAGE })
   .optional()
+
+export const UNSIGNED_NUMBER_MESSAGE = 'Enter a number only, like 250 or 250.50'
+
+/** A rate or factor kept as text: blank, or plain digits that can't be negative. */
+export const unsignedNumberSchema = z
+  .string()
+  .trim()
+  .regex(/^$|^(\d+(\.\d*)?|\.\d+)$/, { message: UNSIGNED_NUMBER_MESSAGE })

@@ -314,6 +314,45 @@ describe('master and team audit trail', () => {
     ])
   })
 
+  test('refuses an opening quantity with a unit and saves nothing', async () => {
+    const { audit, caller } = await seed()
+
+    await expect(
+      caller.inventory.createItemWithOpening({
+        ...itemInput,
+        openingQuantity: '50 BOX',
+      }),
+    ).rejects.toThrow('Enter a quantity in numbers only')
+
+    expect(events(audit)).toEqual([])
+    expect(
+      await caller.inventory.listItems({ companyId: itemInput.companyId }),
+    ).toEqual([])
+  })
+
+  test.each([
+    'purchaseRate',
+    'saleRate',
+    'mrp',
+    'conversionFactor',
+    'reorderLevel',
+  ])('refuses text in item %s and saves nothing', async (field) => {
+    const { audit, caller } = await seed()
+
+    await expect(
+      caller.inventory.createItemWithOpening({
+        ...itemInput,
+        [field]: '80 Rs',
+        openingQuantity: '10',
+      }),
+    ).rejects.toThrow(field)
+
+    expect(events(audit)).toEqual([])
+    expect(
+      await caller.inventory.listItems({ companyId: itemInput.companyId }),
+    ).toEqual([])
+  })
+
   test('records item created, opening stock posted, and item updated', async () => {
     const { audit, caller } = await seed()
 
