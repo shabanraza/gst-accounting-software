@@ -98,6 +98,8 @@ export function CreateItemDialog({
   const queryClient = useQueryClient()
   const { companyId, isReady, error: workspaceError, godowns } = useWorkspace()
   const godownNames = godowns.map((entry) => entry.name)
+  const defaultGodown =
+    (godowns.find((entry) => entry.isDefault) ?? godowns.at(0))?.name ?? ''
 
   const [internalOpen, setInternalOpen] = React.useState(false)
   const open = controlledOpen ?? internalOpen
@@ -126,7 +128,7 @@ export function CreateItemDialog({
     setForm(
       item
         ? formFromItem(item)
-        : { ...emptyForm, openingGodown: godownNames[0] ?? '' },
+        : emptyForm,
     )
     setFormError(null)
   }
@@ -220,6 +222,7 @@ export function CreateItemDialog({
               ? form.openingQuantity.trim()
               : null,
           openingOccurredOn: new Date().toISOString().slice(0, 10),
+          openingGodown: form.openingGodown || defaultGodown,
         })
         onCreated?.(result.item)
       }
@@ -482,7 +485,7 @@ export function CreateItemDialog({
                 <Select
                   disabled={form.tracksInventory !== 'yes'}
                   onValueChange={(value) => updateForm('openingGodown', value)}
-                  value={form.openingGodown}
+                  value={form.openingGodown || defaultGodown}
                 >
                   <SelectTrigger className="w-full">
                     <SelectValue />

@@ -48,6 +48,7 @@ const actionLabels: Record<string, string> = {
   'party.opening_balance_set': 'Party opening balance set',
   'item.created': 'Item added',
   'item.updated': 'Item edited',
+  'item.deleted': 'Item deleted',
   'opening_stock.posted': 'Opening stock added',
   'godown.created': 'Godown added',
   'godown.updated': 'Godown edited',

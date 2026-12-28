@@ -20,6 +20,8 @@ import type {
 export type CreateItemWithOpeningInput = CreateItemInput & {
   openingQuantity?: string | null
   openingOccurredOn?: string
+  /** Godown the opening stock sits in. */
+  openingGodown?: string
 }
 
 export type CreateItemWithOpeningResult = {
@@ -39,7 +41,8 @@ export async function createItemWithOpening(
   deps: CreateItemWithOpeningDependencies,
   input: CreateItemWithOpeningInput,
 ): Promise<CreateItemWithOpeningResult> {
-  const { openingQuantity, openingOccurredOn, ...itemInput } = input
+  const { openingQuantity, openingOccurredOn, openingGodown, ...itemInput } =
+    input
   const qty = openingQuantity?.trim()
   const hasOpening = itemInput.tracksInventory && !!qty && Number(qty) !== 0
   const accounts = hasOpening
@@ -59,6 +62,7 @@ export async function createItemWithOpening(
     itemName: item.name,
     unit: item.baseUnit,
     quantity: qty,
+    godownName: openingGodown?.trim() || null,
     rate: item.purchaseRate,
     occurredOn: openingOccurredOn ?? new Date().toISOString().slice(0, 10),
     referenceType: 'item_opening',

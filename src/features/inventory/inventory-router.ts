@@ -13,6 +13,7 @@ import {
 import {
   assignMissingBarcodes,
   createItem,
+  deleteItem,
   listItemsByCompany,
   updateItem,
 } from '#/features/inventory/item-service.ts'
@@ -46,6 +47,7 @@ import type { AuditLogRepository } from '#/features/audit/audit-service.ts'
 import type { FinancialYearRepository } from '#/features/companies/financial-year-service.ts'
 import type { GodownRepository } from '#/features/inventory/godown-service.ts'
 import type {
+  DeleteItemDependencies,
   ItemRecord,
   ItemRepository,
 } from '#/features/inventory/item-service.ts'
@@ -79,6 +81,12 @@ const createItemInputSchema = z.object({
 const createItemWithOpeningInputSchema = createItemInputSchema.extend({
   openingQuantity: quantitySchema.nullable().optional(),
   openingOccurredOn: z.string().optional(),
+  openingGodown: z.string().optional(),
+})
+
+const itemIdInputSchema = z.object({
+  companyId: z.string().uuid(),
+  itemId: z.string().uuid(),
 })
 
 const updateItemInputSchema = createItemInputSchema.extend({
@@ -224,6 +232,7 @@ export const createInventoryRouter = (
   postingTransaction: PostingTransaction,
   financialYearRepository: FinancialYearRepository,
   audit: AuditLogRepository,
+  recurringInvoices?: DeleteItemDependencies['recurring'],
 ) =>
   ({
     listGodowns: capabilityProcedure('view')
@@ -400,6 +409,27 @@ export const createInventoryRouter = (
           })
         }
         return item
+      }),
+    deleteItem: capabilityProcedure('manage_inventory')
+      .input(itemIdInputSchema)
+      .mutation(async ({ ctx, input }) => {
+        const item = await deleteItem(
+          {
+            items: itemRepository,
+            stock: stockStore,
+            recurring: recurringInvoices,
+          },
+          input.companyId,
+          input.itemId,
+        )
+        await recordMasterEvent(audit, {
+          companyId: item.companyId,
+          actorUserId: ctx.userId,
+          action: 'item.deleted',
+          entityType: 'item',
+          entityId: item.id,
+          label: item.name,
+        })
       }),
     assignBarcodes: capabilityProcedure('manage_inventory')
       .input(assignBarcodesInputSchema)

@@ -1,7 +1,25 @@
 import * as React from 'react'
 import { Link } from '@tanstack/react-router'
-import { BarcodeIcon, PackageIcon, PencilIcon, PlusIcon } from 'lucide-react'
+import {
+  BarcodeIcon,
+  PackageIcon,
+  PencilIcon,
+  PlusIcon,
+  Trash2Icon,
+} from 'lucide-react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '#/components/ui/alert-dialog.tsx'
 import { Badge } from '#/components/ui/badge.tsx'
 import { itemTrackingBadgeIntent } from '#/lib/badge-intent.ts'
 import { Button } from '#/components/ui/button.tsx'
@@ -22,14 +40,22 @@ import {
   TableRow,
 } from '#/components/ui/table.tsx'
 import { WorkspacePage } from '#/features/app-shell/components/workspace-page.tsx'
+import { getFormErrorMessage } from '#/features/app-shell/form-error.ts'
 import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
 import { formatInr } from '#/lib/format-inr.ts'
 import { CreateItemDialog } from '#/features/inventory/components/create-item-dialog.tsx'
 import { useItemsList } from '#/features/masters/use-master-data.ts'
+import { useTRPC } from '#/integrations/trpc/react.ts'
 import type { ItemRecord } from '#/features/inventory/item-service.ts'
 
 export function ItemsPanel() {
-  const { error: workspaceError } = useWorkspace()
+  const trpc = useTRPC()
+  const queryClient = useQueryClient()
+  const { companyId, error: workspaceError } = useWorkspace()
+  const [deleteTarget, setDeleteTarget] = React.useState<ItemRecord | null>(
+    null,
+  )
+  const deleteItem = useMutation(trpc.inventory.deleteItem.mutationOptions())
   const [query, setQuery] = React.useState('')
   const [editingItem, setEditingItem] = React.useState<ItemRecord | null>(null)
 
@@ -41,6 +67,19 @@ export function ItemsPanel() {
       `${item.name} ${item.hsnCode} ${item.barcode ?? ''}`.toLowerCase()
     return haystack.includes(query.trim().toLowerCase())
   })
+
+  async function handleDelete(item: ItemRecord) {
+    if (!companyId) return
+    try {
+      await deleteItem.mutateAsync({ companyId, itemId: item.id })
+      await queryClient.invalidateQueries({
+        queryKey: trpc.inventory.listItems.queryKey({ companyId }),
+      })
+      toast.success('Item deleted.')
+    } catch (error) {
+      toast.error(getFormErrorMessage(error))
+    }
+  }
 
   return (
     <WorkspacePage
@@ -155,7 +194,7 @@ export function ItemsPanel() {
                         {item.tracksInventory ? 'Tracked' : 'Service'}
                       </Badge>
                     </TableCell>
-                    <TableCell className="text-right">
+                    <TableCell className="text-right whitespace-nowrap">
                       <Button
                         aria-label={`Edit ${item.name}`}
                         onClick={() => setEditingItem(item)}
@@ -165,6 +204,15 @@ export function ItemsPanel() {
                       >
                         <PencilIcon />
                       </Button>
+                      <Button
+                        aria-label={`Delete ${item.name}`}
+                        onClick={() => setDeleteTarget(item)}
+                        size="icon"
+                        type="button"
+                        variant="ghost"
+                      >
+                        <Trash2Icon />
+                      </Button>
                     </TableCell>
                   </TableRow>
                 ))
@@ -173,6 +221,31 @@ export function ItemsPanel() {
           </Table>
         </CardContent>
       </Card>
+      <AlertDialog
+        onOpenChange={(open) => {
+          if (!open) setDeleteTarget(null)
+        }}
+        open={deleteTarget !== null}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {deleteTarget?.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep it</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (deleteTarget) void handleDelete(deleteTarget)
+              }}
+            >
+              Delete item
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </WorkspacePage>
   )
 }
