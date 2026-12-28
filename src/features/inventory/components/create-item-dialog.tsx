@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { PlusIcon } from 'lucide-react'
 import { HandsetDialog } from '#/features/inventory/components/handset-dialog.tsx'
 import type { ImeiPair } from '#/features/inventory/item-unit-service.ts'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -21,6 +22,7 @@ import {
   SelectContent,
   SelectGroup,
   SelectItem,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from '#/components/ui/select.tsx'
@@ -28,7 +30,6 @@ import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
 import {
   formatGstRateLabel,
   gstRateOptions,
-  itemGroups,
   unitOptions,
   uqcForUnit,
 } from '#/features/app-shell/data/india-masters.ts'
@@ -37,7 +38,13 @@ import { unsignedNumberSchema } from '#/lib/amount-schema.ts'
 import { failForm } from '#/lib/form-validation.ts'
 import { quantitySchema } from '#/lib/quantity-schema.ts'
 import { useTRPC } from '#/integrations/trpc/react.ts'
+import {
+  findItemGroup,
+  listItemGroups,
+} from '#/features/inventory/item-groups.ts'
 import type { ItemRecord } from '#/features/inventory/item-service.ts'
+
+const ADD_GROUP = '__add_group__'
 
 const emptyForm = {
   name: '',
@@ -116,6 +123,20 @@ export function CreateItemDialog({
   const [handsetsOpen, setHandsetsOpen] = React.useState(false)
   const [formError, setFormError] = React.useState<string | null>(null)
 
+  const itemsQuery = useQuery({
+    ...trpc.inventory.listItems.queryOptions({ companyId: companyId ?? '' }),
+    enabled: Boolean(open && companyId),
+  })
+  const [addedGroups, setAddedGroups] = React.useState<Array<string>>([])
+  // The name being typed for a new group; null while picking from the list.
+  const [newGroup, setNewGroup] = React.useState<string | null>(null)
+  const newGroupRef = React.useRef<HTMLInputElement>(null)
+  const groups = listItemGroups([
+    ...(itemsQuery.data ?? []).map((entry) => entry.itemGroup),
+    ...addedGroups,
+    form.group,
+  ])
+
   const createItem = useMutation(
     trpc.inventory.createItemWithOpening.mutationOptions(),
   )
@@ -152,7 +173,18 @@ export function CreateItemDialog({
     })
   }
 
+  /** Selects the typed group; an empty name keeps the one chosen before. */
+  function commitNewGroup() {
+    const group = findItemGroup(groups, newGroup ?? '')
+    setNewGroup(null)
+    if (!group) return
+    setAddedGroups((current) => [...current, group])
+    updateForm('group', group)
+  }
+
   function resetForm() {
+    setNewGroup(null)
+    setAddedGroups([])
     setForm(item ? formFromItem(item) : emptyForm)
     setFormError(null)
     setOpeningImeis([])
@@ -308,7 +340,15 @@ export function CreateItemDialog({
   }
 
   const dialog = (
-    <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+    <DialogContent
+      className="max-h-[90vh] overflow-y-auto sm:max-w-2xl"
+      onEscapeKeyDown={(event) => {
+        // Escape leaves the new group first, not the whole form.
+        if (newGroup === null) return
+        event.preventDefault()
+        setNewGroup(null)
+      }}
+    >
       <DialogHeader>
         <DialogTitle>{item ? 'Edit item' : 'New item'}</DialogTitle>
         <DialogDescription>
@@ -358,23 +398,59 @@ export function CreateItemDialog({
           </div>
           <div className="flex flex-col gap-1.5">
             <span className="text-sm font-medium">Item group</span>
-            <Select
-              onValueChange={(value) => updateForm('group', value)}
-              value={form.group}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {itemGroups.map((group) => (
-                    <SelectItem key={group} value={group}>
-                      {group}
+            {newGroup === null ? (
+              <Select
+                onValueChange={(value) =>
+                  value === ADD_GROUP
+                    ? setNewGroup('')
+                    : updateForm('group', value)
+                }
+                value={form.group}
+              >
+                <SelectTrigger aria-label="Item group" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent
+                  onCloseAutoFocus={(event) => {
+                    if (!newGroupRef.current) return
+                    event.preventDefault()
+                    newGroupRef.current.focus()
+                  }}
+                >
+                  <SelectGroup>
+                    {groups.map((group) => (
+                      <SelectItem key={group} value={group}>
+                        {group}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                  <SelectSeparator />
+                  <SelectGroup>
+                    <SelectItem value={ADD_GROUP}>
+                      <PlusIcon className="text-muted-foreground" />
+                      Add new group…
                     </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            ) : (
+              <Input
+                aria-label="New item group"
+                autoFocus
+                maxLength={60}
+                onBlur={commitNewGroup}
+                onChange={(event) => setNewGroup(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault()
+                    commitNewGroup()
+                  }
+                }}
+                placeholder="Group name"
+                ref={newGroupRef}
+                value={newGroup}
+              />
+            )}
           </div>
           <div className="flex flex-col gap-1.5">
             <Label className="text-sm" htmlFor="item-hsn">
