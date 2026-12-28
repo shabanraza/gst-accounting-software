@@ -129,12 +129,41 @@ export function partyStateForRegion(
   return partyStateCode === companyStateCode ? '' : partyStateCode
 }
 
+/**
+ * Splits a discount given before GST over the lines by their taxable value.
+ * The shares add up to the discount exactly, and never to more than the lines
+ * are worth.
+ */
+export function spreadBillDiscount(
+  taxableAmounts: Array<string>,
+  discount: string,
+): Array<string> {
+  const values = taxableAmounts.map(money)
+  const total = values.reduce((sum, value) => sum.plus(value), new Decimal(0))
+  const wanted = Decimal.min(money(discount), total)
+  if (!total.gt(0) || !wanted.gt(0)) return values.map(() => '0.00')
+
+  // Each share is the step in a rounded running total, so none is negative or
+  // more than its line, however many lines there are.
+  let value = new Decimal(0)
+  let shared = new Decimal(0)
+  return values.map((lineValue) => {
+    value = value.plus(lineValue)
+    const upToHere = wanted.mul(value).div(total).toDecimalPlaces(2)
+    const share = upToHere.minus(shared)
+    shared = upToHere
+    return format(share)
+  })
+}
+
 export function computeVoucherLine(
   line: VoucherLineDraft,
   region: SupplyRegion,
   partyStateCode: string,
   taxMode: TaxMode = 'exclusive',
   companyStateCode = '27',
+  /** This line's share of a bill discount given before GST. */
+  billDiscountShare = '0',
 ): ComputedVoucherLine {
   const qty = money(line.quantity)
   const rate = money(line.rate)
@@ -158,10 +187,19 @@ export function computeVoucherLine(
   }
   // Same rule as the server: an inclusive price keeps taxable + GST equal to
   // the price entered.
-  const gst =
+  const full =
     taxMode === 'inclusive' && gstRate.gt(0)
       ? calculateInclusiveGst({ inclusiveAmount: format(netAmount), ...supply })
       : calculateGst({ taxableAmount: format(netAmount), ...supply })
+  const discounted = money(billDiscountShare).gt(0)
+  const gst = discounted
+    ? calculateGst({
+        taxableAmount: format(
+          money(full.taxableAmount).minus(money(billDiscountShare)),
+        ),
+        ...supply,
+      })
+    : full
 
   return {
     ...line,
@@ -171,7 +209,10 @@ export function computeVoucherLine(
     cgstAmount: gst.cgstAmount,
     sgstAmount: gst.sgstAmount,
     igstAmount: gst.igstAmount,
-    lineTotal: taxMode === 'inclusive' ? format(netAmount) : gst.totalAmount,
+    lineTotal:
+      taxMode === 'inclusive' && !discounted
+        ? format(netAmount)
+        : gst.totalAmount,
   }
 }
 
@@ -219,6 +260,21 @@ export function computeVoucherTotals(
   }
 }
 
+/** The quantity on a bill, e.g. "5 Nos"; different units are never added up. */
+export function formatTotalQuantity(
+  lines: Array<Pick<VoucherLineDraft, 'itemId' | 'unit' | 'quantity'>>,
+): string {
+  const byUnit = new Map<string, Decimal>()
+  for (const line of lines) {
+    if (!line.itemId) continue
+    const sum = byUnit.get(line.unit) ?? new Decimal(0)
+    byUnit.set(line.unit, sum.plus(money(line.quantity)))
+  }
+  return (
+    [...byUnit].map(([unit, sum]) => `${sum} ${unit}`.trim()).join(' · ') || '0'
+  )
+}
+
 export type BillDiscountMode = 'amount' | 'percent'
 
 /**
@@ -235,6 +291,28 @@ export function resolveBillDiscount(
   if (!/^\d*\.?\d+$|^\d+\.$/.test(trimmed)) return '0.00'
   const percent = Decimal.min(new Decimal(trimmed), 100)
   return format(money(base).times(percent).div(100))
+}
+
+/** The bill date plus the party's credit days, as YYYY-MM-DD. */
+export function dueDateFromTerms(billDate: string, creditDays: number): string {
+  const due = new Date(`${billDate}T00:00:00Z`)
+  if (Number.isNaN(due.getTime())) return billDate
+  due.setUTCDate(due.getUTCDate() + creditDays)
+  return due.toISOString().slice(0, 10)
+}
+
+export type RoundOffMode = 'manual' | 'down' | 'up'
+
+/** The round off that brings `total` to a whole rupee, or the amount typed. */
+export function resolveRoundOff(
+  mode: RoundOffMode,
+  input: string,
+  total: string,
+): string {
+  if (mode === 'manual') return input
+  const amount = money(total)
+  const whole = mode === 'down' ? amount.floor() : amount.ceil()
+  return format(whole.minus(amount))
 }
 
 export function emptyVoucherLine(defaultGodown = ''): VoucherLineDraft {

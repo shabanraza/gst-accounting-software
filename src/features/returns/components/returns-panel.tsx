@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { HandsetDialog } from '#/features/inventory/components/handset-dialog.tsx'
 import { returnableItems } from '#/features/returns/returnable-items.ts'
+import { namesEveryHandset } from '#/features/inventory/item-unit-service.ts'
 import type { ImeiPair } from '#/features/inventory/item-unit-service.ts'
 import {
   skipToken,
@@ -160,7 +161,7 @@ export function ReturnsPanel() {
         ? unit.status === 'sold' && unit.salesInvoiceId === documentId
         : unit.status === 'in_stock' &&
           (unit.purchaseBillId === documentId ||
-            (!returningLine.imeis?.length && !unit.purchaseBillId))),
+            (!namesEveryHandset(returningLine) && !unit.purchaseBillId))),
   )
 
   function selectDocument(id: string) {

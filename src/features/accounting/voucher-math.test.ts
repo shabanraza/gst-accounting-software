@@ -2,6 +2,10 @@ import { describe, expect, test } from 'vitest'
 
 import {
   addScannedItem,
+  dueDateFromTerms,
+  formatTotalQuantity,
+  resolveRoundOff,
+  spreadBillDiscount,
   lineAwaitingImei,
   computeVoucherLine,
   computeVoucherTotals,
@@ -283,5 +287,122 @@ describe('lineAwaitingImei', () => {
 
   test('finds nothing on a bill without a tracked phone', () => {
     expect(lineAwaitingImei([line('a', 'cover', '1')], tracked)).toBeUndefined()
+  })
+})
+
+describe('formatTotalQuantity', () => {
+  const line = (itemId: string, unit: string, quantity: string) => ({
+    itemId,
+    unit,
+    quantity,
+  })
+
+  test('adds up the lines that have an item', () => {
+    expect(
+      formatTotalQuantity([
+        line('a', 'Nos', '2'),
+        line('b', 'Nos', '3'),
+        line('', '', '1'),
+      ]),
+    ).toBe('5 Nos')
+  })
+
+  test('keeps different units apart', () => {
+    expect(
+      formatTotalQuantity([
+        line('a', 'Nos', '2'),
+        line('b', 'Meter', '0.1'),
+        line('c', 'Meter', '0.2'),
+      ]),
+    ).toBe('2 Nos · 0.3 Meter')
+  })
+
+  test('a blank or half-typed quantity counts as nothing', () => {
+    expect(formatTotalQuantity([line('a', 'Nos', '')])).toBe('0 Nos')
+    expect(formatTotalQuantity([])).toBe('0')
+  })
+})
+
+describe('spreadBillDiscount', () => {
+  test('shares by value, to the paisa, without passing any line', () => {
+    expect(spreadBillDiscount(['8000.00', '2000.00'], '1000')).toEqual([
+      '800.00',
+      '200.00',
+    ])
+    expect(spreadBillDiscount(['1.00', '1.00', '1.00'], '1')).toEqual([
+      '0.33',
+      '0.34',
+      '0.33',
+    ])
+    // An unused row must not collect the rounding.
+    expect(spreadBillDiscount(['1.00', '0.00', '1.00'], '0.01')).toEqual([
+      '0.01',
+      '0.00',
+      '0.00',
+    ])
+    expect(spreadBillDiscount(['10.00', '5.00'], '99')).toEqual([
+      '10.00',
+      '5.00',
+    ])
+    expect(spreadBillDiscount([], '5')).toEqual([])
+  })
+
+  test('many small lines never get a negative share', () => {
+    const shares = spreadBillDiscount(Array(200).fill('1.00'), '1').map(Number)
+    expect(Math.min(...shares)).toBe(0)
+    expect(Math.max(...shares)).toBe(0.01)
+    expect(shares.reduce((sum, share) => sum + share, 0)).toBeCloseTo(1)
+  })
+
+  test('the form taxes a line on what is left, like the server', () => {
+    const line = {
+      ...createEmptyVoucherLines(1, 'Main')[0],
+      itemId: 'a',
+      quantity: '100',
+      rate: '80',
+      gstRate: '5.00',
+    }
+    const computed = computeVoucherLine(
+      line,
+      'local',
+      '27',
+      'exclusive',
+      '27',
+      '800',
+    )
+    expect(computed.taxableAmount).toBe('7200.00')
+    expect(computed.lineTotal).toBe('7560.00')
+  })
+})
+
+describe('resolveRoundOff', () => {
+  test('down drops the paise, up goes to the next rupee', () => {
+    expect(resolveRoundOff('down', '9.99', '38690.40')).toBe('-0.40')
+    expect(resolveRoundOff('up', '9.99', '38690.40')).toBe('0.60')
+  })
+
+  test('a whole total needs no rounding', () => {
+    expect(resolveRoundOff('down', '', '500.00')).toBe('0.00')
+    expect(resolveRoundOff('up', '', '500.00')).toBe('0.00')
+  })
+
+  test('a typed amount is used as it is', () => {
+    expect(resolveRoundOff('manual', '-0.25', '38690.40')).toBe('-0.25')
+  })
+})
+
+describe('dueDateFromTerms', () => {
+  test('adds the credit days to the bill date', () => {
+    expect(dueDateFromTerms('2026-07-11', 15)).toBe('2026-07-26')
+    expect(dueDateFromTerms('2026-12-20', 30)).toBe('2027-01-19')
+    expect(dueDateFromTerms('2028-02-28', 1)).toBe('2028-02-29')
+  })
+
+  test('is the bill date when there are no credit days', () => {
+    expect(dueDateFromTerms('2026-07-11', 0)).toBe('2026-07-11')
+  })
+
+  test('leaves a blank bill date blank', () => {
+    expect(dueDateFromTerms('', 15)).toBe('')
   })
 })

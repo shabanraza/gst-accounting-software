@@ -75,11 +75,13 @@ function required(units: ItemUnitRepository | undefined): ItemUnitRepository {
 
 /**
  * The cleaned numbers on a line, or null for an item without IMEI tracking.
- * Every handset on a tracked line must be named.
+ * Every handset on a tracked line must be named, unless the numbers can
+ * follow later, as on a purchase.
  */
 export function lineImeis(
   item: ImeiItem,
   line: HandsetLine,
+  options: { optional?: boolean } = {},
 ): Array<Required<ImeiPair>> | null {
   const imeis = (line.imeis ?? []).map((entry) => ({
     imei1: entry.imei1.trim(),
@@ -97,7 +99,15 @@ export function lineImeis(
     )
   }
   const quantity = new Decimal(line.quantity || '0')
-  if (!quantity.isInteger() || !quantity.eq(imeis.length)) {
+  if (options.optional && quantity.lt(imeis.length)) {
+    throw new ImeiError(
+      `${item.name}: there are more IMEI numbers than handsets.`,
+    )
+  }
+  if (
+    !quantity.isInteger() ||
+    (!options.optional && !quantity.eq(imeis.length))
+  ) {
     throw new ImeiError(
       `${item.name}: enter IMEI numbers for all ${line.quantity} handsets.`,
     )
@@ -196,8 +206,10 @@ export async function registerHandsets(
     purchaseBillId?: string | null
   },
 ): Promise<Array<Required<ImeiPair>>> {
-  const imeis = lineImeis(item, line)
-  if (!imeis) return []
+  const imeis = lineImeis(item, line, {
+    optional: Boolean(line.purchaseBillId),
+  })
+  if (!imeis || imeis.length === 0) return []
   await addHandsets(
     units,
     item,
@@ -208,6 +220,14 @@ export async function registerHandsets(
     })),
   )
   return imeis
+}
+
+/** Whether a bill line names every handset it bought. */
+export function namesEveryHandset(line: {
+  quantity: string
+  imeis?: Array<ImeiPair> | null
+}): boolean {
+  return (line.imeis?.length ?? 0) >= Number(line.quantity)
 }
 
 export type HandsetGap = { godownName: string; missing: number }
@@ -235,12 +255,16 @@ export function handsetGaps(
   })
 }
 
-/** Records the numbers of handsets already in stock. Stock does not move. */
+/**
+ * Records the numbers of handsets already in stock. Stock does not move.
+ * Turning tracking on needs them all; after that they can come in parts.
+ */
 export async function numberHandsets(
   units: ItemUnitRepository | undefined,
   item: ImeiItem,
   gaps: Array<HandsetGap>,
   godowns: Array<{ godownName: string; imeis: Array<ImeiPair> }>,
+  alreadyTracked = false,
 ) {
   for (const { godownName } of godowns) {
     if (!gaps.some((gap) => gap.godownName === godownName)) {
@@ -250,7 +274,10 @@ export async function numberHandsets(
   const handsets = gaps.flatMap(({ godownName, missing }) => {
     const entered =
       godowns.find((entry) => entry.godownName === godownName)?.imeis ?? []
-    if (entered.length !== missing) {
+    if (
+      entered.length > missing ||
+      (!alreadyTracked && entered.length < missing)
+    ) {
       throw new ImeiError(
         `Enter IMEI numbers for all ${missing} handsets in ${godownName}.`,
       )

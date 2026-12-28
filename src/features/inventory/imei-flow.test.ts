@@ -156,7 +156,10 @@ async function seed() {
     gstRate: '18.00',
     imeis,
   })
-  const buy = (imeis: Array<{ imei1: string; imei2?: string }>) =>
+  const buy = (
+    imeis: Array<{ imei1: string; imei2?: string }>,
+    quantity = String(imeis.length),
+  ) =>
     api.purchases.postBill({
       companyId,
       companyStateCode: '27',
@@ -169,7 +172,7 @@ async function seed() {
       inputGstAccountId: account('input_gst'),
       payableAccountId: account('supplier_payable'),
       stockAccountId: account('stock_in_hand'),
-      lines: [line('8000', imeis)],
+      lines: [{ ...line('8000', imeis), quantity }],
     })
   const sell = (imeis: Array<{ imei1: string }>, replacesInvoiceId?: string) =>
     api.sales.postInvoice({
@@ -289,6 +292,49 @@ describe('IMEI through the books', () => {
 
     await expect(sell([])).rejects.toThrow()
     await expect(sell([{ imei1: C }])).rejects.toThrow('not in stock')
+  })
+
+  test('a purchase can leave numbers out and add them later', async () => {
+    const { api, item, buy, sell, statuses, line, supplier, account } =
+      await seed()
+    const bill = await buy([{ imei1: A }], '3')
+    expect(await statuses()).toEqual({ [A]: 'in_stock' })
+    const gaps = () => api.inventory.handsetGaps({ companyId, itemId: item.id })
+    const [gap] = await gaps()
+    expect(gap.missing).toBe(2)
+
+    // One of the two is numbered now, the other stays for later.
+    await api.inventory.numberStock({
+      companyId,
+      itemId: item.id,
+      godowns: [{ godownName: gap.godownName, imeis: [{ imei1: C }] }],
+    })
+    expect((await gaps())[0].missing).toBe(1)
+    await sell([{ imei1: A }])
+
+    // Numbered later, it can still go back on the bill it came from.
+    await api.returns.postPurchaseReturn({
+      companyId,
+      companyStateCode: '27',
+      supplierId: supplier.id,
+      supplierStateCode: '27',
+      purchaseBillId: bill.id,
+      returnDate: '2026-04-05',
+      purchaseAccountId: account('purchase'),
+      inputGstAccountId: account('input_gst'),
+      payableAccountId: account('supplier_payable'),
+      lines: [line('8000', [{ imei1: C }])],
+    })
+    expect(await statuses()).toEqual({ [A]: 'sold', [C]: 'returned' })
+  })
+
+  test('a purchase needs no numbers at all, but never more than it buys', async () => {
+    const { buy, statuses } = await seed()
+    await expect(buy([{ imei1: A }, { imei1: C }], '1')).rejects.toThrow(
+      'more IMEI numbers than handsets',
+    )
+    await buy([], '2')
+    expect(await statuses()).toEqual({})
   })
 
   test('tracking cannot be switched while the item has stock', async () => {

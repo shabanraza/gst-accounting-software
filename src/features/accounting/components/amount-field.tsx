@@ -1,3 +1,5 @@
+import type * as React from 'react'
+
 import { Input } from '#/components/ui/input.tsx'
 import { Label } from '#/components/ui/label.tsx'
 import { ToggleGroup, ToggleGroupItem } from '#/components/ui/toggle-group.tsx'
@@ -16,6 +18,8 @@ type AmountFieldProps = {
   /** Shown beside the label, used by the bill discount to pick rupees or percent. */
   mode?: BillDiscountMode
   onModeChange?: (mode: BillDiscountMode) => void
+  /** A control beside the label. */
+  action?: React.ReactNode
 }
 
 /** A money field that only takes numbers and says so when what's there isn't one. */
@@ -26,6 +30,7 @@ export function AmountField({
   onValueChange,
   mode,
   onModeChange,
+  action,
 }: AmountFieldProps) {
   const invalid = !isValidAmount(value)
   const errorId = `${id}-error`
@@ -73,6 +78,7 @@ export function AmountField({
             </ToggleGroupItem>
           </ToggleGroup>
         ) : null}
+        {action}
       </div>
       <Input
         aria-describedby={invalid ? errorId : undefined}

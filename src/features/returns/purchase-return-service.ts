@@ -1,6 +1,9 @@
 import Decimal from 'decimal.js'
 
-import { returnHandsetsToSupplier } from '#/features/inventory/item-unit-service.ts'
+import {
+  namesEveryHandset,
+  returnHandsetsToSupplier,
+} from '#/features/inventory/item-unit-service.ts'
 import type { ItemUnitRepository } from '#/features/inventory/item-unit-service.ts'
 import type { ItemRepository } from '#/features/inventory/item-service.ts'
 import { postLedgerEntry } from '#/features/accounting/posting-engine.ts'
@@ -146,9 +149,9 @@ export async function postPurchaseReturn(
       unit: line.unit,
       imeis: line.imeis,
       purchaseBillId: input.purchaseBillId,
-      billNamesHandsets: bill.lines.some(
-        (bought) => bought.itemId === line.itemId && bought.imeis?.length,
-      ),
+      billNamesHandsets: bill.lines
+        .filter((bought) => bought.itemId === line.itemId)
+        .every(namesEveryHandset),
     })
   }
 
