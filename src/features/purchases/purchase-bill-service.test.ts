@@ -195,6 +195,48 @@ describe('postPurchaseBill', () => {
     expect(payableLine?.credit).toBe('8400.00')
   })
 
+  test.each([undefined, '', '  '])(
+    'a bill without a due date (%j) is due on the bill date',
+    async (dueDate) => {
+      const context = await seedPurchaseContext()
+
+      const bill = await postPurchaseBill(
+        {
+          bills: context.bills,
+          posting: context.ledgerPosting,
+          stock: context.stock,
+          items: context.items,
+          parties: context.parties,
+        },
+        {
+          companyId: context.companyId,
+          companyStateCode: '27',
+          financialYearStart: '2026-04-01',
+          supplierId: context.supplier.id,
+          supplierBillNumber: 'SUP-1003',
+          billDate: '2026-07-11',
+          dueDate,
+          purchaseAccountId: context.purchaseAccountId,
+          inputGstAccountId: context.inputGstAccountId,
+          payableAccountId: context.payableAccountId,
+          stockAccountId: context.stockAccountId,
+          lines: [
+            {
+              itemId: context.item.id,
+              description: 'Cotton Fabric',
+              quantity: '1',
+              unit: 'meter',
+              rate: '80.00',
+              gstRate: '5.00',
+            },
+          ],
+        },
+      )
+
+      expect(bill.dueDate).toBe('2026-07-11')
+    },
+  )
+
   test('a GST-inclusive price posts exactly the price entered', async () => {
     const context = await seedPurchaseContext()
 

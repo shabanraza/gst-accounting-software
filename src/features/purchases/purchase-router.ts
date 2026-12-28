@@ -46,7 +46,7 @@ const postPurchaseBillInputSchema = z.object({
   placeOfSupply: optionalStateCodeSchema,
   supplierBillNumber: z.string().min(1),
   billDate: z.string().min(1),
-  dueDate: z.string().min(1),
+  dueDate: z.string().optional(),
   taxMode: z.enum(['exclusive', 'inclusive']).optional(),
   reverseCharge: z.boolean().optional(),
   narration: z.string().optional(),

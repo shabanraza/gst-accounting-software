@@ -56,7 +56,8 @@ export type PostPurchaseBillInput = {
   supplierStateCode?: string
   supplierBillNumber: string
   billDate: string
-  dueDate: string
+  /** The bill date when missing or blank. */
+  dueDate?: string
   placeOfSupply?: string
   /**
    * The recipient pays the GST (RCM): the supplier is owed the value only,
@@ -469,7 +470,7 @@ export async function postPurchaseBill(
     supplierId: input.supplierId,
     supplierBillNumber: input.supplierBillNumber,
     billDate: input.billDate,
-    dueDate: input.dueDate,
+    dueDate: input.dueDate?.trim() || input.billDate,
     placeOfSupply: input.placeOfSupply ?? input.companyStateCode,
     reverseCharge,
     paymentStatus: 'Pending',

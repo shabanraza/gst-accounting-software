@@ -77,6 +77,7 @@ import {
   computeVoucherLine,
   computeVoucherTotals,
   createEmptyVoucherLines,
+  dueDateFromTerms,
   emptyVoucherLine,
   isValidStateCode,
   partyStateForRegion,
@@ -793,11 +794,6 @@ function VoucherEntryForm({
 
   function applyCreatedParty(createdParty: PartyRecord) {
     selectParty(createdParty.id, createdParty)
-    if (!isSales && createdParty.paymentTermsDays > 0) {
-      const due = new Date()
-      due.setDate(due.getDate() + createdParty.paymentTermsDays)
-      setDueDate(due.toISOString().slice(0, 10))
-    }
   }
 
   function itemLineFields(item: ItemRecord) {
@@ -1202,7 +1198,7 @@ function VoucherEntryForm({
           placeOfSupply: resolvedPlaceOfSupply,
           supplierBillNumber: supplierBillNo.trim(),
           billDate: voucherDate,
-          dueDate: dueDate || voucherDate,
+          dueDate: dueDateFromTerms(voucherDate, party.paymentTermsDays),
           poReference,
           transportMode,
           vehicleNo,
@@ -1807,19 +1803,6 @@ function VoucherEntryForm({
                       </p>
                     </div>
                   ) : null}
-                  <div className="flex flex-col gap-1.5">
-                    <Label
-                      className="text-xs font-normal text-muted-foreground"
-                      htmlFor="due-date"
-                    >
-                      Due date
-                    </Label>
-                    <DatePicker
-                      id="due-date"
-                      onChange={setDueDate}
-                      value={dueDate}
-                    />
-                  </div>
                   <div className="flex flex-col gap-1.5 sm:col-span-2">
                     <Label
                       className="text-xs font-normal text-muted-foreground"

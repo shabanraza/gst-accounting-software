@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 
 import {
   addScannedItem,
+  dueDateFromTerms,
   formatTotalQuantity,
   resolveRoundOff,
   spreadBillDiscount,
@@ -387,5 +388,21 @@ describe('resolveRoundOff', () => {
 
   test('a typed amount is used as it is', () => {
     expect(resolveRoundOff('manual', '-0.25', '38690.40')).toBe('-0.25')
+  })
+})
+
+describe('dueDateFromTerms', () => {
+  test('adds the credit days to the bill date', () => {
+    expect(dueDateFromTerms('2026-07-11', 15)).toBe('2026-07-26')
+    expect(dueDateFromTerms('2026-12-20', 30)).toBe('2027-01-19')
+    expect(dueDateFromTerms('2028-02-28', 1)).toBe('2028-02-29')
+  })
+
+  test('is the bill date when there are no credit days', () => {
+    expect(dueDateFromTerms('2026-07-11', 0)).toBe('2026-07-11')
+  })
+
+  test('leaves a blank bill date blank', () => {
+    expect(dueDateFromTerms('', 15)).toBe('')
   })
 })

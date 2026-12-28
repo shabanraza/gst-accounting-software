@@ -293,6 +293,14 @@ export function resolveBillDiscount(
   return format(money(base).times(percent).div(100))
 }
 
+/** The bill date plus the party's credit days, as YYYY-MM-DD. */
+export function dueDateFromTerms(billDate: string, creditDays: number): string {
+  const due = new Date(`${billDate}T00:00:00Z`)
+  if (Number.isNaN(due.getTime())) return billDate
+  due.setUTCDate(due.getUTCDate() + creditDays)
+  return due.toISOString().slice(0, 10)
+}
+
 export type RoundOffMode = 'manual' | 'down' | 'up'
 
 /** The round off that brings `total` to a whole rupee, or the amount typed. */
