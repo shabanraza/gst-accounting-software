@@ -1,4 +1,12 @@
 import { DomainError } from '#/lib/domain-error.ts'
+import {
+  releaseSoldHandsets,
+  sellHandsets,
+} from '#/features/inventory/item-unit-service.ts'
+import type {
+  ImeiPair,
+  ItemUnitRepository,
+} from '#/features/inventory/item-unit-service.ts'
 import Decimal from 'decimal.js'
 
 import { postLedgerEntry } from '#/features/accounting/posting-engine.ts'
@@ -44,6 +52,8 @@ export type SalesInvoiceLineInput = {
   gstRate: string
   discountPercent?: string
   godownName?: string | null
+  /** The handsets sold, by either IMEI, for an IMEI-tracked item. */
+  imeis?: Array<ImeiPair> | null
 }
 
 export type PostSalesInvoiceInput = {
@@ -158,6 +168,7 @@ export type SalesInvoiceDependencies = {
   stock: StockMovementRepository & StockBalanceRepository
   items: ItemRepository
   parties: PartyRepository
+  units?: ItemUnitRepository
 }
 
 export type CancelSalesInvoiceDependencies = SalesInvoiceDependencies & {
@@ -370,6 +381,16 @@ export async function postSalesInvoice(
   const stockLines: Array<RecordStockMovementInput> = []
   for (const line of lines) {
     const item = await findItem(line.itemId)
+    if (item) {
+      const sold = await sellHandsets(deps.units, item, {
+        quantity: line.quantity,
+        unit: line.unit,
+        imeis: line.imeis ?? undefined,
+        godownName: line.godownName,
+        salesInvoiceId: invoiceId,
+      })
+      line.imeis = sold.length > 0 ? sold : null
+    }
     if (item && !item.tracksInventory) {
       continue
     }
@@ -651,6 +672,7 @@ export async function cancelSalesInvoice(
     })
   }
   await recordStockMovements(deps.stock, deps.stock, returnLines)
+  await releaseSoldHandsets(deps.units, invoice.companyId, invoice.id)
 
   if (deps.dashboard) {
     const stockOutQuantity = invoice.lines

@@ -262,6 +262,8 @@ export const items = pgTable(
     purchaseRate: text('purchase_rate').notNull(),
     saleRate: text('sale_rate').notNull(),
     tracksInventory: boolean('tracks_inventory').notNull().default(true),
+    /** Each piece is a handset recorded in `item_units`. */
+    tracksImei: boolean('tracks_imei').notNull().default(false),
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   (table) => [
@@ -269,6 +271,36 @@ export const items = pgTable(
     uniqueIndex('items_company_barcode_idx')
       .on(table.companyId, table.barcode)
       .where(sql`${table.barcode} <> ''`),
+  ],
+)
+
+export const itemUnits = pgTable(
+  'item_units',
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    itemId: uuid('item_id')
+      .notNull()
+      .references(() => items.id),
+    imei1: text('imei1').notNull(),
+    imei2: text('imei2').notNull().default(''),
+    godownName: text('godown_name'),
+    purchaseBillId: uuid('purchase_bill_id'),
+    salesInvoiceId: uuid('sales_invoice_id'),
+    status: text('status').notNull().default('in_stock'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('item_units_company_imei1_idx').on(
+      table.companyId,
+      table.imei1,
+    ),
+    uniqueIndex('item_units_company_imei2_idx')
+      .on(table.companyId, table.imei2)
+      .where(sql`${table.imei2} <> ''`),
+    index('item_units_company_item_idx').on(table.companyId, table.itemId),
   ],
 )
 
@@ -452,6 +484,8 @@ export const purchaseBillLines = pgTable(
     taxableAmount: text('taxable_amount').notNull(),
     gstAmount: text('gst_amount').notNull(),
     lineTotal: text('line_total').notNull(),
+    /** Handsets on this line, as billed. */
+    imeis: jsonb('imeis').$type<Array<{ imei1: string; imei2?: string }>>(),
   },
   (table) => [index('purchase_bill_lines_bill_idx').on(table.purchaseBillId)],
 )
@@ -546,6 +580,8 @@ export const salesInvoiceLines = pgTable(
     taxableAmount: text('taxable_amount').notNull(),
     gstAmount: text('gst_amount').notNull(),
     lineTotal: text('line_total').notNull(),
+    /** Handsets on this line, as billed. */
+    imeis: jsonb('imeis').$type<Array<{ imei1: string; imei2?: string }>>(),
   },
   (table) => [
     index('sales_invoice_lines_invoice_idx').on(table.salesInvoiceId),

@@ -1,6 +1,21 @@
 import { z } from 'zod'
 
-import { diffFields, recordMasterEvent } from '#/features/audit/audit-service.ts'
+import { imeisSchema } from '#/features/inventory/imei.ts'
+import {
+  ImeiError,
+  handsetGaps,
+  numberHandsets,
+} from '#/features/inventory/item-unit-service.ts'
+import type {
+  ItemUnitRecord,
+  ItemUnitRepository,
+} from '#/features/inventory/item-unit-service.ts'
+import type { PurchaseBillRepository } from '#/features/purchases/purchase-bill-service.ts'
+import type { SalesInvoiceRepository } from '#/features/sales/sales-invoice-service.ts'
+import {
+  diffFields,
+  recordMasterEvent,
+} from '#/features/audit/audit-service.ts'
 import { createItemWithOpening } from '#/features/inventory/create-item-with-opening.ts'
 import {
   DEFAULT_GODOWN_NAME,
@@ -13,8 +28,10 @@ import {
 import {
   assignMissingBarcodes,
   createItem,
+  deleteItem,
   listItemsByCompany,
   updateItem,
+  ItemNotFoundError,
 } from '#/features/inventory/item-service.ts'
 import {
   createPriceList,
@@ -46,6 +63,7 @@ import type { AuditLogRepository } from '#/features/audit/audit-service.ts'
 import type { FinancialYearRepository } from '#/features/companies/financial-year-service.ts'
 import type { GodownRepository } from '#/features/inventory/godown-service.ts'
 import type {
+  DeleteItemDependencies,
   ItemRecord,
   ItemRepository,
 } from '#/features/inventory/item-service.ts'
@@ -74,11 +92,28 @@ const createItemInputSchema = z.object({
   purchaseRate: unsignedNumberSchema.min(1),
   saleRate: unsignedNumberSchema.min(1),
   tracksInventory: z.boolean(),
+  tracksImei: z.boolean().optional(),
 })
 
 const createItemWithOpeningInputSchema = createItemInputSchema.extend({
   openingQuantity: quantitySchema.nullable().optional(),
   openingOccurredOn: z.string().optional(),
+  openingGodown: z.string().optional(),
+  openingImeis: imeisSchema,
+})
+
+const itemIdInputSchema = z.object({
+  companyId: z.string().uuid(),
+  itemId: z.string().uuid(),
+})
+
+const numberStockInputSchema = itemIdInputSchema.extend({
+  godowns: z
+    .array(z.object({ godownName: z.string(), imeis: imeisSchema }))
+    .max(100)
+    .transform((rows) =>
+      rows.map((row) => ({ ...row, imeis: row.imeis ?? [] })),
+    ),
 })
 
 const updateItemInputSchema = createItemInputSchema.extend({
@@ -224,8 +259,32 @@ export const createInventoryRouter = (
   postingTransaction: PostingTransaction,
   financialYearRepository: FinancialYearRepository,
   audit: AuditLogRepository,
-) =>
-  ({
+  recurringInvoices?: DeleteItemDependencies['recurring'],
+  handsets?: {
+    units: ItemUnitRepository
+    invoices: Pick<SalesInvoiceRepository, 'findById'>
+    bills: Pick<PurchaseBillRepository, 'findById'>
+  },
+) => {
+  async function gapsFor(item: ItemRecord, units: Array<ItemUnitRecord>) {
+    const [movements, godowns] = await Promise.all([
+      stockStore.listByCompanyId(item.companyId),
+      listGodownsByCompany(godownRepository, item.companyId),
+    ])
+    const defaultGodownName =
+      (godowns.find((godown) => godown.isDefault) ?? godowns.at(0))?.name ??
+      DEFAULT_GODOWN_NAME
+    return handsetGaps(
+      foldGodownStock(
+        movements.filter((movement) => movement.itemId === item.id),
+        defaultGodownName,
+      ),
+      units.filter((unit) => unit.itemId === item.id),
+      defaultGodownName,
+    )
+  }
+
+  return {
     listGodowns: capabilityProcedure('view')
       .input(listByCompanyInputSchema)
       .query(({ input }) => {
@@ -357,6 +416,7 @@ export const createInventoryRouter = (
               stock: tx.stock,
               posting: tx.posting,
               ledgers: ledgerAccountRepository,
+              units: tx.units,
             },
             input,
           )
@@ -368,7 +428,10 @@ export const createInventoryRouter = (
             entityId: item.id,
             label: item.name,
           }
-          await recordMasterEvent(tx.audit, { ...event, action: 'item.created' })
+          await recordMasterEvent(tx.audit, {
+            ...event,
+            action: 'item.created',
+          })
           if (openingMovement) {
             await recordMasterEvent(tx.audit, {
               ...event,
@@ -387,7 +450,14 @@ export const createInventoryRouter = (
       .input(updateItemInputSchema)
       .mutation(async ({ ctx, input }) => {
         const before = await itemRepository.findById(input.itemId)
-        const item = await updateItem(itemRepository, input)
+        const stockOnHand = await getCurrentStock(
+          stockStore,
+          input.companyId,
+          input.itemId,
+        )
+        const item = await updateItem(itemRepository, input, {
+          hasStock: Number(stockOnHand) !== 0,
+        })
         if (before) {
           await recordMasterEvent(audit, {
             companyId: item.companyId,
@@ -401,6 +471,103 @@ export const createInventoryRouter = (
         }
         return item
       }),
+    deleteItem: capabilityProcedure('manage_inventory')
+      .input(itemIdInputSchema)
+      .mutation(async ({ ctx, input }) => {
+        const item = await deleteItem(
+          {
+            items: itemRepository,
+            stock: stockStore,
+            recurring: recurringInvoices,
+          },
+          input.companyId,
+          input.itemId,
+        )
+        await recordMasterEvent(audit, {
+          companyId: item.companyId,
+          actorUserId: ctx.userId,
+          action: 'item.deleted',
+          entityType: 'item',
+          entityId: item.id,
+          label: item.name,
+        })
+      }),
+    handsetGaps: capabilityProcedure('view')
+      .input(itemIdInputSchema)
+      .query(async ({ input }) => {
+        const item = await itemRepository.findById(input.itemId)
+        if (!item || item.companyId !== input.companyId) {
+          throw new ItemNotFoundError(input.itemId)
+        }
+        return gapsFor(
+          item,
+          (await handsets?.units.listByCompanyId(input.companyId)) ?? [],
+        )
+      }),
+    numberStock: capabilityProcedure('manage_inventory')
+      .input(numberStockInputSchema)
+      .mutation(async ({ ctx, input }) => {
+        const item = await itemRepository.findById(input.itemId)
+        if (!item || item.companyId !== input.companyId) {
+          throw new ItemNotFoundError(input.itemId)
+        }
+        if (!item.tracksInventory) {
+          throw new ImeiError(`${item.name} does not keep stock.`)
+        }
+        const tracked = { ...item, tracksImei: true }
+        const updated = await postingTransaction(async (tx) => {
+          const units = (await tx.units?.listByCompanyId(input.companyId)) ?? []
+          await numberHandsets(
+            tx.units,
+            tracked,
+            await gapsFor(item, units),
+            input.godowns,
+          )
+          return tx.items.update(tracked)
+        })
+        await recordMasterEvent(audit, {
+          companyId: item.companyId,
+          actorUserId: ctx.userId,
+          action: 'item.updated',
+          entityType: 'item',
+          entityId: item.id,
+          label: item.name,
+          changes: diffFields(item, updated, auditedItemFields),
+        })
+      }),
+    listHandsets: capabilityProcedure('view')
+      .input(listByCompanyInputSchema)
+      .query(async ({ input }) => {
+        return (await handsets?.units.listByCompanyId(input.companyId)) ?? []
+      }),
+    findHandset: capabilityProcedure('view')
+      .input(z.object({ companyId: z.string().uuid(), imei: z.string() }))
+      .query(async ({ input }) => {
+        const found = await handsets?.units.findByImeis(input.companyId, [
+          input.imei.trim(),
+        ])
+        const unit = found?.at(0)
+        if (!unit) return null
+        const [item, invoice, bill] = await Promise.all([
+          itemRepository.findById(unit.itemId),
+          unit.salesInvoiceId
+            ? handsets?.invoices.findById(unit.salesInvoiceId)
+            : null,
+          unit.purchaseBillId
+            ? handsets?.bills.findById(unit.purchaseBillId)
+            : null,
+        ])
+        return {
+          ...unit,
+          itemName: item?.name ?? '',
+          invoiceNumber: invoice?.invoiceNumber ?? '',
+          invoiceDate: invoice?.invoiceDate ?? '',
+          customerName: invoice?.partyNameSnapshot ?? '',
+          billNumber: bill?.supplierBillNumber ?? '',
+          billDate: bill?.billDate ?? '',
+          supplierName: bill?.partyNameSnapshot ?? '',
+        }
+      }),
     assignBarcodes: capabilityProcedure('manage_inventory')
       .input(assignBarcodesInputSchema)
       .mutation(({ input }) => {
@@ -408,7 +575,13 @@ export const createInventoryRouter = (
       }),
     recordStockMovement: capabilityProcedure('manage_inventory')
       .input(stockMovementInputSchema)
-      .mutation(({ input }) => {
+      .mutation(async ({ input }) => {
+        const item = await itemRepository.findById(input.itemId)
+        if (item?.tracksImei) {
+          throw new ImeiError(
+            `${item.name} is tracked by IMEI, so its stock changes only through bills.`,
+          )
+        }
         return recordStockMovement(stockStore, stockStore, input)
       }),
     postStockAdjustment: capabilityProcedure('manage_inventory')
@@ -505,4 +678,5 @@ export const createInventoryRouter = (
           }
         })
       }),
-  }) satisfies TRPCRouterRecord
+  } satisfies TRPCRouterRecord
+}

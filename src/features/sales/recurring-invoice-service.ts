@@ -179,6 +179,11 @@ export async function createRecurringInvoice(
   if (invoice.status === 'cancelled') {
     throw new InvalidRecurringInvoiceError('A cancelled invoice cannot repeat')
   }
+  if (invoice.lines.some((line) => line.imeis?.length)) {
+    throw new InvalidRecurringInvoiceError(
+      'An invoice with IMEI numbers cannot repeat.',
+    )
+  }
   requireDate(input.startDate, 'Start date')
   const endDate = input.endDate?.trim() || null
   if (endDate) {

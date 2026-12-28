@@ -29,6 +29,12 @@ class InMemoryItemRepository implements ItemRepository {
     return item
   }
 
+  async delete(companyId: string, itemId: string) {
+    this.items = this.items.filter(
+      (item) => item.id !== itemId || item.companyId !== companyId,
+    )
+  }
+
   async findById(id: string) {
     return this.items.find((item) => item.id === id) ?? null
   }

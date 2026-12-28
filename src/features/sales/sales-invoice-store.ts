@@ -147,6 +147,7 @@ function mapRowsToSalesInvoiceRecord(
       taxableAmount: line.taxableAmount,
       gstAmount: line.gstAmount,
       lineTotal: line.lineTotal,
+      imeis: line.imeis,
       godownName: line.godownName ?? null,
     })),
   }
@@ -217,6 +218,7 @@ export class DrizzleSalesInvoiceRepository implements SalesInvoiceRepository {
           taxableAmount: line.taxableAmount,
           gstAmount: line.gstAmount,
           lineTotal: line.lineTotal,
+          imeis: line.imeis ?? null,
         })),
       )
       .returning()

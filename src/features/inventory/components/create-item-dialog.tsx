@@ -1,5 +1,7 @@
 import * as React from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { HandsetDialog } from '#/features/inventory/components/handset-dialog.tsx'
+import type { ImeiPair } from '#/features/inventory/item-unit-service.ts'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
 import { Button } from '#/components/ui/button.tsx'
@@ -55,6 +57,7 @@ const emptyForm = {
   openingQuantity: '',
   openingGodown: '',
   tracksInventory: 'yes',
+  tracksImei: 'no',
 }
 
 function formFromItem(item: ItemRecord): typeof emptyForm {
@@ -75,6 +78,7 @@ function formFromItem(item: ItemRecord): typeof emptyForm {
     mrp: item.mrp,
     reorderLevel: item.reorderLevel,
     tracksInventory: item.tracksInventory ? 'yes' : 'no',
+    tracksImei: item.tracksImei ? 'yes' : 'no',
   }
 }
 
@@ -98,6 +102,8 @@ export function CreateItemDialog({
   const queryClient = useQueryClient()
   const { companyId, isReady, error: workspaceError, godowns } = useWorkspace()
   const godownNames = godowns.map((entry) => entry.name)
+  const defaultGodown =
+    (godowns.find((entry) => entry.isDefault) ?? godowns.at(0))?.name ?? ''
 
   const [internalOpen, setInternalOpen] = React.useState(false)
   const open = controlledOpen ?? internalOpen
@@ -106,29 +112,51 @@ export function CreateItemDialog({
   const [form, setForm] = React.useState(() =>
     item ? formFromItem(item) : emptyForm,
   )
+  const [openingImeis, setOpeningImeis] = React.useState<Array<ImeiPair>>([])
+  const [handsetsOpen, setHandsetsOpen] = React.useState(false)
   const [formError, setFormError] = React.useState<string | null>(null)
 
   const createItem = useMutation(
     trpc.inventory.createItemWithOpening.mutationOptions(),
   )
   const updateItem = useMutation(trpc.inventory.updateItem.mutationOptions())
+  const numberStock = useMutation(trpc.inventory.numberStock.mutationOptions())
+  // Handsets already in stock that still need their numbers, by godown.
+  const gapsQuery = useQuery({
+    ...trpc.inventory.handsetGaps.queryOptions({
+      companyId: companyId ?? '',
+      itemId: item?.id ?? '',
+    }),
+    enabled: Boolean(open && item && companyId),
+  })
+  const gaps = item ? (gapsQuery.data ?? []) : []
+  const [stockImeis, setStockImeis] = React.useState<
+    Record<string, Array<ImeiPair> | undefined>
+  >({})
+  const [numberingGodown, setNumberingGodown] = React.useState<string | null>(
+    null,
+  )
   const isSaving = createItem.isPending || updateItem.isPending
 
   function updateForm(field: string, value: string) {
     setForm((current) => {
       const next = { ...current, [field]: value }
-      if (field === 'baseUnit') next.uqc = uqcForUnit(value)
+      // A phone is counted in pieces, taxed at 18% and tracked by IMEI.
+      if (field === 'group' && value === 'Mobiles' && !item) {
+        next.tracksImei = 'yes'
+        next.baseUnit = 'Nos'
+        next.gstRate = '18.00'
+      }
+      next.uqc = uqcForUnit(next.baseUnit)
       return next
     })
   }
 
   function resetForm() {
-    setForm(
-      item
-        ? formFromItem(item)
-        : { ...emptyForm, openingGodown: godownNames[0] ?? '' },
-    )
+    setForm(item ? formFromItem(item) : emptyForm)
     setFormError(null)
+    setOpeningImeis([])
+    setStockImeis({})
   }
 
   function handleOpenChange(next: boolean) {
@@ -190,6 +218,32 @@ export function CreateItemDialog({
       }
     }
 
+    const tracksImei =
+      form.tracksInventory === 'yes' && form.tracksImei === 'yes'
+    if (
+      !item &&
+      tracksImei &&
+      Number(form.openingQuantity || 0) !== openingImeis.length
+    ) {
+      return failForm(
+        setFormError,
+        'Enter IMEI numbers for every handset in the opening stock.',
+      )
+    }
+
+    const numbering = Boolean(item) && tracksImei && gaps.length > 0
+    if (
+      numbering &&
+      gaps.some((gap) => stockImeis[gap.godownName]?.length !== gap.missing) &&
+      // An item already tracked can be edited without numbering returns.
+      (!item?.tracksImei || Object.keys(stockImeis).length > 0)
+    ) {
+      return failForm(
+        setFormError,
+        'Enter IMEI numbers for every handset in stock.',
+      )
+    }
+
     setFormError(null)
     const details = {
       companyId,
@@ -208,10 +262,30 @@ export function CreateItemDialog({
       purchaseRate: form.purchaseRate || '0.00',
       saleRate: form.saleRate || '0.00',
       tracksInventory: form.tracksInventory === 'yes',
+      tracksImei,
     }
     try {
       if (item) {
-        await updateItem.mutateAsync({ ...details, itemId: item.id })
+        const numberNow = numbering && Object.keys(stockImeis).length > 0
+        await updateItem.mutateAsync({
+          ...details,
+          itemId: item.id,
+          // Numbering the stock is what switches tracking on.
+          tracksImei: numberNow ? item.tracksImei : tracksImei,
+        })
+        if (numberNow) {
+          await numberStock.mutateAsync({
+            companyId,
+            itemId: item.id,
+            godowns: Object.entries(stockImeis).map(([godownName, imeis]) => ({
+              godownName,
+              imeis: imeis ?? [],
+            })),
+          })
+          await queryClient.invalidateQueries({
+            queryKey: trpc.inventory.pathKey(),
+          })
+        }
       } else {
         const result = await createItem.mutateAsync({
           ...details,
@@ -220,6 +294,8 @@ export function CreateItemDialog({
               ? form.openingQuantity.trim()
               : null,
           openingOccurredOn: new Date().toISOString().slice(0, 10),
+          openingGodown: form.openingGodown || defaultGodown,
+          openingImeis: tracksImei ? openingImeis : undefined,
         })
         onCreated?.(result.item)
       }
@@ -461,6 +537,25 @@ export function CreateItemDialog({
               </SelectContent>
             </Select>
           </div>
+          {form.tracksInventory === 'yes' ? (
+            <div className="flex flex-col gap-1.5">
+              <span className="text-sm font-medium">Track IMEI</span>
+              <Select
+                onValueChange={(value) => updateForm('tracksImei', value)}
+                value={form.tracksImei}
+              >
+                <SelectTrigger aria-label="Track IMEI" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="no">No</SelectItem>
+                    <SelectItem value="yes">Yes — each handset</SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </div>
+          ) : null}
           {item ? null : (
             <>
               <div className="flex flex-col gap-1.5">
@@ -482,7 +577,7 @@ export function CreateItemDialog({
                 <Select
                   disabled={form.tracksInventory !== 'yes'}
                   onValueChange={(value) => updateForm('openingGodown', value)}
-                  value={form.openingGodown}
+                  value={form.openingGodown || defaultGodown}
                 >
                   <SelectTrigger className="w-full">
                     <SelectValue />
@@ -501,6 +596,62 @@ export function CreateItemDialog({
             </>
           )}
         </div>
+        {!item &&
+        form.tracksInventory === 'yes' &&
+        form.tracksImei === 'yes' &&
+        Number(form.openingQuantity) > 0 ? (
+          <Button
+            className="w-fit"
+            onClick={() => setHandsetsOpen(true)}
+            type="button"
+            variant="outline"
+          >
+            IMEI {openingImeis.length} of {form.openingQuantity}
+          </Button>
+        ) : null}
+        {form.tracksInventory === 'yes' && form.tracksImei === 'yes'
+          ? gaps.map((gap) => (
+              <Button
+                className="w-fit"
+                key={gap.godownName}
+                onClick={() => setNumberingGodown(gap.godownName)}
+                type="button"
+                variant="outline"
+              >
+                {gap.godownName}: IMEI {stockImeis[gap.godownName]?.length ?? 0}{' '}
+                of {gap.missing}
+              </Button>
+            ))
+          : null}
+        {gapsQuery.error ? (
+          <p className="text-sm text-destructive">{gapsQuery.error.message}</p>
+        ) : null}
+        {gaps
+          .filter((gap) => gap.godownName === numberingGodown)
+          .map((gap) => (
+            <HandsetDialog
+              itemName={`${form.name} · ${gap.godownName}`}
+              key={gap.godownName}
+              onClose={() => setNumberingGodown(null)}
+              onSave={(imeis) =>
+                setStockImeis((current) => ({
+                  ...current,
+                  [gap.godownName]: imeis,
+                }))
+              }
+              quantity={String(gap.missing)}
+              value={stockImeis[gap.godownName] ?? []}
+            />
+          ))}
+        {handsetsOpen ? (
+          <HandsetDialog
+            itemName={form.name}
+            onClose={() => setHandsetsOpen(false)}
+            onSave={setOpeningImeis}
+            quantity={form.openingQuantity}
+            value={openingImeis}
+          />
+        ) : null}
         {formError ? (
           <p className="text-sm text-destructive">{formError}</p>
         ) : null}

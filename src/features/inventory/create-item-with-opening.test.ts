@@ -147,3 +147,17 @@ describe('createItemWithOpening', () => {
     ).rejects.toThrow('Opening Balance')
   })
 })
+
+describe('createItemWithOpening godown', () => {
+  test('records the opening stock in the chosen godown', async () => {
+    const { deps } = await openingContext()
+
+    const result = await createItemWithOpening(deps, {
+      ...fabric,
+      openingQuantity: '5',
+      openingGodown: 'Shop',
+    })
+
+    expect(result.openingMovement?.godownName).toBe('Shop')
+  })
+})

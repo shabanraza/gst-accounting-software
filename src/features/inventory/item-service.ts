@@ -21,6 +21,8 @@ export type CreateItemInput = {
   purchaseRate: string
   saleRate: string
   tracksInventory: boolean
+  /** Each piece is a handset with its own IMEI. Stock items only. */
+  tracksImei?: boolean
 }
 
 export type UpdateItemInput = CreateItemInput & {
@@ -43,12 +45,20 @@ export interface ItemRepository {
   update: (item: ItemRecord) => Promise<ItemRecord>
   findById: (id: string) => Promise<ItemRecord | null>
   listByCompanyId: (companyId: string) => Promise<Array<ItemRecord>>
+  delete: (companyId: string, itemId: string) => Promise<void>
 }
 
 export class ItemNotFoundError extends DomainError {
   constructor(id: string) {
     super(`Item not found: ${id}`)
     this.name = 'ItemNotFoundError'
+  }
+}
+
+export class ItemInUseError extends DomainError {
+  constructor(message: string) {
+    super(message)
+    this.name = 'ItemInUseError'
   }
 }
 
@@ -138,6 +148,7 @@ export async function createItem(
     reorderLevel: input.reorderLevel?.trim() || '0',
     purchaseRate: input.purchaseRate,
     saleRate: input.saleRate,
+    tracksImei: input.tracksInventory && (input.tracksImei ?? false),
     id: crypto.randomUUID(),
     createdAt: new Date(),
   })
@@ -146,6 +157,7 @@ export async function createItem(
 export async function updateItem(
   repository: ItemRepository,
   input: UpdateItemInput,
+  state: { hasStock?: boolean } = {},
 ): Promise<ItemRecord> {
   const existing = await repository.findById(input.itemId)
 
@@ -175,8 +187,19 @@ export async function updateItem(
           existing.id,
         )
 
+  const tracksImei =
+    input.tracksInventory &&
+    (input.tracksImei ?? existing.tracksImei ?? false)
+  // Stock already on hand has no IMEI records, or would lose them.
+  if (tracksImei !== (existing.tracksImei ?? false) && state.hasStock) {
+    throw new InvalidItemError(
+      'IMEI tracking can be changed only while this item has no stock.',
+    )
+  }
+
   return repository.update({
     ...existing,
+    tracksImei,
     name,
     alias: input.alias?.trim() ?? '',
     barcode,
@@ -192,6 +215,59 @@ export async function updateItem(
     saleRate: input.saleRate,
     tracksInventory: input.tracksInventory,
   })
+}
+
+export type DeleteItemDependencies = {
+  items: ItemRepository
+  stock: {
+    listByCompanyId: (companyId: string) => Promise<Array<{ itemId: string }>>
+  }
+  /** Recurring templates keep item ids in JSON, which no foreign key guards. */
+  recurring?: {
+    listByCompanyId: (companyId: string) => Promise<
+      Array<{
+        status: string
+        template: { lines: Array<{ itemId: string }> }
+      }>
+    >
+  }
+}
+
+/**
+ * Deletes an item nothing refers to. Items with history stay, so bills, stock
+ * and the ledger keep pointing at something.
+ */
+export async function deleteItem(
+  deps: DeleteItemDependencies,
+  companyId: string,
+  itemId: string,
+): Promise<ItemRecord> {
+  const item = await deps.items.findById(itemId)
+  if (!item || item.companyId !== companyId) {
+    throw new ItemNotFoundError(itemId)
+  }
+
+  const movements = await deps.stock.listByCompanyId(companyId)
+  if (movements.some((movement) => movement.itemId === itemId)) {
+    throw new ItemInUseError(
+      `${item.name} has stock or bills against it, so it cannot be deleted.`,
+    )
+  }
+
+  const schedules = (await deps.recurring?.listByCompanyId(companyId)) ?? []
+  const isScheduled = schedules.some(
+    (schedule) =>
+      schedule.status !== 'ended' &&
+      schedule.template.lines.some((line) => line.itemId === itemId),
+  )
+  if (isScheduled) {
+    throw new ItemInUseError(
+      `${item.name} is on a recurring invoice. Stop that first.`,
+    )
+  }
+
+  await deps.items.delete(companyId, itemId)
+  return item
 }
 
 export async function listItemsByCompany(

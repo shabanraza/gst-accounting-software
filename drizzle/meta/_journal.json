@@ -176,6 +176,13 @@
       "when": 1783892000000,
       "tag": "0024_invoice_template",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798455189011,
+      "tag": "0025_imei_tracking",
+      "breakpoints": true
     }
   ]
 }

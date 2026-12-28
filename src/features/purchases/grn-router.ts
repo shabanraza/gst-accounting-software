@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { ImeiError } from '#/features/inventory/item-unit-service.ts'
 import {
   buildPurchaseBillDraftFromGrn,
   createGrnFromPurchaseOrder,
@@ -65,7 +66,19 @@ export const createGrnRouter = (
       }),
     receiveFromPurchaseOrder: capabilityProcedure('post_purchase')
       .input(receiveFromPoInputSchema)
-      .mutation(({ input }) => {
+      .mutation(async ({ input }) => {
+        const order = await purchaseOrderRepository.findById(
+          input.companyId,
+          input.purchaseOrderId,
+        )
+        for (const line of order?.lines ?? []) {
+          const item = await itemRepository.findById(line.itemId)
+          if (item?.tracksImei) {
+            throw new ImeiError(
+              `${item.name} is tracked by IMEI. Enter it on a purchase bill instead of a GRN.`,
+            )
+          }
+        }
         return createGrnFromPurchaseOrder(
           grnRepository,
           purchaseOrderRepository,

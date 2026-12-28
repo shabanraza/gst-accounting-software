@@ -1,4 +1,5 @@
 import { createAssistantRouter } from '#/features/assistant/assistant-router.ts'
+import { itemUnitRepository } from '#/features/inventory/item-unit-store.ts'
 import { assistantUsageRepository } from '#/features/assistant/assistant-usage-store.ts'
 import { getWorkersAi } from '#/features/assistant/workers-ai-binding.ts'
 import { createAuditRouter } from '#/features/audit/audit-router.ts'
@@ -78,6 +79,7 @@ const postingTransaction = createPostingTransaction({
   posting: ledgerPostingRepository,
   stock: stockStore,
   items: itemRepository,
+  units: itemUnitRepository,
   parties: partyRepository,
   dashboard: dashboardSummaryRepository,
   sequences: documentSequenceRepository,
@@ -125,6 +127,12 @@ export const trpcRouter = createTRPCRouter({
     postingTransaction,
     financialYearRepository,
     auditLogRepository,
+    recurringInvoiceRepository,
+    {
+      units: itemUnitRepository,
+      invoices: salesInvoiceRepository,
+      bills: purchaseBillRepository,
+    },
   ),
   purchases: createPurchasesRouter(
     purchaseBillRepository,

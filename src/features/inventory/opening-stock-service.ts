@@ -30,6 +30,7 @@ export type PostOpeningStockInput = OpeningStockAccounts & {
   occurredOn: string
   referenceType: string
   referenceId: string
+  godownName?: string | null
 }
 
 export class MissingOpeningStockLedgerError extends DomainError {
@@ -83,6 +84,7 @@ export async function postOpeningStock(
     unit: input.unit,
     referenceType: input.referenceType,
     referenceId: input.referenceId,
+    godownName: input.godownName,
     occurredOn: input.occurredOn,
     value,
   })

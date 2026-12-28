@@ -4,6 +4,8 @@ import { getDb } from '#/db/client.ts'
 import * as schema from '#/db/schema.ts'
 
 import type { AppDatabase } from '#/db/client.ts'
+import { ItemInUseError } from '#/features/inventory/item-service.ts'
+
 import type {
   ItemRecord,
   ItemRepository,
@@ -15,6 +17,12 @@ import type {
   StockMovementType,
   StockMovementDirection,
 } from '#/features/inventory/stock-movement-service.ts'
+
+function isForeignKeyViolation(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false
+  if ('code' in error && error.code === '23503') return true
+  return 'cause' in error && isForeignKeyViolation(error.cause)
+}
 
 export class InMemoryItemRepository implements ItemRepository {
   private readonly items: Array<ItemRecord> = []
@@ -31,6 +39,13 @@ export class InMemoryItemRepository implements ItemRepository {
     }
     this.items[index] = item
     return item
+  }
+
+  async delete(companyId: string, itemId: string) {
+    const index = this.items.findIndex(
+      (item) => item.id === itemId && item.companyId === companyId,
+    )
+    if (index !== -1) this.items.splice(index, 1)
   }
 
   async findById(id: string) {
@@ -149,6 +164,7 @@ function mapRowToItemRecord(row: ItemRow): ItemRecord {
     purchaseRate: row.purchaseRate,
     saleRate: row.saleRate,
     tracksInventory: row.tracksInventory,
+    tracksImei: row.tracksImei,
     createdAt: row.createdAt,
   }
 }
@@ -196,6 +212,7 @@ export class DrizzleItemRepository implements ItemRepository {
         purchaseRate: item.purchaseRate,
         saleRate: item.saleRate,
         tracksInventory: item.tracksInventory,
+        tracksImei: item.tracksImei ?? false,
         createdAt: item.createdAt,
       })
       .returning()
@@ -221,6 +238,7 @@ export class DrizzleItemRepository implements ItemRepository {
         purchaseRate: item.purchaseRate,
         saleRate: item.saleRate,
         tracksInventory: item.tracksInventory,
+        tracksImei: item.tracksImei ?? false,
       })
       .where(
         and(
@@ -231,6 +249,30 @@ export class DrizzleItemRepository implements ItemRepository {
       .returning()
 
     return mapRowToItemRecord(updatedItem)
+  }
+
+  async delete(companyId: string, itemId: string) {
+    // One statement, so price list rates go only if the item goes. The foreign
+    // keys on bill, order and stock lines reject an item that is still used.
+    try {
+      await this.database.execute(sql`
+        with target as (
+          select id from items
+          where id = ${itemId} and company_id = ${companyId}
+        ), rates as (
+          delete from price_list_items
+          where item_id in (select id from target)
+        )
+        delete from items where id in (select id from target)
+      `)
+    } catch (error) {
+      if (isForeignKeyViolation(error)) {
+        throw new ItemInUseError(
+          'This item is on a bill, order or quotation, so it cannot be deleted.',
+        )
+      }
+      throw error
+    }
   }
 
   async findById(id: string) {

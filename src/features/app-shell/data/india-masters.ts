@@ -82,6 +82,7 @@ export const itemGroups = [
   'Packaging',
   'Services',
   'General',
+  'Mobiles',
 ] as const
 
 export const unitOptions = [

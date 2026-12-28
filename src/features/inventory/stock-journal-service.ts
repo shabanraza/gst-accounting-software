@@ -181,6 +181,12 @@ async function loadItems(
     if (!item.tracksInventory) {
       throw new InvalidStockJournalError(`${item.name} does not track stock`)
     }
+    // A journal cannot say which handsets moved.
+    if (item.tracksImei) {
+      throw new InvalidStockJournalError(
+        `${item.name} is tracked by IMEI. Stock journals do not support that yet.`,
+      )
+    }
     items.set(item.id, item)
   }
   return items
