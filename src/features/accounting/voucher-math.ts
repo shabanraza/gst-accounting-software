@@ -290,6 +290,19 @@ export function addScannedItem(
   )
 }
 
+/** The line a scanned IMEI belongs to: the latest phone short of numbers. */
+export function lineAwaitingImei(
+  lines: Array<VoucherLineDraft>,
+  tracksImei: (itemId: string) => boolean,
+): VoucherLineDraft | undefined {
+  const phones = lines.filter((line) => line.itemId && tracksImei(line.itemId))
+  return (
+    phones
+      .filter((line) => (line.imeis?.length ?? 0) < Number(line.quantity || 0))
+      .at(-1) ?? phones.at(-1)
+  )
+}
+
 export function createEmptyVoucherLines(
   count = 1,
   defaultGodown = '',

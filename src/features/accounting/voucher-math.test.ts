@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 
 import {
   addScannedItem,
+  lineAwaitingImei,
   computeVoucherLine,
   computeVoucherTotals,
   emptyVoucherLine,
@@ -251,5 +252,36 @@ describe('addScannedItem', () => {
       ['Box', '1'],
       ['Nos', '1'],
     ])
+  })
+})
+
+describe('lineAwaitingImei', () => {
+  const line = (key: string, itemId: string, quantity: string, count = 0) => ({
+    ...createEmptyVoucherLines(1, 'Main')[0],
+    key,
+    itemId,
+    quantity,
+    imeis: Array.from({ length: count }, () => ({ imei1: '1' })),
+  })
+  const tracked = (itemId: string) => itemId.startsWith('phone')
+
+  test('takes the latest phone still short of numbers', () => {
+    const lines = [
+      line('a', 'phone-1', '1'),
+      line('b', 'phone-2', '2', 1),
+      line('c', 'phone-3', '1', 1),
+      line('d', 'cover', '5'),
+      line('e', '', '1'),
+    ]
+    expect(lineAwaitingImei(lines, tracked)?.key).toBe('b')
+  })
+
+  test('adds to the latest phone when every phone is numbered', () => {
+    const lines = [line('a', 'phone-1', '1', 1), line('b', 'cover', '1')]
+    expect(lineAwaitingImei(lines, tracked)?.key).toBe('a')
+  })
+
+  test('finds nothing on a bill without a tracked phone', () => {
+    expect(lineAwaitingImei([line('a', 'cover', '1')], tracked)).toBeUndefined()
   })
 })
