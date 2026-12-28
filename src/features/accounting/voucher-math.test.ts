@@ -3,6 +3,8 @@ import { describe, expect, test } from 'vitest'
 import {
   addScannedItem,
   formatTotalQuantity,
+  resolveRoundOff,
+  spreadBillDiscount,
   lineAwaitingImei,
   computeVoucherLine,
   computeVoucherTotals,
@@ -330,5 +332,73 @@ describe('chargesTotal', () => {
     })
     expect(totals.chargesTotal).toBe('149.50')
     expect(totals.sundryTotal).toBe('119.50')
+  })
+})
+
+describe('spreadBillDiscount', () => {
+  test('shares by value, to the paisa, without passing any line', () => {
+    expect(spreadBillDiscount(['8000.00', '2000.00'], '1000')).toEqual([
+      '800.00',
+      '200.00',
+    ])
+    expect(spreadBillDiscount(['1.00', '1.00', '1.00'], '1')).toEqual([
+      '0.33',
+      '0.34',
+      '0.33',
+    ])
+    // An unused row must not collect the rounding.
+    expect(spreadBillDiscount(['1.00', '0.00', '1.00'], '0.01')).toEqual([
+      '0.01',
+      '0.00',
+      '0.00',
+    ])
+    expect(spreadBillDiscount(['10.00', '5.00'], '99')).toEqual([
+      '10.00',
+      '5.00',
+    ])
+    expect(spreadBillDiscount([], '5')).toEqual([])
+  })
+
+  test('many small lines never get a negative share', () => {
+    const shares = spreadBillDiscount(Array(200).fill('1.00'), '1').map(Number)
+    expect(Math.min(...shares)).toBe(0)
+    expect(Math.max(...shares)).toBe(0.01)
+    expect(shares.reduce((sum, share) => sum + share, 0)).toBeCloseTo(1)
+  })
+
+  test('the form taxes a line on what is left, like the server', () => {
+    const line = {
+      ...createEmptyVoucherLines(1, 'Main')[0],
+      itemId: 'a',
+      quantity: '100',
+      rate: '80',
+      gstRate: '5.00',
+    }
+    const computed = computeVoucherLine(
+      line,
+      'local',
+      '27',
+      'exclusive',
+      '27',
+      '800',
+    )
+    expect(computed.taxableAmount).toBe('7200.00')
+    expect(computed.lineTotal).toBe('7560.00')
+  })
+})
+
+describe('resolveRoundOff', () => {
+  test('down drops the paise, up goes to the next rupee', () => {
+    expect(resolveRoundOff('down', '9.99', '38690.40')).toBe('-0.40')
+    expect(resolveRoundOff('up', '9.99', '38690.40')).toBe('0.60')
+  })
+
+  test('a whole total needs no rounding', () => {
+    expect(resolveRoundOff('down', '', '500.00')).toBe('0.00')
+    expect(resolveRoundOff('up', '', '500.00')).toBe('0.00')
+  })
+
+  test('a typed amount is used as it is', () => {
+    expect(resolveRoundOff('manual', '-0.25', '38690.40')).toBe('-0.25')
   })
 })

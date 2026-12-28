@@ -54,6 +54,7 @@ const postPurchaseBillInputSchema = z.object({
   packing: amountSchema,
   roundOff: amountSchema,
   billDiscount: amountSchema,
+  billDiscountBeforeGst: z.boolean().optional(),
   godownName: z.string().nullable().optional(),
   poReference: z.string().optional(),
   transportMode: z.string().optional(),

@@ -56,6 +56,7 @@ import {
   TableHeader,
   TableRow,
 } from '#/components/ui/table.tsx'
+import { ToggleGroup, ToggleGroupItem } from '#/components/ui/toggle-group.tsx'
 import { Textarea } from '#/components/ui/textarea.tsx'
 import { MasterLookup } from '#/features/app-shell/components/master-lookup.tsx'
 import { WorkspacePage } from '#/features/app-shell/components/workspace-page.tsx'
@@ -83,10 +84,13 @@ import {
   resolvePlaceOfSupply,
   formatTotalQuantity,
   resolveBillDiscount,
+  resolveRoundOff,
+  spreadBillDiscount,
   resolveStateCode,
 } from '#/features/accounting/voucher-math.ts'
 import type {
   BillDiscountMode,
+  RoundOffMode,
   SupplyRegion,
   TaxMode,
   VoucherLineDraft,
@@ -293,8 +297,10 @@ function VoucherEntryForm({
   const [narration, setNarration] = React.useState('')
   const [freight, setFreight] = React.useState('0.00')
   const [packing, setPacking] = React.useState('0.00')
-  const [roundOff, setRoundOff] = React.useState('0.00')
+  const [roundOffInput, setRoundOffInput] = React.useState('0.00')
+  const [roundOffMode, setRoundOffMode] = React.useState<RoundOffMode>('manual')
   const [billDiscountInput, setBillDiscountInput] = React.useState('0.00')
+  const [discountBeforeGst, setDiscountBeforeGst] = React.useState(false)
   const [billDiscountMode, setBillDiscountMode] =
     React.useState<BillDiscountMode>('amount')
   const [lines, setLines] = React.useState<Array<VoucherLineDraft>>(() =>
@@ -490,7 +496,8 @@ function VoucherEntryForm({
     setNarration(invoice.narration)
     setFreight(invoice.freight)
     setPacking(invoice.packing)
-    setRoundOff(invoice.roundOff)
+    setRoundOffMode('manual')
+    setRoundOffInput(invoice.roundOff)
     setBillDiscountMode('amount')
     setBillDiscountInput(invoice.billDiscount)
     if (invoice.godownName) setGodown(invoice.godownName)
@@ -668,30 +675,60 @@ function VoucherEntryForm({
     )
   }
   gridColumns.push({ column: 'total', label: 'Total' })
-  const computedLines = lines.map((line) =>
-    computeVoucherLine(
+  const fullLines = lines.map((line) => computeLine(line))
+  const fullTotals = computeVoucherTotals(
+    fullLines,
+    { freight: '0', packing: '0', roundOff: '0' },
+    { reverseCharge: billIsReverseCharge },
+  )
+  const beforeGst = !isSales && discountBeforeGst
+  const billDiscount = resolveBillDiscount(
+    billDiscountMode,
+    billDiscountInput,
+    beforeGst ? fullTotals.taxableAmount : fullTotals.grandTotal,
+  )
+  const discountShares = spreadBillDiscount(
+    fullLines.map((line) => line.taxableAmount),
+    beforeGst ? billDiscount : '0',
+  )
+  const computedLines = lines.map((line, index) =>
+    computeLine(line, discountShares[index]),
+  )
+  const roundOff = resolveRoundOff(
+    roundOffMode,
+    roundOffInput,
+    computeVoucherTotals(
+      computedLines,
+      {
+        freight,
+        packing,
+        roundOff: '0',
+        billDiscount: beforeGst ? '0' : billDiscount,
+      },
+      { reverseCharge: billIsReverseCharge },
+    ).grandTotal,
+  )
+  const totals = computeVoucherTotals(
+    computedLines,
+    {
+      freight,
+      packing,
+      roundOff,
+      billDiscount: beforeGst ? '0' : billDiscount,
+    },
+    { reverseCharge: billIsReverseCharge },
+  )
+
+  function computeLine(line: VoucherLineDraft, billDiscountShare?: string) {
+    return computeVoucherLine(
       showsGst ? line : { ...line, gstRate: '0.00' },
       region,
       placeOfSupply,
       taxMode,
       companyState,
-    ),
-  )
-  const billBeforeCharges = computeVoucherTotals(
-    computedLines,
-    { freight: '0', packing: '0', roundOff: '0' },
-    { reverseCharge: billIsReverseCharge },
-  ).grandTotal
-  const billDiscount = resolveBillDiscount(
-    billDiscountMode,
-    billDiscountInput,
-    billBeforeCharges,
-  )
-  const totals = computeVoucherTotals(
-    computedLines,
-    { freight, packing, roundOff, billDiscount },
-    { reverseCharge: billIsReverseCharge },
-  )
+      billDiscountShare,
+    )
+  }
 
   function ensureTrailingEmptyRows(next: Array<VoucherLineDraft>) {
     const last = next.at(-1)
@@ -975,11 +1012,15 @@ function VoucherEntryForm({
     const unnumbered = filledLines.find(
       (line) =>
         tracksImei(line.itemId) &&
-        Number(line.quantity) !== (line.imeis?.length ?? 0),
+        (isSales
+          ? Number(line.quantity) !== (line.imeis?.length ?? 0)
+          : Number(line.quantity) < (line.imeis?.length ?? 0)),
     )
     if (unnumbered) {
       reportSaveError(
-        `${unnumbered.itemName}: enter IMEI numbers for every handset.`,
+        isSales
+          ? `${unnumbered.itemName}: enter IMEI numbers for every handset.`
+          : `${unnumbered.itemName}: there are more IMEI numbers than handsets.`,
       )
       return
     }
@@ -1174,6 +1215,7 @@ function VoucherEntryForm({
           packing,
           roundOff,
           billDiscount,
+          billDiscountBeforeGst: beforeGst,
           godownName: godown,
           purchaseAccountId,
           inputGstAccountId,
@@ -1266,7 +1308,6 @@ function VoucherEntryForm({
     narration,
     freight !== '0.00' ? freight : '',
     packing !== '0.00' ? packing : '',
-    roundOff !== '0.00' ? roundOff : '',
   )
 
   return (
@@ -2165,12 +2206,6 @@ function VoucherEntryForm({
                     onValueChange={setPacking}
                     value={packing}
                   />
-                  <AmountField
-                    id="roundoff"
-                    label="Round off"
-                    onValueChange={setRoundOff}
-                    value={roundOff}
-                  />
                   <div className="flex flex-col gap-1.5 sm:col-span-2">
                     <Label
                       className="text-xs font-normal text-muted-foreground"
@@ -2208,6 +2243,22 @@ function VoucherEntryForm({
                     {formatTotalQuantity(lines)}
                   </span>
                 </div>
+                {beforeGst && Number(billDiscount) > 0 ? (
+                  <>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-muted-foreground">Subtotal</span>
+                      <span className="tabular-nums">
+                        {formatInr(fullTotals.taxableAmount)}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-muted-foreground">Discount</span>
+                      <span className="tabular-nums">
+                        −{formatInr(billDiscount)}
+                      </span>
+                    </div>
+                  </>
+                ) : null}
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-muted-foreground">
                     {showsGst ? 'Taxable' : 'Subtotal'}
@@ -2259,6 +2310,27 @@ function VoucherEntryForm({
                   onValueChange={setBillDiscountInput}
                   value={billDiscountInput}
                 />
+                {isSales ? null : (
+                  <ToggleGroup
+                    aria-label="Discount applies"
+                    className="w-full"
+                    onValueChange={(next) => {
+                      if (next) setDiscountBeforeGst(next === 'before')
+                    }}
+                    size="sm"
+                    spacing={0}
+                    type="single"
+                    value={beforeGst ? 'before' : 'after'}
+                    variant="outline"
+                  >
+                    <ToggleGroupItem className="flex-1" value="before">
+                      Before GST
+                    </ToggleGroupItem>
+                    <ToggleGroupItem className="flex-1" value="after">
+                      After GST
+                    </ToggleGroupItem>
+                  </ToggleGroup>
+                )}
                 {Number(totals.billDiscountAmount) > 0 ? (
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-muted-foreground">Discount</span>
@@ -2267,6 +2339,37 @@ function VoucherEntryForm({
                     </span>
                   </div>
                 ) : null}
+                <AmountField
+                  action={
+                    <ToggleGroup
+                      aria-label="Round off to a whole rupee"
+                      onValueChange={(next) => {
+                        // Pressing the active one again clears the round off.
+                        if (!next) setRoundOffInput('0.00')
+                        setRoundOffMode((next || 'manual') as RoundOffMode)
+                      }}
+                      size="sm"
+                      spacing={0}
+                      type="single"
+                      value={roundOffMode === 'manual' ? '' : roundOffMode}
+                      variant="outline"
+                    >
+                      <ToggleGroupItem aria-label="Round down" value="down">
+                        −
+                      </ToggleGroupItem>
+                      <ToggleGroupItem aria-label="Round up" value="up">
+                        +
+                      </ToggleGroupItem>
+                    </ToggleGroup>
+                  }
+                  id="roundoff"
+                  label="Round off"
+                  onValueChange={(next) => {
+                    setRoundOffMode('manual')
+                    setRoundOffInput(next)
+                  }}
+                  value={roundOff}
+                />
                 <div className="flex items-center justify-between gap-3 border-t pt-3 text-base">
                   <span className="font-medium">Grand total</span>
                   <span
@@ -2372,8 +2475,11 @@ function VoucherEntryForm({
             onSave={(imeis) =>
               updateLine(line.key, {
                 imeis,
+                // A purchase can leave some handsets without a number.
                 quantity:
-                  imeis.length > 0 ? String(imeis.length) : line.quantity,
+                  imeis.length > (isSales ? 0 : Number(line.quantity) || 0)
+                    ? String(imeis.length)
+                    : line.quantity,
               })
             }
             quantity={line.quantity}

@@ -437,3 +437,122 @@ describe('postPurchaseBill under reverse charge', () => {
     ).rejects.toThrow(/reverse charge/i)
   })
 })
+
+describe('bill discount before or after GST', () => {
+  async function post(
+    extra: {
+      billDiscount: string
+      billDiscountBeforeGst?: boolean
+      taxMode?: 'inclusive'
+    },
+    rates = ['80.00', '20.00', '0.01'],
+  ) {
+    const context = await seedPurchaseContext()
+    const bill = await postPurchaseBill(
+      {
+        bills: context.bills,
+        posting: context.ledgerPosting,
+        stock: context.stock,
+        items: context.items,
+        parties: context.parties,
+      },
+      {
+        companyId: context.companyId,
+        companyStateCode: '27',
+        financialYearStart: '2026-04-01',
+        supplierId: context.supplier.id,
+        supplierBillNumber: 'SUP-2001',
+        billDate: '2026-07-11',
+        dueDate: '2026-07-26',
+        purchaseAccountId: context.purchaseAccountId,
+        inputGstAccountId: context.inputGstAccountId,
+        payableAccountId: context.payableAccountId,
+        stockAccountId: context.stockAccountId,
+        ...extra,
+        lines: rates.map((rate, index) => ({
+          itemId: context.item.id,
+          description: `Line ${index}`,
+          quantity: '100',
+          unit: 'meter',
+          rate,
+          gstRate: index === 1 ? '18.00' : '5.00',
+        })),
+      },
+    )
+    const [entry] = context.ledgerPosting.list()
+    const total = (side: 'debit' | 'credit') =>
+      entry.lines.reduce(
+        (sum, line) => sum + Math.round(Number(line[side]) * 100),
+        0,
+      )
+    return { bill, balanced: total('debit') === total('credit') }
+  }
+
+  test('after GST leaves the tax alone', async () => {
+    const { bill, balanced } = await post({ billDiscount: '1000' }, [
+      '80.00',
+      '20.00',
+    ])
+    expect(bill.taxableAmount).toBe('10000.00')
+    expect(bill.totalGstAmount).toBe('760.00')
+    expect(bill.totalAmount).toBe('9760.00')
+    expect(bill.billDiscount).toBe('1000.00')
+    expect(balanced).toBe(true)
+  })
+
+  test('before GST lowers the value each line is taxed on', async () => {
+    const { bill, balanced } = await post(
+      { billDiscount: '1000', billDiscountBeforeGst: true },
+      ['80.00', '20.00'],
+    )
+    expect(bill.lines.map((line) => line.taxableAmount)).toEqual([
+      '7200.00',
+      '1800.00',
+    ])
+    expect(bill.lines.map((line) => line.discountAmount)).toEqual([
+      '800.00',
+      '200.00',
+    ])
+    expect(bill.lines[0].discountPercent).toBe('10.00')
+    expect(bill.taxableAmount).toBe('9000.00')
+    expect(bill.totalGstAmount).toBe('684.00')
+    expect(bill.totalAmount).toBe('9684.00')
+    // It is in the lines now, so it must not come off the total again.
+    expect(bill.billDiscount).toBe('0.00')
+    expect(balanced).toBe(true)
+  })
+
+  test('uneven shares still take off exactly the discount', async () => {
+    const { bill, balanced } = await post(
+      { billDiscount: '333.33', billDiscountBeforeGst: true },
+      ['33.33', '33.33', '33.33'],
+    )
+    expect(bill.taxableAmount).toBe('9665.67')
+    expect(balanced).toBe(true)
+  })
+
+  test('comes off the value before GST when prices include GST', async () => {
+    const { bill, balanced } = await post(
+      {
+        billDiscount: '1000',
+        billDiscountBeforeGst: true,
+        taxMode: 'inclusive',
+      },
+      ['105.00'],
+    )
+    expect(bill.taxableAmount).toBe('9000.00')
+    expect(bill.totalGstAmount).toBe('450.00')
+    expect(bill.lines[0].lineTotal).toBe('9450.00')
+    expect(bill.lines[0].discountAmount).toBe('1050.00')
+    expect(balanced).toBe(true)
+  })
+
+  test('cannot be more than the bill is worth', async () => {
+    await expect(
+      post({ billDiscount: '10000.01', billDiscountBeforeGst: true }, [
+        '80.00',
+        '20.00',
+      ]),
+    ).rejects.toThrow('Bill discount is more than the value of the bill')
+  })
+})

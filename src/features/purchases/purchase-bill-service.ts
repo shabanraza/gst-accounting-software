@@ -18,6 +18,7 @@ import {
 } from '#/features/gst/tax-invoice-compliance.ts'
 import { recordStockMovements } from '#/features/inventory/stock-movement-service.ts'
 
+import { spreadBillDiscount } from '#/features/accounting/voucher-math.ts'
 import type { TaxMode } from '#/features/accounting/voucher-math.ts'
 import type { InvoicePartySnapshot } from '#/features/gst/tax-invoice-compliance.ts'
 import type { LedgerPostingRepository } from '#/features/accounting/posting-engine.ts'
@@ -70,6 +71,11 @@ export type PostPurchaseBillInput = {
   packing?: string
   roundOff?: string
   billDiscount?: string
+  /**
+   * Takes the bill discount off the lines' taxable value, so it lowers the
+   * GST. Otherwise it comes off the total, after GST.
+   */
+  billDiscountBeforeGst?: boolean
   godownName?: string | null
   poReference?: string
   transportMode?: string
@@ -166,6 +172,13 @@ export class InvalidReverseChargeBillError extends DomainError {
   }
 }
 
+export class InvalidBillDiscountError extends DomainError {
+  constructor() {
+    super('Bill discount is more than the value of the bill.')
+    this.name = 'InvalidBillDiscountError'
+  }
+}
+
 export class DuplicateSupplierBillError extends DomainError {
   constructor(supplierBillNumber: string) {
     super(
@@ -250,13 +263,13 @@ export async function postPurchaseBill(
   let taxableTotal = new Decimal(0)
   let gstTotal = new Decimal(0)
 
-  const lines: Array<PurchaseBillLineRecord> = input.lines.map((line) => {
-    const discountPercent = money(line.discountPercent ?? '0')
+  const priced = input.lines.map((line) => {
     const gross = money(line.quantity).mul(money(line.rate))
-    const discountAmount = gross.mul(discountPercent).div(100)
-    const net = Decimal.max(gross.minus(discountAmount), new Decimal(0))
-    const gstRate = money(line.gstRate)
-
+    const discountPercent = money(line.discountPercent ?? '0')
+    const net = Decimal.max(
+      gross.minus(gross.mul(discountPercent).div(100)),
+      new Decimal(0),
+    )
     const supply = {
       gstRate: line.gstRate,
       companyStateCode: input.companyStateCode,
@@ -264,9 +277,43 @@ export async function postPurchaseBill(
     }
     // An inclusive price keeps taxable + GST equal to the price entered.
     const gst =
-      taxMode === 'inclusive' && gstRate.gt(0)
-        ? calculateInclusiveGst({ inclusiveAmount: formatMoney(net), ...supply })
+      taxMode === 'inclusive' && money(line.gstRate).gt(0)
+        ? calculateInclusiveGst({
+            inclusiveAmount: formatMoney(net),
+            ...supply,
+          })
         : calculateGst({ taxableAmount: formatMoney(net), ...supply })
+    return { line, gross, discountPercent, net, supply, gst }
+  })
+
+  // A discount before GST becomes part of each line's own discount.
+  const beforeGst = input.billDiscountBeforeGst ?? false
+  const pricedAmounts = priced.map(({ gst }) => gst.taxableAmount)
+  if (
+    beforeGst &&
+    money(input.billDiscount ?? '0').gt(
+      pricedAmounts.reduce((sum, value) => sum.plus(value), new Decimal(0)),
+    )
+  ) {
+    throw new InvalidBillDiscountError()
+  }
+  const shares = spreadBillDiscount(
+    pricedAmounts,
+    beforeGst ? (input.billDiscount ?? '0') : '0',
+  )
+
+  const lines: Array<PurchaseBillLineRecord> = priced.map((entry, index) => {
+    const { line, gross, supply } = entry
+    let { gst, net, discountPercent } = entry
+    const share = money(shares[index])
+    if (share.gt(0)) {
+      gst = calculateGst({
+        taxableAmount: formatMoney(money(gst.taxableAmount).minus(share)),
+        ...supply,
+      })
+      net = money(taxMode === 'inclusive' ? gst.totalAmount : gst.taxableAmount)
+      discountPercent = gross.minus(net).div(gross).mul(100)
+    }
 
     taxableTotal = taxableTotal.plus(money(gst.taxableAmount))
     gstTotal = gstTotal.plus(money(gst.totalGstAmount))
@@ -275,7 +322,9 @@ export async function postPurchaseBill(
       ...line,
       id: crypto.randomUUID(),
       discountPercent: formatMoney(discountPercent),
-      discountAmount: formatMoney(discountAmount),
+      discountAmount: formatMoney(
+        share.gt(0) ? gross.minus(net) : gross.mul(discountPercent).div(100),
+      ),
       taxableAmount: gst.taxableAmount,
       gstAmount: gst.totalGstAmount,
       lineTotal: reverseCharge
@@ -290,7 +339,7 @@ export async function postPurchaseBill(
   const freight = money(input.freight ?? '0')
   const packing = money(input.packing ?? '0')
   const roundOff = money(input.roundOff ?? '0')
-  const billDiscount = money(input.billDiscount ?? '0')
+  const billDiscount = money(beforeGst ? '0' : (input.billDiscount ?? '0'))
   const sundryNet = freight.plus(packing).plus(roundOff).minus(billDiscount)
   // Under reverse charge the supplier's bill carries no GST.
   const totalAmount = taxableTotal
