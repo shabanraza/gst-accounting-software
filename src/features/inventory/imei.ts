@@ -18,3 +18,30 @@ export function isValidImei(value: string): boolean {
   }
   return sum % 10 === 0
 }
+
+/** The first 8 digits of an IMEI name the maker's model. */
+const modelCode = (imei: string) => imei.slice(0, 8)
+
+/**
+ * The items a scanned IMEI could be, learned from handsets already entered.
+ * One answer can be used as is; several need asking. `chosenItemId` is a phone
+ * on the bill still waiting for its number.
+ */
+export function phonesForImei(
+  imei: string,
+  known: Array<{ itemId: string; imei1: string; imei2?: string }>,
+  chosenItemId?: string,
+): Array<string> {
+  const learned = new Set(
+    known
+      .filter((unit) =>
+        [unit.imei1, unit.imei2].some(
+          (number) => number && modelCode(number) === modelCode(imei),
+        ),
+      )
+      .map((unit) => unit.itemId),
+  )
+  if (!chosenItemId) return [...learned]
+  if (learned.has(chosenItemId)) return [chosenItemId]
+  return [chosenItemId, ...learned]
+}

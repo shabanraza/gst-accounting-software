@@ -276,9 +276,9 @@ describe('lineAwaitingImei', () => {
     expect(lineAwaitingImei(lines, tracked)?.key).toBe('b')
   })
 
-  test('adds to the latest phone when every phone is numbered', () => {
+  test('finds nothing when every phone is numbered', () => {
     const lines = [line('a', 'phone-1', '1', 1), line('b', 'cover', '1')]
-    expect(lineAwaitingImei(lines, tracked)?.key).toBe('a')
+    expect(lineAwaitingImei(lines, tracked)).toBeUndefined()
   })
 
   test('finds nothing on a bill without a tracked phone', () => {

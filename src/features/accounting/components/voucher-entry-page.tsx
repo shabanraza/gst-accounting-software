@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { isValidImei } from '#/features/inventory/imei.ts'
+import { isValidImei, phonesForImei } from '#/features/inventory/imei.ts'
 import { HandsetDialog } from '#/features/inventory/components/handset-dialog.tsx'
 import { Link } from '@tanstack/react-router'
 import {
@@ -24,6 +24,14 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '#/components/ui/collapsible.tsx'
+import {
+  CommandDialog,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from '#/components/ui/command.tsx'
 import { DatePicker } from '#/components/ui/date-picker.tsx'
 import { Input } from '#/components/ui/input.tsx'
 import {
@@ -299,6 +307,11 @@ function VoucherEntryForm({
   const [handsetEntry, setHandsetEntry] = React.useState<{
     lineKey: string
     scanned?: string
+  } | null>(null)
+  // A scanned IMEI that could be more than one phone.
+  const [phoneChoice, setPhoneChoice] = React.useState<{
+    number: string
+    itemIds: Array<string>
   } | null>(null)
   const [itemCreateLineKey, setItemCreateLineKey] = React.useState<
     string | null
@@ -779,13 +792,40 @@ function VoucherEntryForm({
       toast.error(`IMEI ${number} is already recorded.`)
       return false
     }
-    const line = lineAwaitingImei(lines, tracksImei)
-    if (!line) {
-      toast.error('Select an item with Track IMEI on, then scan its IMEI.')
+    const onThisBill = lines.flatMap((line) =>
+      (line.imeis ?? []).map((entry) => ({ ...entry, itemId: line.itemId })),
+    )
+    const phones = phonesForImei(
+      number,
+      [...handsets, ...onThisBill],
+      lineAwaitingImei(lines, tracksImei)?.itemId,
+    ).filter(tracksImei)
+    if (phones.length === 0) {
+      toast.error('New model. Select an item with Track IMEI on, then scan.')
       return false
     }
-    setHandsetEntry({ lineKey: line.key, scanned: number })
+    if (phones.length === 1) receivePhone(phones[0], number)
+    else setPhoneChoice({ number, itemIds: phones })
     return true
+  }
+
+  /** Opens the IMEI popup for this phone, adding it to the bill if needed. */
+  function receivePhone(itemId: string, number: string) {
+    const item = items.find((entry) => entry.id === itemId)
+    if (!item) return
+    const awaiting = lineAwaitingImei(
+      lines.filter((line) => line.itemId === itemId),
+      tracksImei,
+    )
+    const existing = awaiting ?? lines.find((line) => line.itemId === itemId)
+    if (existing) {
+      setHandsetEntry({ lineKey: existing.key, scanned: number })
+      return
+    }
+    const next = addScannedItem(lines, itemLineFields(item))
+    setLines(ensureTrailingEmptyRows(next))
+    const added = next.find((line) => line.itemId === itemId)
+    if (added) setHandsetEntry({ lineKey: added.key, scanned: number })
   }
 
   /** Handsets this bill can sell: in stock, or on the invoice being edited. */
@@ -2300,6 +2340,37 @@ function VoucherEntryForm({
             value={line.imeis ?? []}
           />
         ))}
+      <CommandDialog
+        description="Select the phone with this IMEI"
+        onOpenChange={(next) => {
+          if (!next) setPhoneChoice(null)
+        }}
+        open={phoneChoice !== null}
+        title={`Select phone for IMEI ${phoneChoice?.number ?? ''}`}
+      >
+        <CommandInput
+          placeholder={`Select phone for IMEI ${phoneChoice?.number ?? ''}`}
+        />
+        <CommandList>
+          <CommandEmpty>No phones found.</CommandEmpty>
+          <CommandGroup>
+            {items
+              .filter((item) => phoneChoice?.itemIds.includes(item.id))
+              .map((item) => (
+                <CommandItem
+                  key={item.id}
+                  onSelect={() => {
+                    if (phoneChoice) receivePhone(item.id, phoneChoice.number)
+                    setPhoneChoice(null)
+                  }}
+                  value={`${item.name} ${item.id}`}
+                >
+                  <span className="truncate">{item.name}</span>
+                </CommandItem>
+              ))}
+          </CommandGroup>
+        </CommandList>
+      </CommandDialog>
       <CreateItemDialog
         onCreated={handleItemCreated}
         onOpenChange={(next) => {
