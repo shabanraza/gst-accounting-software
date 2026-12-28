@@ -81,6 +81,7 @@ import {
   partyStateForRegion,
   partySupplyDefaults,
   resolvePlaceOfSupply,
+  formatTotalQuantity,
   resolveBillDiscount,
   resolveStateCode,
 } from '#/features/accounting/voucher-math.ts'
@@ -1245,7 +1246,6 @@ function VoucherEntryForm({
     freight !== '0.00' ? freight : '',
     packing !== '0.00' ? packing : '',
     roundOff !== '0.00' ? roundOff : '',
-    billDiscountInput !== '0.00' ? billDiscountInput : '',
   )
 
   return (
@@ -2144,14 +2144,6 @@ function VoucherEntryForm({
                     onValueChange={setRoundOff}
                     value={roundOff}
                   />
-                  <AmountField
-                    id="bill-discount"
-                    label="Bill discount"
-                    mode={billDiscountMode}
-                    onModeChange={setBillDiscountMode}
-                    onValueChange={setBillDiscountInput}
-                    value={billDiscountInput}
-                  />
                   <div className="flex flex-col gap-1.5 sm:col-span-2">
                     <Label
                       className="text-xs font-normal text-muted-foreground"
@@ -2183,6 +2175,12 @@ function VoucherEntryForm({
                 ) : null}
               </div>
               <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-muted-foreground">Total quantity</span>
+                  <span className="text-right tabular-nums">
+                    {formatTotalQuantity(lines)}
+                  </span>
+                </div>
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-muted-foreground">
                     {showsGst ? 'Taxable' : 'Subtotal'}
@@ -2223,9 +2221,25 @@ function VoucherEntryForm({
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-muted-foreground">Sundry</span>
                   <span className="tabular-nums">
-                    {formatInr(totals.sundryTotal)}
+                    {formatInr(totals.chargesTotal)}
                   </span>
                 </div>
+                <AmountField
+                  id="bill-discount"
+                  label="Bill discount"
+                  mode={billDiscountMode}
+                  onModeChange={setBillDiscountMode}
+                  onValueChange={setBillDiscountInput}
+                  value={billDiscountInput}
+                />
+                {Number(totals.billDiscountAmount) > 0 ? (
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-muted-foreground">Discount</span>
+                    <span className="tabular-nums">
+                      −{formatInr(totals.billDiscountAmount)}
+                    </span>
+                  </div>
+                ) : null}
                 <div className="flex items-center justify-between gap-3 border-t pt-3 text-base">
                   <span className="font-medium">Grand total</span>
                   <span

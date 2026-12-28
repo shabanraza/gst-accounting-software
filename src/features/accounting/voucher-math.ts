@@ -49,6 +49,9 @@ export type VoucherTotals = {
   sgstAmount: string
   igstAmount: string
   totalGstAmount: string
+  /** Freight, packing and round off. */
+  chargesTotal: string
+  /** The charges less the bill discount. */
   sundryTotal: string
   billDiscountAmount: string
   grandTotal: string
@@ -198,10 +201,10 @@ export function computeVoucherTotals(
   )
   const totalGstAmount = cgstAmount.plus(sgstAmount).plus(igstAmount)
   const billDiscountAmount = money(sundry.billDiscount ?? '0')
-  const sundryTotal = money(sundry.freight)
+  const chargesTotal = money(sundry.freight)
     .plus(money(sundry.packing))
     .plus(money(sundry.roundOff))
-    .minus(billDiscountAmount)
+  const sundryTotal = chargesTotal.minus(billDiscountAmount)
   // Under reverse charge the supplier's bill carries no GST; we pay it ourselves.
   const grandTotal = taxableAmount
     .plus(options.reverseCharge ? 0 : totalGstAmount)
@@ -213,10 +216,26 @@ export function computeVoucherTotals(
     sgstAmount: format(sgstAmount),
     igstAmount: format(igstAmount),
     totalGstAmount: format(totalGstAmount),
+    chargesTotal: format(chargesTotal),
     sundryTotal: format(sundryTotal),
     billDiscountAmount: format(billDiscountAmount),
     grandTotal: format(grandTotal),
   }
+}
+
+/** The quantity on a bill, e.g. "5 Nos"; different units are never added up. */
+export function formatTotalQuantity(
+  lines: Array<Pick<VoucherLineDraft, 'itemId' | 'unit' | 'quantity'>>,
+): string {
+  const byUnit = new Map<string, Decimal>()
+  for (const line of lines) {
+    if (!line.itemId) continue
+    const sum = byUnit.get(line.unit) ?? new Decimal(0)
+    byUnit.set(line.unit, sum.plus(money(line.quantity)))
+  }
+  return (
+    [...byUnit].map(([unit, sum]) => `${sum} ${unit}`.trim()).join(' · ') || '0'
+  )
 }
 
 export type BillDiscountMode = 'amount' | 'percent'

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 
 import {
   addScannedItem,
+  formatTotalQuantity,
   lineAwaitingImei,
   computeVoucherLine,
   computeVoucherTotals,
@@ -283,5 +284,51 @@ describe('lineAwaitingImei', () => {
 
   test('finds nothing on a bill without a tracked phone', () => {
     expect(lineAwaitingImei([line('a', 'cover', '1')], tracked)).toBeUndefined()
+  })
+})
+
+describe('formatTotalQuantity', () => {
+  const line = (itemId: string, unit: string, quantity: string) => ({
+    itemId,
+    unit,
+    quantity,
+  })
+
+  test('adds up the lines that have an item', () => {
+    expect(
+      formatTotalQuantity([
+        line('a', 'Nos', '2'),
+        line('b', 'Nos', '3'),
+        line('', '', '1'),
+      ]),
+    ).toBe('5 Nos')
+  })
+
+  test('keeps different units apart', () => {
+    expect(
+      formatTotalQuantity([
+        line('a', 'Nos', '2'),
+        line('b', 'Meter', '0.1'),
+        line('c', 'Meter', '0.2'),
+      ]),
+    ).toBe('2 Nos · 0.3 Meter')
+  })
+
+  test('a blank or half-typed quantity counts as nothing', () => {
+    expect(formatTotalQuantity([line('a', 'Nos', '')])).toBe('0 Nos')
+    expect(formatTotalQuantity([])).toBe('0')
+  })
+})
+
+describe('chargesTotal', () => {
+  test('leaves the bill discount out, unlike the sundry total', () => {
+    const totals = computeVoucherTotals([], {
+      freight: '100',
+      packing: '50',
+      roundOff: '-0.50',
+      billDiscount: '30',
+    })
+    expect(totals.chargesTotal).toBe('149.50')
+    expect(totals.sundryTotal).toBe('119.50')
   })
 })
