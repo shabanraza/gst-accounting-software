@@ -144,7 +144,10 @@ async function seed() {
     tracksImei: true,
   }
   const { item } = await api.inventory.createItemWithOpening(details)
-  const line = (rate: string, imeis: Array<{ imei1: string; imei2?: string }>) => ({
+  const line = (
+    rate: string,
+    imeis: Array<{ imei1: string; imei2?: string }>,
+  ) => ({
     itemId: item.id,
     description: item.name,
     quantity: String(imeis.length),
@@ -191,7 +194,18 @@ async function seed() {
         unit.status,
       ]),
     )
-  return { api, item, details, buy, sell, statuses, line, customer, supplier, account }
+  return {
+    api,
+    item,
+    details,
+    buy,
+    sell,
+    statuses,
+    line,
+    customer,
+    supplier,
+    account,
+  }
 }
 
 beforeEach(async () => {
@@ -282,7 +296,11 @@ describe('IMEI through the books', () => {
     await buy([{ imei1: A }])
 
     await expect(
-      api.inventory.updateItem({ ...details, itemId: item.id, tracksImei: false }),
+      api.inventory.updateItem({
+        ...details,
+        itemId: item.id,
+        tracksImei: false,
+      }),
     ).rejects.toThrow('only while this item has no stock')
   })
 
@@ -297,5 +315,156 @@ describe('IMEI through the books', () => {
     })
 
     expect(await statuses()).toEqual({ [C]: 'in_stock' })
+  })
+})
+
+describe('stock that was there before IMEI tracking', () => {
+  async function untrackedStock() {
+    const world = await seed()
+    const { item } = await world.api.inventory.createItemWithOpening({
+      ...world.details,
+      name: 'Old Phone',
+      tracksImei: false,
+      openingQuantity: '2',
+    })
+    const gaps = () =>
+      world.api.inventory.handsetGaps({ companyId, itemId: item.id })
+    const number = (godownName: string, imeis: Array<{ imei1: string }>) =>
+      world.api.inventory.numberStock({
+        companyId,
+        itemId: item.id,
+        godowns: [{ godownName, imeis }],
+      })
+    return { ...world, old: item, gaps, number }
+  }
+
+  test('numbering the stock on hand turns tracking on without moving stock', async () => {
+    const { api, old, gaps, number, statuses } = await untrackedStock()
+    const [gap] = await gaps()
+    expect(gap.missing).toBe(2)
+
+    await number(gap.godownName, [{ imei1: A }, { imei1: C }])
+
+    expect(await statuses()).toEqual({ [A]: 'in_stock', [C]: 'in_stock' })
+    expect(await gaps()).toEqual([])
+    const items = await api.inventory.listItems({ companyId })
+    expect(items.find((entry) => entry.id === old.id)?.tracksImei).toBe(true)
+    expect(
+      await api.inventory.getCurrentStock({ companyId, itemId: old.id }),
+    ).toBe('2')
+  })
+
+  test('every handset on hand must be numbered, and no more', async () => {
+    const { gaps, number, statuses } = await untrackedStock()
+    const [gap] = await gaps()
+
+    await expect(number(gap.godownName, [{ imei1: A }])).rejects.toThrow(
+      'all 2 handsets',
+    )
+    await expect(number('Nowhere', [{ imei1: A }])).rejects.toThrow()
+    expect(await statuses()).toEqual({})
+  })
+
+  test('a purchase bill from before tracking can still be returned', async () => {
+    const { api, supplier, account, details, statuses } = await seed()
+    const { item } = await api.inventory.createItemWithOpening({
+      ...details,
+      name: 'Old Phone',
+      tracksImei: false,
+    })
+    const oldLine = {
+      itemId: item.id,
+      description: item.name,
+      quantity: '1',
+      unit: 'Nos',
+      rate: '8000',
+      gstRate: '18.00',
+    }
+    const bill = await api.purchases.postBill({
+      companyId,
+      companyStateCode: '27',
+      financialYearStart: '2026-04-01',
+      supplierId: supplier.id,
+      supplierBillNumber: 'OLD-1',
+      billDate: '2026-04-02',
+      dueDate: '2026-04-02',
+      purchaseAccountId: account('purchase'),
+      inputGstAccountId: account('input_gst'),
+      payableAccountId: account('supplier_payable'),
+      stockAccountId: account('stock_in_hand'),
+      lines: [oldLine],
+    })
+    const [gap] = await api.inventory.handsetGaps({
+      companyId,
+      itemId: item.id,
+    })
+    await api.inventory.numberStock({
+      companyId,
+      itemId: item.id,
+      godowns: [{ godownName: gap.godownName, imeis: [{ imei1: A }] }],
+    })
+
+    await api.returns.postPurchaseReturn({
+      companyId,
+      companyStateCode: '27',
+      supplierId: supplier.id,
+      supplierStateCode: '27',
+      purchaseBillId: bill.id,
+      returnDate: '2026-04-05',
+      purchaseAccountId: account('purchase'),
+      inputGstAccountId: account('input_gst'),
+      payableAccountId: account('supplier_payable'),
+      lines: [{ ...oldLine, imeis: [{ imei1: A }] }],
+    })
+
+    expect(await statuses()).toEqual({ [A]: 'returned' })
+  })
+
+  test('a sale from before tracking can be returned, then numbered', async () => {
+    const { api, customer, account, old, gaps } = await untrackedStock()
+    const oldLine = {
+      itemId: old.id,
+      description: old.name,
+      quantity: '1',
+      unit: 'Nos',
+      rate: '9000',
+      gstRate: '18.00',
+    }
+    const invoice = await api.sales.postInvoice({
+      companyId,
+      companyStateCode: '27',
+      customerId: customer.id,
+      customerStateCode: '27',
+      invoiceNumber: 'OLD-INV',
+      invoiceDate: '2026-04-03',
+      paymentMode: 'credit',
+      salesAccountId: account('sales'),
+      outputGstAccountId: account('output_gst'),
+      receivableAccountId: account('customer_receivable'),
+      cashAccountId: account('cash'),
+      lines: [oldLine],
+    })
+    const [gap] = await gaps()
+    await api.inventory.numberStock({
+      companyId,
+      itemId: old.id,
+      godowns: [{ godownName: gap.godownName, imeis: [{ imei1: A }] }],
+    })
+
+    await api.returns.postSalesReturn({
+      companyId,
+      companyStateCode: '27',
+      customerId: customer.id,
+      customerStateCode: '27',
+      salesInvoiceId: invoice.id,
+      returnDate: '2026-04-04',
+      salesAccountId: account('sales'),
+      outputGstAccountId: account('output_gst'),
+      receivableAccountId: account('customer_receivable'),
+      lines: [oldLine],
+    })
+
+    // The returned phone is back in stock and still needs its number.
+    expect((await gaps())[0].missing).toBe(1)
   })
 })

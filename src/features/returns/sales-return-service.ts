@@ -142,6 +142,11 @@ export async function postSalesReturn(
   for (const line of input.lines) {
     const item = await deps.items?.findById(line.itemId)
     if (!item || item.companyId !== input.companyId) continue
+    // An invoice from before tracking sold no recorded handset.
+    const soldUnnumbered = !invoice.lines.some(
+      (sold) => sold.itemId === line.itemId && sold.imeis?.length,
+    )
+    if (soldUnnumbered && !line.imeis?.length) continue
     await returnHandsetsFromCustomer(deps.units, item, {
       quantity: line.quantity,
       unit: line.unit,

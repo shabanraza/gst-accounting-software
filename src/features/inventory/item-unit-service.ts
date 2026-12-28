@@ -107,6 +107,47 @@ export function lineImeis(
   return imeis
 }
 
+/** Checks new numbers are real and unused, then records them in one write. */
+async function addHandsets(
+  units: ItemUnitRepository | undefined,
+  item: ImeiItem,
+  handsets: Array<
+    Required<ImeiPair> & Pick<ItemUnitRecord, 'godownName' | 'purchaseBillId'>
+  >,
+) {
+  const numbers = handsets
+    .flatMap((entry) => [entry.imei1, entry.imei2])
+    .filter(Boolean)
+  for (const { imei1, imei2 } of handsets) {
+    for (const number of imei2 ? [imei1, imei2] : [imei1]) {
+      if (!isValidImei(number)) {
+        throw new ImeiError(`${number || 'IMEI 1'} is not a valid IMEI.`)
+      }
+    }
+  }
+  const twice = numbers.find((number, at) => numbers.indexOf(number) !== at)
+  if (twice) throw new ImeiError(`IMEI ${twice} is entered twice.`)
+  const repository = required(units)
+  const taken = (await repository.findByImeis(item.companyId, numbers)).at(0)
+  if (taken) {
+    const number = numbers.find(
+      (entry) => entry === taken.imei1 || entry === taken.imei2,
+    )
+    throw new ImeiError(`IMEI ${number} is already recorded.`)
+  }
+  await repository.createMany(
+    handsets.map((entry) => ({
+      ...entry,
+      id: crypto.randomUUID(),
+      companyId: item.companyId,
+      itemId: item.id,
+      salesInvoiceId: null,
+      status: 'in_stock' as const,
+      createdAt: new Date(),
+    })),
+  )
+}
+
 export async function registerHandsets(
   units: ItemUnitRepository | undefined,
   item: ImeiItem,
@@ -117,38 +158,71 @@ export async function registerHandsets(
 ): Promise<Array<Required<ImeiPair>>> {
   const imeis = lineImeis(item, line)
   if (!imeis) return []
-  for (const { imei1, imei2 } of imeis) {
-    for (const number of imei2 ? [imei1, imei2] : [imei1]) {
-      if (!isValidImei(number)) {
-        throw new ImeiError(`${number || 'IMEI 1'} is not a valid IMEI.`)
-      }
-    }
-  }
-  const repository = required(units)
-  const numbers = imeis
-    .flatMap((entry) => [entry.imei1, entry.imei2])
-    .filter(Boolean)
-  const taken = (await repository.findByImeis(item.companyId, numbers)).at(0)
-  if (taken) {
-    const number = numbers.find(
-      (entry) => entry === taken.imei1 || entry === taken.imei2,
-    )
-    throw new ImeiError(`IMEI ${number} is already recorded.`)
-  }
-  await repository.createMany(
+  await addHandsets(
+    units,
+    item,
     imeis.map((entry) => ({
       ...entry,
-      id: crypto.randomUUID(),
-      companyId: item.companyId,
-      itemId: item.id,
       godownName: line.godownName ?? null,
       purchaseBillId: line.purchaseBillId ?? null,
-      salesInvoiceId: null,
-      status: 'in_stock' as const,
-      createdAt: new Date(),
     })),
   )
   return imeis
+}
+
+export type HandsetGap = { godownName: string; missing: number }
+
+/** Stock on hand that no handset record covers, godown by godown. */
+export function handsetGaps(
+  stock: Array<{ godownName: string; quantity: string }>,
+  units: Array<ItemUnitRecord>,
+  defaultGodownName: string,
+): Array<HandsetGap> {
+  return stock.flatMap(({ godownName, quantity }) => {
+    const onHand = new Decimal(quantity)
+    if (onHand.isNegative() || !onHand.isInteger()) {
+      throw new ImeiError(
+        `Correct the stock in ${godownName} (${quantity}) before adding IMEI numbers.`,
+      )
+    }
+    const recorded = units.filter(
+      (unit) =>
+        unit.status === 'in_stock' &&
+        (unit.godownName ?? defaultGodownName) === godownName,
+    ).length
+    const missing = onHand.toNumber() - recorded
+    return missing > 0 ? [{ godownName, missing }] : []
+  })
+}
+
+/** Records the numbers of handsets already in stock. Stock does not move. */
+export async function numberHandsets(
+  units: ItemUnitRepository | undefined,
+  item: ImeiItem,
+  gaps: Array<HandsetGap>,
+  godowns: Array<{ godownName: string; imeis: Array<ImeiPair> }>,
+) {
+  for (const { godownName } of godowns) {
+    if (!gaps.some((gap) => gap.godownName === godownName)) {
+      throw new ImeiError(`${godownName} has no handsets waiting for numbers.`)
+    }
+  }
+  const handsets = gaps.flatMap(({ godownName, missing }) => {
+    const entered =
+      godowns.find((entry) => entry.godownName === godownName)?.imeis ?? []
+    if (entered.length !== missing) {
+      throw new ImeiError(
+        `Enter IMEI numbers for all ${missing} handsets in ${godownName}.`,
+      )
+    }
+    return entered.map((entry) => ({
+      imei1: entry.imei1.trim(),
+      imei2: entry.imei2?.trim() ?? '',
+      godownName,
+      purchaseBillId: null,
+    }))
+  })
+  if (handsets.length > 0) await addHandsets(units, item, handsets)
 }
 
 /**
@@ -238,12 +312,14 @@ export function returnHandsetsFromCustomer(
 export function returnHandsetsToSupplier(
   units: ItemUnitRepository | undefined,
   item: ImeiItem,
-  line: HandsetLine & { purchaseBillId: string },
+  line: HandsetLine & { purchaseBillId: string; billNamesHandsets: boolean },
 ) {
   return moveHandsets(units, item, line, {
     from: 'in_stock',
     to: { status: 'returned', salesInvoiceId: null },
-    accepts: (unit) => unit.purchaseBillId === line.purchaseBillId,
+    accepts: (unit) =>
+      unit.purchaseBillId === line.purchaseBillId ||
+      (!line.billNamesHandsets && unit.purchaseBillId === null),
     refusal: (number) =>
       `IMEI ${number} is not in stock from this purchase bill.`,
   })

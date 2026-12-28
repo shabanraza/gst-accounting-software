@@ -183,6 +183,7 @@ describe('selling and returning', () => {
       ...line,
       imeis: [{ imei1: C }],
       purchaseBillId: 'bill-1',
+      billNamesHandsets: true,
     })
 
     await expect(

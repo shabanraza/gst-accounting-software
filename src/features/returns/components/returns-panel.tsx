@@ -107,10 +107,21 @@ export function ReturnsPanel() {
   const selectedPurchase = selectedPurchaseQuery.data
 
   // A line with IMEI numbers is returned handset by handset.
-  const returningLine = (
-    mode === 'sales' ? selectedSales : selectedPurchase
-  )?.lines[0]
-  const isHandsetLine = Boolean(returningLine?.imeis?.length)
+  const returningLine = (mode === 'sales' ? selectedSales : selectedPurchase)
+    ?.lines[0]
+  const itemsQuery = useQuery(
+    trpc.inventory.listItems.queryOptions(
+      companyId && isReady ? { companyId } : skipToken,
+    ),
+  )
+  const tracked = itemsQuery.data?.some(
+    (item) => item.id === returningLine?.itemId && item.tracksImei,
+  )
+  // A sale from before tracking has no handsets to name; a bill from before
+  // tracking still has to say which numbered handset goes back.
+  const isHandsetLine =
+    Boolean(returningLine?.imeis?.length) ||
+    (mode === 'purchase' && Boolean(tracked))
   const [picked, setPicked] = React.useState<{
     documentId: string
     imeis: Array<ImeiPair>
@@ -128,7 +139,9 @@ export function ReturnsPanel() {
       unit.itemId === returningLine?.itemId &&
       (mode === 'sales'
         ? unit.status === 'sold' && unit.salesInvoiceId === documentId
-        : unit.status === 'in_stock' && unit.purchaseBillId === documentId),
+        : unit.status === 'in_stock' &&
+          (unit.purchaseBillId === documentId ||
+            (!returningLine.imeis?.length && !unit.purchaseBillId))),
   )
 
   async function handleReturn(event: React.FormEvent) {

@@ -146,6 +146,9 @@ export async function postPurchaseReturn(
       unit: line.unit,
       imeis: line.imeis,
       purchaseBillId: input.purchaseBillId,
+      billNamesHandsets: bill.lines.some(
+        (bought) => bought.itemId === line.itemId && bought.imeis?.length,
+      ),
     })
   }
 
