@@ -523,6 +523,7 @@ export const createInventoryRouter = (
             tracked,
             await gapsFor(item, units),
             input.godowns,
+            item.tracksImei,
           )
           return tx.items.update(tracked)
         })

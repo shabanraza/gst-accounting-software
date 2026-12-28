@@ -266,13 +266,19 @@ export function CreateItemDialog({
     const numbering = Boolean(item) && tracksImei && gaps.length > 0
     if (
       numbering &&
-      gaps.some((gap) => stockImeis[gap.godownName]?.length !== gap.missing) &&
-      // An item already tracked can be edited without numbering returns.
-      (!item?.tracksImei || Object.keys(stockImeis).length > 0)
+      gaps.some((gap) => {
+        const entered = stockImeis[gap.godownName]?.length ?? 0
+        // An item already tracked can be numbered a few at a time.
+        return item?.tracksImei
+          ? entered > gap.missing
+          : entered !== gap.missing
+      })
     ) {
       return failForm(
         setFormError,
-        'Enter IMEI numbers for every handset in stock.',
+        item?.tracksImei
+          ? 'There are more IMEI numbers than handsets in stock.'
+          : 'Enter IMEI numbers for every handset in stock.',
       )
     }
 
