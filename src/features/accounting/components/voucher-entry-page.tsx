@@ -91,6 +91,12 @@ import type {
   TaxMode,
   VoucherLineDraft,
 } from '#/features/accounting/voucher-math.ts'
+import {
+  VoucherColumnHead,
+  useVoucherColumnWidths,
+} from '#/features/accounting/components/voucher-column-head.tsx'
+import { gridMinWidth } from '#/features/accounting/voucher-columns.ts'
+import type { VoucherColumn } from '#/features/accounting/voucher-columns.ts'
 import { AmountField } from '#/features/accounting/components/amount-field.tsx'
 import { AMOUNT_MESSAGE, isValidAmount } from '#/lib/amount-schema.ts'
 import { toastActionError } from '#/features/app-shell/form-error.ts'
@@ -647,6 +653,21 @@ function VoucherEntryForm({
   const isExport =
     isSales && region === 'central' && isExportSupply(placeOfSupply)
   const showsGst = chargesGst && !isExport
+  const [columnWidths, setColumnWidths] = useVoucherColumnWidths()
+  const gridColumns: Array<{ column: VoucherColumn; label: string }> = [
+    { column: 'item', label: 'Item' },
+    { column: 'qty', label: 'Qty' },
+    { column: 'unit', label: 'Unit' },
+    { column: 'rate', label: 'Rate' },
+    { column: 'disc', label: 'Disc%' },
+  ]
+  if (showsGst) {
+    gridColumns.push(
+      { column: 'taxable', label: 'Taxable' },
+      { column: 'gst', label: region === 'local' ? 'GST' : 'IGST' },
+    )
+  }
+  gridColumns.push({ column: 'total', label: 'Total' })
   const computedLines = lines.map((line) =>
     computeVoucherLine(
       showsGst ? line : { ...line, gstRate: '0.00' },
@@ -1912,24 +1933,30 @@ function VoucherEntryForm({
               className="overflow-x-auto rounded-md border border-border"
               data-voucher-grid
             >
-              <Table>
+              <Table
+                style={{
+                  minWidth: gridMinWidth(
+                    columnWidths,
+                    gridColumns.map(({ column }) => column),
+                  ),
+                }}
+              >
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
-                    <TableHead data-voucher-col="item">Item</TableHead>
-                    <TableHead data-voucher-col="qty">Qty</TableHead>
-                    <TableHead data-voucher-col="unit">Unit</TableHead>
-                    <TableHead data-voucher-col="rate">Rate</TableHead>
-                    <TableHead data-voucher-col="disc">Disc%</TableHead>
-                    {showsGst ? (
-                      <TableHead data-voucher-col="taxable">Taxable</TableHead>
-                    ) : null}
-                    {showsGst ? (
-                      <TableHead data-voucher-col="gst">
-                        {region === 'local' ? 'GST' : 'IGST'}
-                      </TableHead>
-                    ) : null}
-                    <TableHead data-voucher-col="total">Total</TableHead>
-                    <TableHead data-voucher-col="actions" />
+                    {gridColumns.map(({ column, label }) => (
+                      <VoucherColumnHead
+                        column={column}
+                        key={column}
+                        label={label}
+                        onWidthsChange={setColumnWidths}
+                        widths={columnWidths}
+                      />
+                    ))}
+                    <TableHead
+                      data-voucher-col="actions"
+                      // Takes the slack once the item column has a set width.
+                      style={columnWidths.item ? { width: 'auto' } : undefined}
+                    />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
