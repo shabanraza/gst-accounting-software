@@ -322,19 +322,6 @@ describe('formatTotalQuantity', () => {
   })
 })
 
-describe('chargesTotal', () => {
-  test('leaves the bill discount out, unlike the sundry total', () => {
-    const totals = computeVoucherTotals([], {
-      freight: '100',
-      packing: '50',
-      roundOff: '-0.50',
-      billDiscount: '30',
-    })
-    expect(totals.chargesTotal).toBe('149.50')
-    expect(totals.sundryTotal).toBe('119.50')
-  })
-})
-
 describe('spreadBillDiscount', () => {
   test('shares by value, to the paisa, without passing any line', () => {
     expect(spreadBillDiscount(['8000.00', '2000.00'], '1000')).toEqual([

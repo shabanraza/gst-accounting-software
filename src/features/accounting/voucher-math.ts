@@ -49,9 +49,6 @@ export type VoucherTotals = {
   sgstAmount: string
   igstAmount: string
   totalGstAmount: string
-  /** Freight, packing and round off. */
-  chargesTotal: string
-  /** The charges less the bill discount. */
   sundryTotal: string
   billDiscountAmount: string
   grandTotal: string
@@ -242,10 +239,10 @@ export function computeVoucherTotals(
   )
   const totalGstAmount = cgstAmount.plus(sgstAmount).plus(igstAmount)
   const billDiscountAmount = money(sundry.billDiscount ?? '0')
-  const chargesTotal = money(sundry.freight)
+  const sundryTotal = money(sundry.freight)
     .plus(money(sundry.packing))
     .plus(money(sundry.roundOff))
-  const sundryTotal = chargesTotal.minus(billDiscountAmount)
+    .minus(billDiscountAmount)
   // Under reverse charge the supplier's bill carries no GST; we pay it ourselves.
   const grandTotal = taxableAmount
     .plus(options.reverseCharge ? 0 : totalGstAmount)
@@ -257,7 +254,6 @@ export function computeVoucherTotals(
     sgstAmount: format(sgstAmount),
     igstAmount: format(igstAmount),
     totalGstAmount: format(totalGstAmount),
-    chargesTotal: format(chargesTotal),
     sundryTotal: format(sundryTotal),
     billDiscountAmount: format(billDiscountAmount),
     grandTotal: format(grandTotal),

@@ -2296,12 +2296,51 @@ function VoucherEntryForm({
                     </span>
                   </div>
                 )}
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-muted-foreground">Sundry</span>
-                  <span className="tabular-nums">
-                    {formatInr(totals.chargesTotal)}
-                  </span>
-                </div>
+                {[
+                  { label: 'Freight', amount: freight },
+                  { label: 'Packing', amount: packing },
+                ]
+                  .filter(({ amount }) => Number(amount))
+                  .map(({ label, amount }) => (
+                    <div
+                      className="flex items-center justify-between gap-3"
+                      key={label}
+                    >
+                      <span className="text-muted-foreground">{label}</span>
+                      <span className="tabular-nums">{formatInr(amount)}</span>
+                    </div>
+                  ))}
+                <AmountField
+                  action={
+                    <ToggleGroup
+                      aria-label="Round off to a whole rupee"
+                      onValueChange={(next) => {
+                        // Pressing the active one again clears the round off.
+                        if (!next) setRoundOffInput('0.00')
+                        setRoundOffMode((next || 'manual') as RoundOffMode)
+                      }}
+                      size="sm"
+                      spacing={0}
+                      type="single"
+                      value={roundOffMode === 'manual' ? '' : roundOffMode}
+                      variant="outline"
+                    >
+                      <ToggleGroupItem aria-label="Round down" value="down">
+                        −
+                      </ToggleGroupItem>
+                      <ToggleGroupItem aria-label="Round up" value="up">
+                        +
+                      </ToggleGroupItem>
+                    </ToggleGroup>
+                  }
+                  id="roundoff"
+                  label="Round off"
+                  onValueChange={(next) => {
+                    setRoundOffMode('manual')
+                    setRoundOffInput(next)
+                  }}
+                  value={roundOff}
+                />
                 <AmountField
                   id="bill-discount"
                   label="Bill discount"
@@ -2339,37 +2378,6 @@ function VoucherEntryForm({
                     </span>
                   </div>
                 ) : null}
-                <AmountField
-                  action={
-                    <ToggleGroup
-                      aria-label="Round off to a whole rupee"
-                      onValueChange={(next) => {
-                        // Pressing the active one again clears the round off.
-                        if (!next) setRoundOffInput('0.00')
-                        setRoundOffMode((next || 'manual') as RoundOffMode)
-                      }}
-                      size="sm"
-                      spacing={0}
-                      type="single"
-                      value={roundOffMode === 'manual' ? '' : roundOffMode}
-                      variant="outline"
-                    >
-                      <ToggleGroupItem aria-label="Round down" value="down">
-                        −
-                      </ToggleGroupItem>
-                      <ToggleGroupItem aria-label="Round up" value="up">
-                        +
-                      </ToggleGroupItem>
-                    </ToggleGroup>
-                  }
-                  id="roundoff"
-                  label="Round off"
-                  onValueChange={(next) => {
-                    setRoundOffMode('manual')
-                    setRoundOffInput(next)
-                  }}
-                  value={roundOff}
-                />
                 <div className="flex items-center justify-between gap-3 border-t pt-3 text-base">
                   <span className="font-medium">Grand total</span>
                   <span
