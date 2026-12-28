@@ -86,6 +86,7 @@ const fieldLabels: Record<string, string> = {
   conversionFactor: 'Conversion factor',
   mrp: 'MRP',
   reorderLevel: 'Reorder level',
+  imei: 'IMEI',
   purchaseRate: 'Purchase rate',
   saleRate: 'Sale rate',
   tracksInventory: 'Tracks stock',

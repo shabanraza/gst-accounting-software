@@ -282,9 +282,6 @@ export function CreateItemDialog({
               imeis: imeis ?? [],
             })),
           })
-          await queryClient.invalidateQueries({
-            queryKey: trpc.inventory.pathKey(),
-          })
         }
       } else {
         const result = await createItem.mutateAsync({
@@ -300,10 +297,7 @@ export function CreateItemDialog({
         onCreated?.(result.item)
       }
       await queryClient.invalidateQueries({
-        queryKey: trpc.inventory.listItems.queryKey({ companyId }),
-      })
-      await queryClient.invalidateQueries({
-        queryKey: trpc.inventory.listStockBalances.queryKey({ companyId }),
+        queryKey: trpc.inventory.pathKey(),
       })
       resetForm()
       setOpen(false)

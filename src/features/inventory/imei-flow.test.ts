@@ -468,3 +468,56 @@ describe('stock that was there before IMEI tracking', () => {
     expect((await gaps())[0].missing).toBe(1)
   })
 })
+
+describe('correcting a wrong IMEI', () => {
+  async function bought() {
+    const world = await seed()
+    const bill = await world.buy([{ imei1: A }, { imei1: C }])
+    const units = await world.api.inventory.listHandsets({ companyId })
+    const unitId = units.find((unit) => unit.imei1 === A)?.id ?? ''
+    const correct = (imei1: string, imei2 = '') =>
+      world.api.inventory.correctHandset({ companyId, unitId, imei1, imei2 })
+    return { ...world, bill, correct }
+  }
+
+  test('the handset and its purchase bill take the right number', async () => {
+    const { api, bill, correct, statuses, sell } = await bought()
+
+    await correct(B)
+
+    expect(await statuses()).toEqual({ [B]: 'in_stock', [C]: 'in_stock' })
+    const saved = await api.purchases.getById({ companyId, id: bill.id })
+    expect(saved.lines[0].imeis).toEqual([
+      { imei1: B, imei2: '' },
+      { imei1: C, imei2: '' },
+    ])
+    await sell([{ imei1: B }])
+  })
+
+  test('a second number can be added while keeping the first', async () => {
+    const { api, correct } = await bought()
+
+    await correct(A, B)
+
+    expect(
+      await api.inventory.findHandset({ companyId, imei: B }),
+    ).toMatchObject({ imei1: A, imei2: B })
+  })
+
+  test('an invalid, repeated or already used number is refused', async () => {
+    const { correct, statuses } = await bought()
+
+    await expect(correct('123')).rejects.toThrow('not a valid IMEI')
+    await expect(correct(B, B)).rejects.toThrow('entered twice')
+    await expect(correct(C)).rejects.toThrow('already recorded')
+    expect(await statuses()).toEqual({ [A]: 'in_stock', [C]: 'in_stock' })
+  })
+
+  test('a sold handset keeps the number printed on its invoice', async () => {
+    const { correct, sell, statuses } = await bought()
+    await sell([{ imei1: A }])
+
+    await expect(correct(B)).rejects.toThrow('in stock')
+    expect(await statuses()).toEqual({ [A]: 'sold', [C]: 'in_stock' })
+  })
+})

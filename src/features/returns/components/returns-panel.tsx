@@ -1,5 +1,6 @@
 import * as React from 'react'
 import { HandsetDialog } from '#/features/inventory/components/handset-dialog.tsx'
+import { returnableItems } from '#/features/returns/returnable-items.ts'
 import type { ImeiPair } from '#/features/inventory/item-unit-service.ts'
 import {
   skipToken,
@@ -45,12 +46,21 @@ import { resolveStateCode } from '#/features/accounting/voucher-math.ts'
 
 import { useTRPC } from '#/integrations/trpc/react.ts'
 
+type ReturnLine = {
+  description: string
+  unit: string
+  rate: string
+  gstRate: string
+  imeis?: Array<ImeiPair> | null
+}
+
 export function ReturnsPanel() {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
   const { companyId, company, ledgerBySystemKey, isReady } = useWorkspace()
   const [mode, setMode] = React.useState<'sales' | 'purchase'>('sales')
   const [documentId, setDocumentId] = React.useState('')
+  const [itemId, setItemId] = React.useState('')
   const [quantity, setQuantity] = React.useState('1')
   const [returnDate, setReturnDate] = React.useState(
     new Date().toISOString().slice(0, 10),
@@ -107,8 +117,13 @@ export function ReturnsPanel() {
   const selectedPurchase = selectedPurchaseQuery.data
 
   // A line with IMEI numbers is returned handset by handset.
-  const returningLine = (mode === 'sales' ? selectedSales : selectedPurchase)
-    ?.lines[0]
+  const choices = returnableItems<
+    { itemId: string; quantity: string } & ReturnLine
+  >((mode === 'sales' ? selectedSales : selectedPurchase)?.lines)
+  const chosen =
+    choices.find((entry) => entry.line.itemId === itemId) ??
+    (choices.length === 1 ? choices[0] : undefined)
+  const returningLine = chosen?.line
   const itemsQuery = useQuery(
     trpc.inventory.listItems.queryOptions(
       companyId && isReady ? { companyId } : skipToken,
@@ -124,9 +139,13 @@ export function ReturnsPanel() {
     (mode === 'purchase' && Boolean(tracked))
   const [picked, setPicked] = React.useState<{
     documentId: string
+    itemId: string
     imeis: Array<ImeiPair>
-  }>({ documentId: '', imeis: [] })
-  const imeis = picked.documentId === documentId ? picked.imeis : []
+  }>({ documentId: '', itemId: '', imeis: [] })
+  const imeis =
+    picked.documentId === documentId && picked.itemId === returningLine?.itemId
+      ? picked.imeis
+      : []
   const [pickerOpen, setPickerOpen] = React.useState(false)
   const handsetsQuery = useQuery({
     ...trpc.inventory.listHandsets.queryOptions({
@@ -144,6 +163,12 @@ export function ReturnsPanel() {
             (!returningLine.imeis?.length && !unit.purchaseBillId))),
   )
 
+  function selectDocument(id: string) {
+    setDocumentId(id)
+    setItemId('')
+    setQuantity('1')
+  }
+
   async function handleReturn(event: React.FormEvent) {
     event.preventDefault()
     if (!requireWorkspace(companyId, isReady) || !company) return
@@ -154,6 +179,10 @@ export function ReturnsPanel() {
     )
     if (!selectedDocumentId) return
 
+    if (choices.length > 0 && !returningLine) {
+      toast.error('Select the item being returned.')
+      return
+    }
     if (isHandsetLine && imeis.length === 0) {
       toast.error('Choose the handsets being returned.')
       return
@@ -170,11 +199,11 @@ export function ReturnsPanel() {
 
     try {
       if (mode === 'sales') {
-        if (!selectedSales?.lines[0]) {
+        if (!selectedSales || !returningLine) {
           toast.error('Selected invoice has no line items.')
           return
         }
-        const line = selectedSales.lines[0]
+        const line = returningLine
         const party = (partiesQuery.data ?? []).find(
           (entry) => entry.id === selectedSales.customerId,
         )
@@ -217,13 +246,10 @@ export function ReturnsPanel() {
             },
           ],
         })
-        setPicked({ documentId: '', imeis: [] })
+        setPicked({ documentId: '', itemId: '', imeis: [] })
         await Promise.all([
           queryClient.invalidateQueries({
-            queryKey: trpc.inventory.listHandsets.queryKey({ companyId }),
-          }),
-          queryClient.invalidateQueries({
-            queryKey: trpc.inventory.listStockBalances.queryKey({ companyId }),
+            queryKey: trpc.inventory.pathKey(),
           }),
           queryClient.invalidateQueries({
             queryKey: trpc.sales.pathKey(),
@@ -236,11 +262,11 @@ export function ReturnsPanel() {
           `Credit note ${salesReturn.noteNumber} posted for ${selectedSales.invoiceNumber}`,
         )
       } else {
-        if (!selectedPurchase?.lines[0]) {
+        if (!selectedPurchase || !returningLine) {
           toast.error('Selected bill has no line items.')
           return
         }
-        const line = selectedPurchase.lines[0]
+        const line = returningLine
         const party = (partiesQuery.data ?? []).find(
           (entry) => entry.id === selectedPurchase.supplierId,
         )
@@ -282,13 +308,10 @@ export function ReturnsPanel() {
             },
           ],
         })
-        setPicked({ documentId: '', imeis: [] })
+        setPicked({ documentId: '', itemId: '', imeis: [] })
         await Promise.all([
           queryClient.invalidateQueries({
-            queryKey: trpc.inventory.listHandsets.queryKey({ companyId }),
-          }),
-          queryClient.invalidateQueries({
-            queryKey: trpc.inventory.listStockBalances.queryKey({ companyId }),
+            queryKey: trpc.inventory.pathKey(),
           }),
           queryClient.invalidateQueries({
             queryKey: trpc.purchases.pathKey(),
@@ -319,13 +342,13 @@ export function ReturnsPanel() {
               Credit / debit note
             </CardTitle>
             <CardDescription>
-              Returns the first item line of the selected invoice or bill.
+              Returns one item from the selected invoice or bill.
             </CardDescription>
           </div>
           <Tabs
             onValueChange={(value) => {
               setMode(value as 'sales' | 'purchase')
-              setDocumentId('')
+              selectDocument('')
             }}
             value={mode}
           >
@@ -341,7 +364,7 @@ export function ReturnsPanel() {
               <span className="text-sm font-medium">
                 {mode === 'sales' ? 'Sales invoice' : 'Purchase bill'}
               </span>
-              <Select onValueChange={setDocumentId} value={documentId}>
+              <Select onValueChange={selectDocument} value={documentId}>
                 <SelectTrigger className="w-full">
                   <SelectValue placeholder="Select document" />
                 </SelectTrigger>
@@ -363,10 +386,35 @@ export function ReturnsPanel() {
                 </SelectContent>
               </Select>
             </div>
+            {choices.length > 0 ? (
+              <div className="flex flex-col gap-1.5">
+                <span className="text-sm font-medium">Item</span>
+                <Select
+                  onValueChange={(value) => {
+                    setItemId(value)
+                    setQuantity('1')
+                  }}
+                  value={returningLine?.itemId ?? ''}
+                >
+                  <SelectTrigger aria-label="Item" className="w-full">
+                    <SelectValue placeholder="Select item" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      {choices.map(({ line, billed }) => (
+                        <SelectItem key={line.itemId} value={line.itemId}>
+                          {line.description} · {billed} {line.unit}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="flex flex-col gap-1.5">
                 <Label className="text-sm" htmlFor="ret-qty">
-                  Return qty (first line)
+                  Return qty
                 </Label>
                 {isHandsetLine ? (
                   <Button
@@ -415,7 +463,13 @@ export function ReturnsPanel() {
               available={returnable}
               itemName={returningLine.description}
               onClose={() => setPickerOpen(false)}
-              onSave={(next) => setPicked({ documentId, imeis: next })}
+              onSave={(next) =>
+                setPicked({
+                  documentId,
+                  itemId: returningLine.itemId,
+                  imeis: next,
+                })
+              }
               value={imeis}
             />
           ) : null}

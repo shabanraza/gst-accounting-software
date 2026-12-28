@@ -238,6 +238,8 @@ function VoucherEntryForm({
       companyId: companyId ?? '',
     }),
     enabled: Boolean(companyId) && items.some((item) => item.tracksImei),
+    // Another counter may have bought or sold one since the last bill.
+    staleTime: 0,
   })
   const handsets = handsetsQuery.data ?? []
 
@@ -1141,7 +1143,7 @@ function VoucherEntryForm({
         setPreviewOpen(true)
       }
       await queryClient.invalidateQueries({
-        queryKey: trpc.inventory.listStockBalances.queryKey({ companyId }),
+        queryKey: trpc.inventory.pathKey(),
       })
     } catch (error) {
       reportSaveError(error, 'Save failed')

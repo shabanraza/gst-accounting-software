@@ -130,6 +130,9 @@ export function SalesPanel({
       void queryClient.invalidateQueries({
         queryKey: trpc.sales.list.pathKey(),
       })
+      void queryClient.invalidateQueries({
+        queryKey: trpc.inventory.pathKey(),
+      })
     },
     onError: (error) => {
       toastActionError(error, 'Failed to cancel invoice')

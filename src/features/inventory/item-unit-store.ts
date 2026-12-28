@@ -51,6 +51,24 @@ export class InMemoryItemUnitRepository implements ItemUnitRepository {
     })
     return changed
   }
+
+  async renumber(
+    companyId: string,
+    id: string,
+    numbers: { imei1: string; imei2: string },
+  ) {
+    const row = this.rows.find(
+      (entry) =>
+        entry.companyId === companyId &&
+        entry.id === id &&
+        entry.status === 'in_stock',
+    )
+    if (!row) return 0
+    this.rows = this.rows.map((entry) =>
+      entry === row ? { ...entry, ...numbers } : entry,
+    )
+    return 1
+  }
 }
 
 export class DrizzleItemUnitRepository implements ItemUnitRepository {
@@ -103,6 +121,25 @@ export class DrizzleItemUnitRepository implements ItemUnitRepository {
           eq(schema.itemUnits.companyId, companyId),
           inArray(schema.itemUnits.id, ids),
           eq(schema.itemUnits.status, from),
+        ),
+      )
+      .returning({ id: schema.itemUnits.id })
+    return changed.length
+  }
+
+  async renumber(
+    companyId: string,
+    id: string,
+    numbers: { imei1: string; imei2: string },
+  ) {
+    const changed = await this.database
+      .update(schema.itemUnits)
+      .set({ imei1: numbers.imei1, imei2: numbers.imei2 })
+      .where(
+        and(
+          eq(schema.itemUnits.companyId, companyId),
+          eq(schema.itemUnits.id, id),
+          eq(schema.itemUnits.status, 'in_stock'),
         ),
       )
       .returning({ id: schema.itemUnits.id })

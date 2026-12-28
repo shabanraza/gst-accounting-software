@@ -138,6 +138,12 @@ export interface PurchaseBillRepository {
   /** Row-locking read for read-modify-write inside a transaction. */
   lockById?: (id: string) => Promise<PurchaseBillRecord | null>
   save: (bill: PurchaseBillRecord) => Promise<PurchaseBillRecord>
+  /** Rewrites the IMEI numbers kept on one line. */
+  saveLineImeis?: (
+    billId: string,
+    lineId: string,
+    imeis: Array<{ imei1: string; imei2?: string }>,
+  ) => Promise<void>
   listByCompanyId: (
     companyId: string,
     options?: ListQueryOptions,

@@ -38,6 +38,12 @@ export interface ItemUnitRepository {
     from: ItemUnitStatus,
     to: { status: ItemUnitStatus; salesInvoiceId: string | null },
   ) => Promise<number>
+  /** Changes the numbers of a handset still in stock; returns how many changed. */
+  renumber: (
+    companyId: string,
+    id: string,
+    numbers: Required<ImeiPair>,
+  ) => Promise<number>
 }
 
 export class ImeiError extends DomainError {
@@ -107,13 +113,12 @@ export function lineImeis(
   return imeis
 }
 
-/** Checks new numbers are real and unused, then records them in one write. */
-async function addHandsets(
-  units: ItemUnitRepository | undefined,
-  item: ImeiItem,
-  handsets: Array<
-    Required<ImeiPair> & Pick<ItemUnitRecord, 'godownName' | 'purchaseBillId'>
-  >,
+/** Refuses numbers that are malformed, repeated or on another handset. */
+async function assertNumbersFree(
+  repository: ItemUnitRepository,
+  companyId: string,
+  handsets: Array<Required<ImeiPair>>,
+  exceptUnitId?: string,
 ) {
   const numbers = handsets
     .flatMap((entry) => [entry.imei1, entry.imei2])
@@ -127,14 +132,49 @@ async function addHandsets(
   }
   const twice = numbers.find((number, at) => numbers.indexOf(number) !== at)
   if (twice) throw new ImeiError(`IMEI ${twice} is entered twice.`)
-  const repository = required(units)
-  const taken = (await repository.findByImeis(item.companyId, numbers)).at(0)
+  const taken = (await repository.findByImeis(companyId, numbers)).find(
+    (unit) => unit.id !== exceptUnitId,
+  )
   if (taken) {
     const number = numbers.find(
       (entry) => entry === taken.imei1 || entry === taken.imei2,
     )
     throw new ImeiError(`IMEI ${number} is already recorded.`)
   }
+}
+
+/** Corrects a mistyped number. A sold handset's number is on its invoice. */
+export async function correctHandset(
+  units: ItemUnitRepository | undefined,
+  input: { companyId: string; unitId: string } & ImeiPair,
+): Promise<{ before: ItemUnitRecord; after: ItemUnitRecord }> {
+  const repository = required(units)
+  const before = (await repository.listByCompanyId(input.companyId)).find(
+    (unit) => unit.id === input.unitId,
+  )
+  if (!before) throw new ImeiError('Handset not found.')
+  const numbers = {
+    imei1: input.imei1.trim(),
+    imei2: input.imei2?.trim() ?? '',
+  }
+  await assertNumbersFree(repository, input.companyId, [numbers], before.id)
+  const changed = await repository.renumber(input.companyId, before.id, numbers)
+  if (changed !== 1) {
+    throw new ImeiError('An IMEI can be corrected only while it is in stock.')
+  }
+  return { before, after: { ...before, ...numbers } }
+}
+
+/** Records new handsets in one write. */
+async function addHandsets(
+  units: ItemUnitRepository | undefined,
+  item: ImeiItem,
+  handsets: Array<
+    Required<ImeiPair> & Pick<ItemUnitRecord, 'godownName' | 'purchaseBillId'>
+  >,
+) {
+  const repository = required(units)
+  await assertNumbersFree(repository, item.companyId, handsets)
   await repository.createMany(
     handsets.map((entry) => ({
       ...entry,

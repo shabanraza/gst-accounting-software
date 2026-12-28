@@ -23,6 +23,8 @@ type HandsetDialogProps = {
   quantity?: string
   /** Handsets to choose from. Without it, numbers are typed or scanned in. */
   available?: Array<{ imei1: string; imei2: string }>
+  /** Correcting one handset, so rows cannot be added or removed. */
+  single?: boolean
   onSave: (imeis: Array<ImeiPair>) => void
   onClose: () => void
 }
@@ -35,6 +37,7 @@ export function HandsetDialog({
   value,
   quantity,
   available,
+  single,
   onSave,
   onClose,
 }: HandsetDialogProps) {
@@ -173,31 +176,35 @@ export function HandsetDialog({
                     placeholder="IMEI 2 (optional)"
                     value={row.imei2}
                   />
-                  <Button
-                    aria-label={`Remove handset ${index + 1}`}
-                    onClick={() =>
-                      setRows((current) =>
-                        current.filter((_, at) => at !== index),
-                      )
-                    }
-                    size="icon"
-                    type="button"
-                    variant="ghost"
-                  >
-                    <Trash2Icon />
-                  </Button>
+                  {single ? null : (
+                    <Button
+                      aria-label={`Remove handset ${index + 1}`}
+                      onClick={() =>
+                        setRows((current) =>
+                          current.filter((_, at) => at !== index),
+                        )
+                      }
+                      size="icon"
+                      type="button"
+                      variant="ghost"
+                    >
+                      <Trash2Icon />
+                    </Button>
+                  )}
                 </div>
               ))}
-              <Button
-                className="w-fit"
-                onClick={() => setRows((current) => [...current, blank()])}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                <PlusIcon data-icon="inline-start" />
-                Add handset
-              </Button>
+              {single ? null : (
+                <Button
+                  className="w-fit"
+                  onClick={() => setRows((current) => [...current, blank()])}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  <PlusIcon data-icon="inline-start" />
+                  Add handset
+                </Button>
+              )}
             </>
           )}
         </div>

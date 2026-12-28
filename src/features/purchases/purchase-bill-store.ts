@@ -59,6 +59,21 @@ export class InMemoryPurchaseBillRepository implements PurchaseBillRepository {
     return bill
   }
 
+  async saveLineImeis(
+    billId: string,
+    lineId: string,
+    imeis: Array<{ imei1: string; imei2?: string }>,
+  ) {
+    const index = this.bills.findIndex((bill) => bill.id === billId)
+    if (index < 0) return
+    this.bills[index] = {
+      ...this.bills[index],
+      lines: this.bills[index].lines.map((line) =>
+        line.id === lineId ? { ...line, imeis } : line,
+      ),
+    }
+  }
+
   async listByCompanyId(companyId: string, options?: ListQueryOptions) {
     return applyInMemoryListFilters(
       this.bills.filter((bill) => bill.companyId === companyId),
@@ -278,6 +293,22 @@ export class DrizzlePurchaseBillRepository implements PurchaseBillRepository {
       .where(eq(schema.purchaseBills.id, bill.id))
 
     return bill
+  }
+
+  async saveLineImeis(
+    billId: string,
+    lineId: string,
+    imeis: Array<{ imei1: string; imei2?: string }>,
+  ) {
+    await this.database
+      .update(schema.purchaseBillLines)
+      .set({ imeis })
+      .where(
+        and(
+          eq(schema.purchaseBillLines.purchaseBillId, billId),
+          eq(schema.purchaseBillLines.id, lineId),
+        ),
+      )
   }
 
   async listByCompanyId(companyId: string, options?: ListQueryOptions) {

@@ -46,6 +46,8 @@ import { formatInr } from '#/lib/format-inr.ts'
 import { CreateItemDialog } from '#/features/inventory/components/create-item-dialog.tsx'
 import { useItemsList } from '#/features/masters/use-master-data.ts'
 import { useTRPC } from '#/integrations/trpc/react.ts'
+import { HandsetDialog } from '#/features/inventory/components/handset-dialog.tsx'
+import type { ImeiPair } from '#/features/inventory/item-unit-service.ts'
 import type { ItemRecord } from '#/features/inventory/item-service.ts'
 
 const handsetStatusLabel = {
@@ -62,6 +64,10 @@ export function ItemsPanel() {
     null,
   )
   const deleteItem = useMutation(trpc.inventory.deleteItem.mutationOptions())
+  const correctHandset = useMutation(
+    trpc.inventory.correctHandset.mutationOptions(),
+  )
+  const [correcting, setCorrecting] = React.useState(false)
   const [query, setQuery] = React.useState('')
   const [editingItem, setEditingItem] = React.useState<ItemRecord | null>(null)
 
@@ -75,6 +81,7 @@ export function ItemsPanel() {
       imei: searchedImei,
     }),
     enabled: Boolean(companyId && searchedImei),
+    staleTime: 0,
   })
   const handset = searchedImei ? handsetQuery.data : null
   const filtered = items.filter((item) => {
@@ -83,6 +90,25 @@ export function ItemsPanel() {
     if (handset) return item.id === handset.itemId
     return haystack.includes(query.trim().toLowerCase())
   })
+
+  async function handleCorrect(imeis: Array<ImeiPair>) {
+    const next = imeis.at(0)
+    if (!companyId || !handset || !next) return
+    try {
+      await correctHandset.mutateAsync({
+        companyId,
+        unitId: handset.id,
+        ...next,
+      })
+      await queryClient.invalidateQueries({
+        queryKey: trpc.inventory.pathKey(),
+      })
+      setQuery(next.imei1)
+      toast.success('IMEI corrected.')
+    } catch (error) {
+      toast.error(getFormErrorMessage(error))
+    }
+  }
 
   async function handleDelete(item: ItemRecord) {
     if (!companyId) return
@@ -160,6 +186,16 @@ export function ItemsPanel() {
                 IMEI {[handset.imei1, handset.imei2].filter(Boolean).join(' / ')}
                 {' · '}
                 {handsetStatusLabel[handset.status]}
+                {handset.status === 'in_stock' ? (
+                  <Button
+                    onClick={() => setCorrecting(true)}
+                    size="xs"
+                    type="button"
+                    variant="link"
+                  >
+                    Correct IMEI
+                  </Button>
+                ) : null}
               </div>
               {handset.billNumber ? (
                 <div>
@@ -174,6 +210,15 @@ export function ItemsPanel() {
                 </div>
               ) : null}
             </dl>
+          ) : null}
+          {handset && correcting ? (
+            <HandsetDialog
+              itemName={handset.itemName}
+              onClose={() => setCorrecting(false)}
+              onSave={handleCorrect}
+              single
+              value={[{ imei1: handset.imei1, imei2: handset.imei2 }]}
+            />
           ) : null}
           <Table>
             <TableHeader>
