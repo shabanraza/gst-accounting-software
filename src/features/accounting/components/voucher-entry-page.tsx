@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { isValidImei } from '#/features/inventory/imei.ts'
 import { HandsetDialog } from '#/features/inventory/components/handset-dialog.tsx'
 import { Link } from '@tanstack/react-router'
 import {
@@ -63,6 +64,7 @@ import { isExportSupply } from '#/features/gst/export-supply.ts'
 import { formatInr } from '#/lib/format-inr.ts'
 import {
   addScannedItem,
+  lineAwaitingImei,
   computeVoucherLine,
   computeVoucherTotals,
   createEmptyVoucherLines,
@@ -294,9 +296,10 @@ function VoucherEntryForm({
   const [partyCreateOpen, setPartyCreateOpen] = React.useState(false)
   const [itemCreateOpen, setItemCreateOpen] = React.useState(false)
   const [scanCode, setScanCode] = React.useState('')
-  const [handsetLineKey, setHandsetLineKey] = React.useState<string | null>(
-    null,
-  )
+  const [handsetEntry, setHandsetEntry] = React.useState<{
+    lineKey: string
+    scanned?: string
+  } | null>(null)
   const [itemCreateLineKey, setItemCreateLineKey] = React.useState<
     string | null
   >(null)
@@ -742,22 +745,46 @@ function VoucherEntryForm({
 
   function applyItemToLine(key: string, item: ItemRecord) {
     updateLine(key, itemLineFields(item))
+    if (!isSales && item.tracksImei) setHandsetEntry({ lineKey: key })
   }
 
   /** Adds the item with this barcode to the bill; false when none has it. */
   function addScannedBarcode(code: string) {
     if (isSales && addScannedImei(code.trim())) return true
+    if (!isSales && isValidImei(code.trim())) return receiveImei(code.trim())
     const item = findItemByBarcode(items, code)
     if (!item) {
       toast.error(`No item has barcode ${code.trim()}.`)
       return false
     }
-    setLines((current) =>
-      ensureTrailingEmptyRows(
-        // A scan of a phone already on the bill keeps the handsets chosen.
-        addScannedItem(current, itemLineFields(item)),
-      ),
-    )
+    // A scan of a phone already on the bill keeps the handsets chosen.
+    const next = addScannedItem(lines, itemLineFields(item))
+    setLines(ensureTrailingEmptyRows(next))
+    if (!isSales && item.tracksImei) {
+      const line = next.find((entry, index) => entry !== lines[index])
+      if (line) setHandsetEntry({ lineKey: line.key })
+    }
+    return true
+  }
+
+  /** Starts the next handset of a phone on this purchase bill. */
+  function receiveImei(number: string) {
+    const has = (entry: { imei1: string; imei2?: string }) =>
+      entry.imei1 === number || entry.imei2 === number
+    if (lines.some((line) => line.imeis?.some(has))) {
+      toast.error(`IMEI ${number} is already on this bill.`)
+      return false
+    }
+    if (handsets.some(has)) {
+      toast.error(`IMEI ${number} is already recorded.`)
+      return false
+    }
+    const line = lineAwaitingImei(lines, tracksImei)
+    if (!line) {
+      toast.error('Select an item with Track IMEI on, then scan its IMEI.')
+      return false
+    }
+    setHandsetEntry({ lineKey: line.key, scanned: number })
     return true
   }
 
@@ -1816,7 +1843,7 @@ function VoucherEntryForm({
                       if (addScannedBarcode(scanCode)) setScanCode('')
                       else event.currentTarget.select()
                     }}
-                    placeholder="Scan barcode"
+                    placeholder="Scan barcode or IMEI"
                     value={scanCode}
                   />
                 </InputGroup>
@@ -1896,7 +1923,9 @@ function VoucherEntryForm({
                           {tracksImei(line.itemId) ? (
                             <Button
                               className="w-fit px-2"
-                              onClick={() => setHandsetLineKey(line.key)}
+                              onClick={() =>
+                                setHandsetEntry({ lineKey: line.key })
+                              }
                               size="xs"
                               type="button"
                               variant="link"
@@ -2248,7 +2277,7 @@ function VoucherEntryForm({
         open={partyCreateOpen}
       />
       {lines
-        .filter((line) => line.key === handsetLineKey)
+        .filter((line) => line.key === handsetEntry?.lineKey)
         .map((line) => (
           <HandsetDialog
             available={
@@ -2258,14 +2287,16 @@ function VoucherEntryForm({
             }
             itemName={line.itemName}
             key={line.key}
-            onClose={() => setHandsetLineKey(null)}
+            onClose={() => setHandsetEntry(null)}
             onSave={(imeis) =>
               updateLine(line.key, {
                 imeis,
-                quantity: String(imeis.length),
+                quantity:
+                  imeis.length > 0 ? String(imeis.length) : line.quantity,
               })
             }
             quantity={line.quantity}
+            scanned={handsetEntry?.scanned}
             value={line.imeis ?? []}
           />
         ))}

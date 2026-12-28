@@ -23,6 +23,8 @@ type HandsetDialogProps = {
   quantity?: string
   /** Handsets to choose from. Without it, numbers are typed or scanned in. */
   available?: Array<{ imei1: string; imei2: string }>
+  /** A number already scanned, entered as the next handset's first IMEI. */
+  scanned?: string
   /** Correcting one handset, so rows cannot be added or removed. */
   single?: boolean
   onSave: (imeis: Array<ImeiPair>) => void
@@ -37,6 +39,7 @@ export function HandsetDialog({
   value,
   quantity,
   available,
+  scanned,
   single,
   onSave,
   onClose,
@@ -46,10 +49,20 @@ export function HandsetDialog({
       imei1: entry.imei1,
       imei2: entry.imei2 ?? '',
     }))
+    if (scanned) filled.push({ imei1: scanned, imei2: '' })
     const wanted = Math.min(Math.max(Number(quantity) || 1, 1), 100)
     while (!available && filled.length < wanted) filled.push(blank())
     return filled
   })
+  // Start at the box the next scan belongs in.
+  const [startRow] = React.useState(() =>
+    scanned
+      ? value.length
+      : Math.max(
+          rows.findIndex((row) => !row.imei1),
+          0,
+        ),
+  )
   const [scan, setScan] = React.useState('')
   const [error, setError] = React.useState<string | null>(null)
   const formRef = React.useRef<HTMLDivElement>(null)
@@ -114,7 +127,17 @@ export function HandsetDialog({
 
   return (
     <Dialog onOpenChange={(open) => !open && onClose()} open>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent
+        className="max-h-[90vh] overflow-y-auto sm:max-w-lg"
+        // Not `autoFocus`: the dialog only guards focus it has seen arrive, and
+        // the item lookup closing behind it would take the scanner's cursor.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          formRef.current
+            ?.querySelector<HTMLInputElement>('[data-start]')
+            ?.focus()
+        }}
+      >
         <DialogHeader>
           <DialogTitle>IMEI numbers</DialogTitle>
           <DialogDescription>{itemName}</DialogDescription>
@@ -124,7 +147,7 @@ export function HandsetDialog({
             <>
               <Input
                 aria-label="Scan IMEI"
-                autoFocus
+                data-start
                 inputMode="numeric"
                 onChange={(event) => setScan(event.target.value)}
                 onKeyDown={scanToChoose}
@@ -157,7 +180,7 @@ export function HandsetDialog({
                 <div className="flex items-center gap-2" key={index}>
                   <Input
                     aria-label={`Handset ${index + 1} IMEI 1`}
-                    autoFocus={index === 0}
+                    data-start={(!scanned && index === startRow) || undefined}
                     inputMode="numeric"
                     onChange={(event) =>
                       setNumber(index, 'imei1', event.target.value)
@@ -168,6 +191,7 @@ export function HandsetDialog({
                   />
                   <Input
                     aria-label={`Handset ${index + 1} IMEI 2`}
+                    data-start={(scanned && index === startRow) || undefined}
                     inputMode="numeric"
                     onChange={(event) =>
                       setNumber(index, 'imei2', event.target.value)
