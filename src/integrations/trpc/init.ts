@@ -1,5 +1,6 @@
 import { initTRPC, TRPCError } from '@trpc/server'
 import { DomainError } from '#/lib/domain-error.ts'
+import { DrizzleQueryError } from 'drizzle-orm/errors'
 import superjson from 'superjson'
 
 import { assertCompanyMembership } from '#/features/companies/membership-service.ts'
@@ -58,6 +59,14 @@ export async function createTRPCContext(opts: {
 
 const t = initTRPC.context<TRPCContext>().create({
   transformer: superjson,
+  // Decided at build time: tRPC's own NODE_ENV check reads "development" on
+  // Workers and would send code traces to the browser.
+  isDev: import.meta.env.DEV,
+  // A database error's message is the SQL and its values.
+  errorFormatter: ({ shape, error }) =>
+    error.cause instanceof DrizzleQueryError
+      ? { ...shape, message: 'Something went wrong. Try again.' }
+      : shape,
 })
 
 function domainErrorCode(error: DomainError): TRPCError['code'] {
