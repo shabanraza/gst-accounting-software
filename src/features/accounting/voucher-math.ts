@@ -22,6 +22,8 @@ export type VoucherLineDraft = {
   rate: string
   discountPercent: string
   godownName: string
+  /** Handsets on the line, for an IMEI-tracked item. */
+  imeis?: Array<{ imei1: string; imei2?: string }>
 }
 
 export type ComputedVoucherLine = VoucherLineDraft & {

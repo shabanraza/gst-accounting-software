@@ -1,4 +1,9 @@
 import { DomainError } from '#/lib/domain-error.ts'
+import { registerHandsets } from '#/features/inventory/item-unit-service.ts'
+import type {
+  ImeiPair,
+  ItemUnitRepository,
+} from '#/features/inventory/item-unit-service.ts'
 import Decimal from 'decimal.js'
 
 import { postLedgerEntry } from '#/features/accounting/posting-engine.ts'
@@ -33,6 +38,8 @@ export type PurchaseBillLineInput = {
   gstRate: string
   discountPercent?: string
   godownName?: string | null
+  /** One entry per handset, for an IMEI-tracked item. */
+  imeis?: Array<ImeiPair> | null
 }
 
 export type PostPurchaseBillInput = {
@@ -143,6 +150,7 @@ export type PurchaseBillDependencies = {
   stock: StockMovementRepository & StockBalanceRepository
   items?: ItemRepository
   parties?: PartyRepository
+  units?: ItemUnitRepository
 }
 
 export class InvalidReverseChargeBillError extends DomainError {
@@ -356,6 +364,19 @@ export async function postPurchaseBill(
         ]
       : []),
   ]
+
+  for (const line of lines) {
+    const item = deps.items ? await deps.items.findById(line.itemId) : null
+    if (!item) continue
+    const imeis = await registerHandsets(deps.units, item, {
+      quantity: line.quantity,
+      unit: line.unit,
+      imeis: line.imeis ?? undefined,
+      godownName: line.godownName,
+      purchaseBillId: billId,
+    })
+    line.imeis = imeis.length > 0 ? imeis : null
+  }
 
   const ledgerEntry = await postLedgerEntry(deps.posting, {
     companyId: input.companyId,

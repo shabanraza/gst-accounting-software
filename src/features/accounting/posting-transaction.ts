@@ -1,4 +1,6 @@
 import { openPooledDb } from '#/db/client.ts'
+import { DrizzleItemUnitRepository } from '#/features/inventory/item-unit-store.ts'
+import type { ItemUnitRepository } from '#/features/inventory/item-unit-service.ts'
 import { DrizzleLedgerPostingRepository } from '#/features/accounting/ledger-posting-store.ts'
 import { DrizzleAuditLogRepository } from '#/features/audit/audit-store.ts'
 import { DrizzleDashboardSummaryRepository } from '#/features/dashboard/dashboard-store.ts'
@@ -41,6 +43,7 @@ export type PostingRepositories = {
   posting: LedgerPostingRepository
   stock: StockMovementRepository & StockBalanceRepository
   items: ItemRepository
+  units?: ItemUnitRepository
   parties: PartyRepository
   dashboard: DashboardSummaryRepository
   sequences: DocumentSequenceRepository
@@ -80,6 +83,7 @@ export function createPostingTransaction(
           posting: new DrizzleLedgerPostingRepository(tx),
           stock: new DrizzleStockStore(tx),
           items: new DrizzleItemRepository(tx),
+          units: new DrizzleItemUnitRepository(tx),
           parties: new DrizzlePartyRepository(tx),
           dashboard: new DrizzleDashboardSummaryRepository(tx),
           sequences: new DrizzleDocumentSequenceRepository(tx),

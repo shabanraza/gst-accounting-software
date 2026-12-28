@@ -1,4 +1,6 @@
 import * as React from 'react'
+import { HandsetDialog } from '#/features/inventory/components/handset-dialog.tsx'
+import type { ImeiPair } from '#/features/inventory/item-unit-service.ts'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
@@ -55,6 +57,7 @@ const emptyForm = {
   openingQuantity: '',
   openingGodown: '',
   tracksInventory: 'yes',
+  tracksImei: 'no',
 }
 
 function formFromItem(item: ItemRecord): typeof emptyForm {
@@ -75,6 +78,7 @@ function formFromItem(item: ItemRecord): typeof emptyForm {
     mrp: item.mrp,
     reorderLevel: item.reorderLevel,
     tracksInventory: item.tracksInventory ? 'yes' : 'no',
+    tracksImei: item.tracksImei ? 'yes' : 'no',
   }
 }
 
@@ -108,6 +112,8 @@ export function CreateItemDialog({
   const [form, setForm] = React.useState(() =>
     item ? formFromItem(item) : emptyForm,
   )
+  const [openingImeis, setOpeningImeis] = React.useState<Array<ImeiPair>>([])
+  const [handsetsOpen, setHandsetsOpen] = React.useState(false)
   const [formError, setFormError] = React.useState<string | null>(null)
 
   const createItem = useMutation(
@@ -119,7 +125,13 @@ export function CreateItemDialog({
   function updateForm(field: string, value: string) {
     setForm((current) => {
       const next = { ...current, [field]: value }
-      if (field === 'baseUnit') next.uqc = uqcForUnit(value)
+      // A phone is counted in pieces, taxed at 18% and tracked by IMEI.
+      if (field === 'group' && value === 'Mobiles' && !item) {
+        next.tracksImei = 'yes'
+        next.baseUnit = 'Nos'
+        next.gstRate = '18.00'
+      }
+      next.uqc = uqcForUnit(next.baseUnit)
       return next
     })
   }
@@ -131,6 +143,7 @@ export function CreateItemDialog({
         : emptyForm,
     )
     setFormError(null)
+    setOpeningImeis([])
   }
 
   function handleOpenChange(next: boolean) {
@@ -192,6 +205,19 @@ export function CreateItemDialog({
       }
     }
 
+    const tracksImei =
+      form.tracksInventory === 'yes' && form.tracksImei === 'yes'
+    if (
+      !item &&
+      tracksImei &&
+      Number(form.openingQuantity || 0) !== openingImeis.length
+    ) {
+      return failForm(
+        setFormError,
+        'Enter IMEI numbers for every handset in the opening stock.',
+      )
+    }
+
     setFormError(null)
     const details = {
       companyId,
@@ -210,6 +236,7 @@ export function CreateItemDialog({
       purchaseRate: form.purchaseRate || '0.00',
       saleRate: form.saleRate || '0.00',
       tracksInventory: form.tracksInventory === 'yes',
+      tracksImei,
     }
     try {
       if (item) {
@@ -223,6 +250,7 @@ export function CreateItemDialog({
               : null,
           openingOccurredOn: new Date().toISOString().slice(0, 10),
           openingGodown: form.openingGodown || defaultGodown,
+          openingImeis: tracksImei ? openingImeis : undefined,
         })
         onCreated?.(result.item)
       }
@@ -464,6 +492,25 @@ export function CreateItemDialog({
               </SelectContent>
             </Select>
           </div>
+          {form.tracksInventory === 'yes' ? (
+            <div className="flex flex-col gap-1.5">
+              <span className="text-sm font-medium">Track IMEI</span>
+              <Select
+                onValueChange={(value) => updateForm('tracksImei', value)}
+                value={form.tracksImei}
+              >
+                <SelectTrigger aria-label="Track IMEI" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="no">No</SelectItem>
+                    <SelectItem value="yes">Yes — each handset</SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </div>
+          ) : null}
           {item ? null : (
             <>
               <div className="flex flex-col gap-1.5">
@@ -504,6 +551,28 @@ export function CreateItemDialog({
             </>
           )}
         </div>
+        {!item &&
+        form.tracksInventory === 'yes' &&
+        form.tracksImei === 'yes' &&
+        Number(form.openingQuantity) > 0 ? (
+          <Button
+            className="w-fit"
+            onClick={() => setHandsetsOpen(true)}
+            type="button"
+            variant="outline"
+          >
+            IMEI {openingImeis.length} of {form.openingQuantity}
+          </Button>
+        ) : null}
+        {handsetsOpen ? (
+          <HandsetDialog
+            itemName={form.name}
+            onClose={() => setHandsetsOpen(false)}
+            onSave={setOpeningImeis}
+            quantity={form.openingQuantity}
+            value={openingImeis}
+          />
+        ) : null}
         {formError ? (
           <p className="text-sm text-destructive">{formError}</p>
         ) : null}

@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { HandsetDialog } from '#/features/inventory/components/handset-dialog.tsx'
 import { Link } from '@tanstack/react-router'
 import {
   skipToken,
@@ -230,6 +231,15 @@ function VoucherEntryForm({
       : party.partyType === 'supplier' || party.partyType === 'both',
   )
   const items = itemsQuery.data
+  const tracksImei = (itemId: string) =>
+    Boolean(items.find((item) => item.id === itemId)?.tracksImei)
+  const handsetsQuery = useQuery({
+    ...trpc.inventory.listHandsets.queryOptions({
+      companyId: companyId ?? '',
+    }),
+    enabled: Boolean(companyId) && items.some((item) => item.tracksImei),
+  })
+  const handsets = handsetsQuery.data ?? []
 
   const [series, setSeries] = React.useState<string>(seriesOptions[0])
   const [voucherNoPreview, setVoucherNoPreview] = React.useState('Auto')
@@ -282,6 +292,9 @@ function VoucherEntryForm({
   const [partyCreateOpen, setPartyCreateOpen] = React.useState(false)
   const [itemCreateOpen, setItemCreateOpen] = React.useState(false)
   const [scanCode, setScanCode] = React.useState('')
+  const [handsetLineKey, setHandsetLineKey] = React.useState<string | null>(
+    null,
+  )
   const [itemCreateLineKey, setItemCreateLineKey] = React.useState<
     string | null
   >(null)
@@ -474,6 +487,7 @@ function VoucherEntryForm({
           // Stored as "0.00"; the narrow cell shows "0".
           discountPercent: String(Number(line.discountPercent)),
           godownName: line.godownName ?? godown,
+          imeis: line.imeis ?? [],
         }
       }),
       emptyVoucherLine(godown),
@@ -720,6 +734,7 @@ function VoucherEntryForm({
       uqc: uqcForUnit(item.baseUnit),
       rate: listRate ?? (isSales ? item.saleRate : item.purchaseRate),
       godownName: godown,
+      imeis: [],
     }
   }
 
@@ -729,14 +744,73 @@ function VoucherEntryForm({
 
   /** Adds the item with this barcode to the bill; false when none has it. */
   function addScannedBarcode(code: string) {
+    if (isSales && addScannedImei(code.trim())) return true
     const item = findItemByBarcode(items, code)
     if (!item) {
       toast.error(`No item has barcode ${code.trim()}.`)
       return false
     }
     setLines((current) =>
-      ensureTrailingEmptyRows(addScannedItem(current, itemLineFields(item))),
+      ensureTrailingEmptyRows(
+        // A scan of a phone already on the bill keeps the handsets chosen.
+        addScannedItem(current, itemLineFields(item)),
+      ),
     )
+    return true
+  }
+
+  /** Handsets this bill can sell: in stock, or on the invoice being edited. */
+  function sellableHandsets(itemId: string, godownName: string) {
+    return handsets.filter(
+      (unit) =>
+        unit.itemId === itemId &&
+        (unit.status === 'in_stock'
+          ? !unit.godownName || !godownName || unit.godownName === godownName
+          : Boolean(editInvoiceId) && unit.salesInvoiceId === editInvoiceId),
+    )
+  }
+
+  function addScannedImei(number: string) {
+    const unit = handsets.find(
+      (entry) =>
+        number !== '' && (entry.imei1 === number || entry.imei2 === number),
+    )
+    const item = items.find((entry) => entry.id === unit?.itemId)
+    if (!unit || !item) return false
+    if (!sellableHandsets(item.id, godown).some((e) => e.id === unit.id)) {
+      toast.error(`IMEI ${number} is not in stock.`)
+      return true
+    }
+    if (
+      lines.some((line) =>
+        line.imeis?.some((entry) => entry.imei1 === unit.imei1),
+      )
+    ) {
+      toast.error(`IMEI ${number} is already on this bill.`)
+      return true
+    }
+    const handset = { imei1: unit.imei1, imei2: unit.imei2 }
+    setLines((current) => {
+      const existing = current.find(
+        (line) => line.itemId === item.id && line.godownName === godown,
+      )
+      if (existing) {
+        const imeis = [...(existing.imeis ?? []), handset]
+        return current.map((line) =>
+          line === existing
+            ? { ...line, imeis, quantity: String(imeis.length) }
+            : line,
+        )
+      }
+      const added = addScannedItem(current, itemLineFields(item))
+      return ensureTrailingEmptyRows(
+        added.map((line) =>
+          line.itemId === item.id && line.godownName === godown
+            ? { ...line, imeis: [handset] }
+            : line,
+        ),
+      )
+    })
     return true
   }
 
@@ -807,6 +881,17 @@ function VoucherEntryForm({
 
     const filledLines = computedLines.filter((line) => line.itemId)
     if (!requireVoucherLines(filledLines)) return
+    const unnumbered = filledLines.find(
+      (line) =>
+        tracksImei(line.itemId) &&
+        Number(line.quantity) !== (line.imeis?.length ?? 0),
+    )
+    if (unnumbered) {
+      reportSaveError(
+        `${unnumbered.itemName}: enter IMEI numbers for every handset.`,
+      )
+      return
+    }
     if (![freight, packing, roundOff, billDiscountInput].every(isValidAmount)) {
       reportSaveError(
         `Check Freight, Packing, Round off and Bill discount. ${AMOUNT_MESSAGE}.`,
@@ -931,6 +1016,7 @@ function VoucherEntryForm({
             gstRate: line.gstRate,
             discountPercent: line.discountPercent,
             godownName: line.godownName || godown,
+            imeis: tracksImei(line.itemId) ? line.imeis : undefined,
           })),
         })
         trackEvent('sales_invoice_created')
@@ -1012,6 +1098,7 @@ function VoucherEntryForm({
             gstRate: line.gstRate,
             discountPercent: line.discountPercent,
             godownName: line.godownName || godown,
+            imeis: tracksImei(line.itemId) ? line.imeis : undefined,
           })),
         })
         trackEvent('purchase_bill_created')
@@ -1804,6 +1891,18 @@ function VoucherEntryForm({
                             title="Item lookup"
                             value={line.itemId}
                           />
+                          {tracksImei(line.itemId) ? (
+                            <Button
+                              className="w-fit px-2"
+                              onClick={() => setHandsetLineKey(line.key)}
+                              size="xs"
+                              type="button"
+                              variant="link"
+                            >
+                              IMEI {line.imeis?.length ?? 0} of{' '}
+                              {line.quantity || 0}
+                            </Button>
+                          ) : null}
                           {line.hsnCode ? (
                             <span className="truncate px-2 font-mono text-[10px] text-muted-foreground">
                               HSN {line.hsnCode}
@@ -2146,6 +2245,28 @@ function VoucherEntryForm({
         onOpenChange={setPartyCreateOpen}
         open={partyCreateOpen}
       />
+      {lines
+        .filter((line) => line.key === handsetLineKey)
+        .map((line) => (
+          <HandsetDialog
+            available={
+              isSales
+                ? sellableHandsets(line.itemId, line.godownName || godown)
+                : undefined
+            }
+            itemName={line.itemName}
+            key={line.key}
+            onClose={() => setHandsetLineKey(null)}
+            onSave={(imeis) =>
+              updateLine(line.key, {
+                imeis,
+                quantity: String(imeis.length),
+              })
+            }
+            quantity={line.quantity}
+            value={line.imeis ?? []}
+          />
+        ))}
       <CreateItemDialog
         onCreated={handleItemCreated}
         onOpenChange={(next) => {

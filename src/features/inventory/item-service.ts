@@ -21,6 +21,8 @@ export type CreateItemInput = {
   purchaseRate: string
   saleRate: string
   tracksInventory: boolean
+  /** Each piece is a handset with its own IMEI. Stock items only. */
+  tracksImei?: boolean
 }
 
 export type UpdateItemInput = CreateItemInput & {
@@ -146,6 +148,7 @@ export async function createItem(
     reorderLevel: input.reorderLevel?.trim() || '0',
     purchaseRate: input.purchaseRate,
     saleRate: input.saleRate,
+    tracksImei: input.tracksInventory && (input.tracksImei ?? false),
     id: crypto.randomUUID(),
     createdAt: new Date(),
   })
@@ -154,6 +157,7 @@ export async function createItem(
 export async function updateItem(
   repository: ItemRepository,
   input: UpdateItemInput,
+  state: { hasStock?: boolean } = {},
 ): Promise<ItemRecord> {
   const existing = await repository.findById(input.itemId)
 
@@ -183,8 +187,19 @@ export async function updateItem(
           existing.id,
         )
 
+  const tracksImei =
+    input.tracksInventory &&
+    (input.tracksImei ?? existing.tracksImei ?? false)
+  // Stock already on hand has no IMEI records, or would lose them.
+  if (tracksImei !== (existing.tracksImei ?? false) && state.hasStock) {
+    throw new InvalidItemError(
+      'IMEI tracking can be changed only while this item has no stock.',
+    )
+  }
+
   return repository.update({
     ...existing,
+    tracksImei,
     name,
     alias: input.alias?.trim() ?? '',
     barcode,

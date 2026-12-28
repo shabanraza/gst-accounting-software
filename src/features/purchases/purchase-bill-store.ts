@@ -130,6 +130,7 @@ function mapRowsToPurchaseBillRecord(
       taxableAmount: line.taxableAmount,
       gstAmount: line.gstAmount,
       lineTotal: line.lineTotal,
+      imeis: line.imeis,
       godownName: line.godownName ?? null,
     })),
   }
@@ -230,6 +231,7 @@ export class DrizzlePurchaseBillRepository implements PurchaseBillRepository {
           taxableAmount: line.taxableAmount,
           gstAmount: line.gstAmount,
           lineTotal: line.lineTotal,
+          imeis: line.imeis ?? null,
         })),
       )
       .returning()

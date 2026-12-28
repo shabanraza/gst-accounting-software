@@ -164,6 +164,7 @@ function mapRowToItemRecord(row: ItemRow): ItemRecord {
     purchaseRate: row.purchaseRate,
     saleRate: row.saleRate,
     tracksInventory: row.tracksInventory,
+    tracksImei: row.tracksImei,
     createdAt: row.createdAt,
   }
 }
@@ -211,6 +212,7 @@ export class DrizzleItemRepository implements ItemRepository {
         purchaseRate: item.purchaseRate,
         saleRate: item.saleRate,
         tracksInventory: item.tracksInventory,
+        tracksImei: item.tracksImei ?? false,
         createdAt: item.createdAt,
       })
       .returning()
@@ -236,6 +238,7 @@ export class DrizzleItemRepository implements ItemRepository {
         purchaseRate: item.purchaseRate,
         saleRate: item.saleRate,
         tracksInventory: item.tracksInventory,
+        tracksImei: item.tracksImei ?? false,
       })
       .where(
         and(

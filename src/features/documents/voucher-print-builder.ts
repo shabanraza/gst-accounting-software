@@ -33,6 +33,7 @@ export type VoucherRawLine = {
   gstRate: string
   gstAmount: string
   lineTotal: string
+  imeis?: Array<{ imei1: string; imei2?: string }> | null
 }
 
 type BuildVoucherInput = {
@@ -83,7 +84,13 @@ export function buildVoucherPrintDocument(
     )
     return {
       serial: index + 1,
-      description: line.description,
+      description: line.imeis?.length
+        ? `${line.description} (IMEI ${line.imeis
+            .map((entry) =>
+              [entry.imei1, entry.imei2].filter(Boolean).join(' / '),
+            )
+            .join(', ')})`
+        : line.description,
       hsnCode: line.hsnCode,
       quantity: line.quantity,
       unit: line.unit,

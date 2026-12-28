@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { imeisSchema } from '#/features/inventory/imei.ts'
 import { amountSchema } from '#/lib/amount-schema.ts'
 
 import { ensureSystemLedger } from '#/features/accounting/chart-of-accounts.ts'
@@ -22,6 +23,7 @@ const lineSchema = z.object({
   gstRate: z.string().min(1),
   discountPercent: z.string().optional(),
   godownName: z.string().nullable().optional(),
+  imeis: imeisSchema,
 })
 
 const optionalStateCodeSchema = z.preprocess(

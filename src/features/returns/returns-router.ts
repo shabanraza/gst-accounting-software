@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { imeisSchema } from '#/features/inventory/imei.ts'
 import { ensureSystemLedger } from '#/features/accounting/chart-of-accounts.ts'
 import { recordDocumentEvent } from '#/features/audit/audit-service.ts'
 import { postPurchaseReturn } from '#/features/returns/purchase-return-service.ts'
@@ -20,6 +21,7 @@ const returnLineSchema = z.object({
   unit: z.string().min(1),
   rate: z.string().min(1),
   gstRate: z.string().min(1),
+  imeis: imeisSchema,
 })
 
 const salesReturnInputSchema = z.object({
@@ -78,6 +80,8 @@ export const createReturnsRouter = (deps: ReturnsRouterDeps) =>
               stock: tx.stock,
               notes: tx.creditDebitNotes,
               invoices: tx.invoices,
+              items: tx.items,
+              units: tx.units,
               sequences: tx.sequences,
               financialYears: deps.financialYears,
             },
@@ -118,6 +122,8 @@ export const createReturnsRouter = (deps: ReturnsRouterDeps) =>
               stock: tx.stock,
               notes: tx.creditDebitNotes,
               bills: tx.bills,
+              items: tx.items,
+              units: tx.units,
               sequences: tx.sequences,
               financialYears: deps.financialYears,
             },

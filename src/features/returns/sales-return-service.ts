@@ -1,5 +1,8 @@
 import Decimal from 'decimal.js'
 
+import { returnHandsetsFromCustomer } from '#/features/inventory/item-unit-service.ts'
+import type { ItemUnitRepository } from '#/features/inventory/item-unit-service.ts'
+import type { ItemRepository } from '#/features/inventory/item-service.ts'
 import { postLedgerEntry } from '#/features/accounting/posting-engine.ts'
 import {
   InvalidReturnError,
@@ -29,6 +32,8 @@ export type ReturnLineInput = {
   unit: string
   rate: string
   gstRate: string
+  /** The handsets coming back, for an IMEI-tracked item. */
+  imeis?: Array<{ imei1: string; imei2?: string }>
 }
 
 export type PostSalesReturnInput = {
@@ -65,6 +70,8 @@ export type SalesReturnDependencies = {
   stock: StockMovementRepository & StockBalanceRepository
   notes: CreditDebitNoteRepository
   invoices: SalesInvoiceRepository
+  items?: Pick<ItemRepository, 'findById'>
+  units?: ItemUnitRepository
 } & NoteNumberDependencies
 
 Decimal.set({ precision: 20, rounding: Decimal.ROUND_HALF_UP })
@@ -131,6 +138,17 @@ export async function postSalesReturn(
     documentLabel: 'invoice',
   })
   const returnId = crypto.randomUUID()
+
+  for (const line of input.lines) {
+    const item = await deps.items?.findById(line.itemId)
+    if (!item || item.companyId !== input.companyId) continue
+    await returnHandsetsFromCustomer(deps.units, item, {
+      quantity: line.quantity,
+      unit: line.unit,
+      imeis: line.imeis,
+      salesInvoiceId: input.salesInvoiceId,
+    })
+  }
 
   // Returned goods come back at the unit cost the invoice took them out at;
   // a sale with no recorded cost (before values were tracked) uses the average.

@@ -1,4 +1,9 @@
 import { createItem } from '#/features/inventory/item-service.ts'
+import { registerHandsets } from '#/features/inventory/item-unit-service.ts'
+import type {
+  ImeiPair,
+  ItemUnitRepository,
+} from '#/features/inventory/item-unit-service.ts'
 import {
   postOpeningStock,
   resolveOpeningStockAccounts,
@@ -22,6 +27,8 @@ export type CreateItemWithOpeningInput = CreateItemInput & {
   openingOccurredOn?: string
   /** Godown the opening stock sits in. */
   openingGodown?: string
+  /** One entry per opening handset, for an IMEI-tracked item. */
+  openingImeis?: Array<ImeiPair>
 }
 
 export type CreateItemWithOpeningResult = {
@@ -34,6 +41,7 @@ export type CreateItemWithOpeningDependencies = {
   stock: StockMovementRepository & StockBalanceRepository
   posting: LedgerPostingRepository
   ledgers: LedgerAccountRepository
+  units?: ItemUnitRepository
 }
 
 /** Opening stock is valued at the item's purchase rate. */
@@ -41,8 +49,13 @@ export async function createItemWithOpening(
   deps: CreateItemWithOpeningDependencies,
   input: CreateItemWithOpeningInput,
 ): Promise<CreateItemWithOpeningResult> {
-  const { openingQuantity, openingOccurredOn, openingGodown, ...itemInput } =
-    input
+  const {
+    openingQuantity,
+    openingOccurredOn,
+    openingGodown,
+    openingImeis,
+    ...itemInput
+  } = input
   const qty = openingQuantity?.trim()
   const hasOpening = itemInput.tracksInventory && !!qty && Number(qty) !== 0
   const accounts = hasOpening
@@ -67,6 +80,13 @@ export async function createItemWithOpening(
     occurredOn: openingOccurredOn ?? new Date().toISOString().slice(0, 10),
     referenceType: 'item_opening',
     referenceId: item.id,
+  })
+
+  await registerHandsets(deps.units, item, {
+    quantity: qty,
+    unit: item.baseUnit,
+    imeis: openingImeis,
+    godownName: openingGodown?.trim() || null,
   })
 
   return { item, openingMovement: movement }

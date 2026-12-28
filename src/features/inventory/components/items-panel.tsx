@@ -7,7 +7,7 @@ import {
   PlusIcon,
   Trash2Icon,
 } from 'lucide-react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 
 import {
@@ -48,6 +48,12 @@ import { useItemsList } from '#/features/masters/use-master-data.ts'
 import { useTRPC } from '#/integrations/trpc/react.ts'
 import type { ItemRecord } from '#/features/inventory/item-service.ts'
 
+const handsetStatusLabel = {
+  in_stock: 'In stock',
+  sold: 'Sold',
+  returned: 'Returned to supplier',
+}
+
 export function ItemsPanel() {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
@@ -62,9 +68,19 @@ export function ItemsPanel() {
   const itemsQuery = useItemsList()
 
   const items = itemsQuery.data
+  const searchedImei = /^\d{15}$/.test(query.trim()) ? query.trim() : ''
+  const handsetQuery = useQuery({
+    ...trpc.inventory.findHandset.queryOptions({
+      companyId: companyId ?? '',
+      imei: searchedImei,
+    }),
+    enabled: Boolean(companyId && searchedImei),
+  })
+  const handset = searchedImei ? handsetQuery.data : null
   const filtered = items.filter((item) => {
     const haystack =
       `${item.name} ${item.hsnCode} ${item.barcode ?? ''}`.toLowerCase()
+    if (handset) return item.id === handset.itemId
     return haystack.includes(query.trim().toLowerCase())
   })
 
@@ -131,13 +147,34 @@ export function ItemsPanel() {
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <SearchInput
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search name, HSN or barcode"
+              placeholder="Search name, HSN, barcode or IMEI"
               value={query}
               wrapperClassName="w-full max-w-sm"
             />
           </div>
         </CardHeader>
         <CardContent className="px-0">
+          {handset ? (
+            <dl className="grid gap-1 px-4 pb-3 text-sm tabular-nums">
+              <div>
+                IMEI {[handset.imei1, handset.imei2].filter(Boolean).join(' / ')}
+                {' · '}
+                {handsetStatusLabel[handset.status]}
+              </div>
+              {handset.billNumber ? (
+                <div>
+                  Bought on bill {handset.billNumber}, {handset.billDate}, from{' '}
+                  {handset.supplierName}
+                </div>
+              ) : null}
+              {handset.invoiceNumber ? (
+                <div>
+                  Sold on invoice {handset.invoiceNumber}, {handset.invoiceDate},
+                  to {handset.customerName}
+                </div>
+              ) : null}
+            </dl>
+          ) : null}
           <Table>
             <TableHeader>
               <TableRow>

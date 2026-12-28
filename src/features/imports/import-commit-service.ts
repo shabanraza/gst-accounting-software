@@ -4,6 +4,7 @@ import {
   dryRunImportOpeningStock,
   dryRunImportParties,
 } from '#/features/imports/import-dry-run-service.ts'
+import { ImeiError } from '#/features/inventory/item-unit-service.ts'
 import { createParty } from '#/features/parties/party-service.ts'
 import { createItem } from '#/features/inventory/item-service.ts'
 import {
@@ -126,6 +127,15 @@ export async function commitImportOpeningStock(
       item,
     ]),
   )
+  // An import carries no IMEI numbers. Checked before anything is written.
+  for (const row of input.rows) {
+    const existing = existingByName.get(itemNameKey(row.itemName))
+    if (existing?.tracksImei) {
+      throw new ImeiError(
+        `${existing.name} is tracked by IMEI, so its stock cannot be imported.`,
+      )
+    }
+  }
   let createdCount = 0
   for (const row of input.rows) {
     const item =

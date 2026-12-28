@@ -55,6 +55,7 @@ export function buildInvoicePrintDocument(input: {
       gstRate: line.gstRate,
       gstAmount: line.gstAmount,
       lineTotal: line.lineTotal,
+      imeis: line.imeis,
     })),
     freight: invoice.freight,
     packing: invoice.packing,

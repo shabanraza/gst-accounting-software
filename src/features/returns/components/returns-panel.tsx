@@ -1,4 +1,6 @@
 import * as React from 'react'
+import { HandsetDialog } from '#/features/inventory/components/handset-dialog.tsx'
+import type { ImeiPair } from '#/features/inventory/item-unit-service.ts'
 import {
   skipToken,
   useMutation,
@@ -104,6 +106,31 @@ export function ReturnsPanel() {
   const selectedSales = selectedSalesQuery.data
   const selectedPurchase = selectedPurchaseQuery.data
 
+  // A line with IMEI numbers is returned handset by handset.
+  const returningLine = (
+    mode === 'sales' ? selectedSales : selectedPurchase
+  )?.lines[0]
+  const isHandsetLine = Boolean(returningLine?.imeis?.length)
+  const [picked, setPicked] = React.useState<{
+    documentId: string
+    imeis: Array<ImeiPair>
+  }>({ documentId: '', imeis: [] })
+  const imeis = picked.documentId === documentId ? picked.imeis : []
+  const [pickerOpen, setPickerOpen] = React.useState(false)
+  const handsetsQuery = useQuery({
+    ...trpc.inventory.listHandsets.queryOptions({
+      companyId: companyId ?? '',
+    }),
+    enabled: Boolean(companyId) && isHandsetLine,
+  })
+  const returnable = (handsetsQuery.data ?? []).filter(
+    (unit) =>
+      unit.itemId === returningLine?.itemId &&
+      (mode === 'sales'
+        ? unit.status === 'sold' && unit.salesInvoiceId === documentId
+        : unit.status === 'in_stock' && unit.purchaseBillId === documentId),
+  )
+
   async function handleReturn(event: React.FormEvent) {
     event.preventDefault()
     if (!requireWorkspace(companyId, isReady) || !company) return
@@ -114,7 +141,13 @@ export function ReturnsPanel() {
     )
     if (!selectedDocumentId) return
 
-    const returnQuantity = requirePositiveQuantity(quantity, 'Return quantity')
+    if (isHandsetLine && imeis.length === 0) {
+      toast.error('Choose the handsets being returned.')
+      return
+    }
+    const returnQuantity = isHandsetLine
+      ? String(imeis.length)
+      : requirePositiveQuantity(quantity, 'Return quantity')
     if (!returnQuantity) return
 
     const companyStateCode = resolveStateCode(company.stateCode)
@@ -167,10 +200,15 @@ export function ReturnsPanel() {
               unit: line.unit,
               rate: line.rate,
               gstRate: line.gstRate,
+              imeis: isHandsetLine ? imeis : undefined,
             },
           ],
         })
+        setPicked({ documentId: '', imeis: [] })
         await Promise.all([
+          queryClient.invalidateQueries({
+            queryKey: trpc.inventory.listHandsets.queryKey({ companyId }),
+          }),
           queryClient.invalidateQueries({
             queryKey: trpc.inventory.listStockBalances.queryKey({ companyId }),
           }),
@@ -227,10 +265,15 @@ export function ReturnsPanel() {
               unit: line.unit,
               rate: line.rate,
               gstRate: line.gstRate,
+              imeis: isHandsetLine ? imeis : undefined,
             },
           ],
         })
+        setPicked({ documentId: '', imeis: [] })
         await Promise.all([
+          queryClient.invalidateQueries({
+            queryKey: trpc.inventory.listHandsets.queryKey({ companyId }),
+          }),
           queryClient.invalidateQueries({
             queryKey: trpc.inventory.listStockBalances.queryKey({ companyId }),
           }),
@@ -312,12 +355,23 @@ export function ReturnsPanel() {
                 <Label className="text-sm" htmlFor="ret-qty">
                   Return qty (first line)
                 </Label>
-                <Input
-                  id="ret-qty"
-                  onChange={(event) => setQuantity(event.target.value)}
-                  required
-                  value={quantity}
-                />
+                {isHandsetLine ? (
+                  <Button
+                    id="ret-qty"
+                    onClick={() => setPickerOpen(true)}
+                    type="button"
+                    variant="outline"
+                  >
+                    {imeis.length} handsets chosen
+                  </Button>
+                ) : (
+                  <Input
+                    id="ret-qty"
+                    onChange={(event) => setQuantity(event.target.value)}
+                    required
+                    value={quantity}
+                  />
+                )}
               </div>
               <div className="flex flex-col gap-1.5">
                 <Label className="text-sm" htmlFor="ret-date">
@@ -343,6 +397,15 @@ export function ReturnsPanel() {
               Post return
             </Button>
           </form>
+          {pickerOpen && returningLine ? (
+            <HandsetDialog
+              available={returnable}
+              itemName={returningLine.description}
+              onClose={() => setPickerOpen(false)}
+              onSave={(next) => setPicked({ documentId, imeis: next })}
+              value={imeis}
+            />
+          ) : null}
         </CardContent>
       </Card>
     </WorkspacePage>

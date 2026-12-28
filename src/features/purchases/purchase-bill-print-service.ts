@@ -41,6 +41,7 @@ export function buildPurchaseBillPrintDocument(input: {
       gstRate: line.gstRate,
       gstAmount: line.gstAmount,
       lineTotal: line.lineTotal,
+      imeis: line.imeis,
     })),
     freight: bill.freight,
     packing: bill.packing,
