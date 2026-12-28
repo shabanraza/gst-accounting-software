@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { imeisSchema } from '#/features/inventory/imei.ts'
 import {
   ImeiError,
+  correctHandset,
   handsetGaps,
   numberHandsets,
 } from '#/features/inventory/item-unit-service.ts'
@@ -533,6 +534,56 @@ export const createInventoryRouter = (
           entityId: item.id,
           label: item.name,
           changes: diffFields(item, updated, auditedItemFields),
+        })
+      }),
+    correctHandset: capabilityProcedure('manage_inventory')
+      .input(
+        z.object({
+          companyId: z.string().uuid(),
+          unitId: z.string().uuid(),
+          imei1: z.string(),
+          imei2: z.string().optional(),
+        }),
+      )
+      .mutation(async ({ ctx, input }) => {
+        const { before, after } = await postingTransaction(async (tx) => {
+          const corrected = await correctHandset(tx.units, input)
+          const billId = corrected.before.purchaseBillId
+          const bill = billId ? await tx.bills.findById(billId) : null
+          const line = bill?.lines.find((entry) =>
+            entry.imeis?.some(({ imei1 }) => imei1 === corrected.before.imei1),
+          )
+          if (bill && bill.companyId === input.companyId && line?.imeis) {
+            await tx.bills.saveLineImeis?.(
+              bill.id,
+              line.id,
+              line.imeis.map((entry) =>
+                entry.imei1 === corrected.before.imei1
+                  ? {
+                      imei1: corrected.after.imei1,
+                      imei2: corrected.after.imei2,
+                    }
+                  : entry,
+              ),
+            )
+          }
+          return corrected
+        })
+        const item = await itemRepository.findById(before.itemId)
+        const numbers = (unit: ItemUnitRecord) =>
+          [unit.imei1, unit.imei2].filter(Boolean).join(' / ')
+        await recordMasterEvent(audit, {
+          companyId: input.companyId,
+          actorUserId: ctx.userId,
+          action: 'item.updated',
+          entityType: 'item',
+          entityId: before.itemId,
+          label: item?.name ?? '',
+          changes: diffFields(
+            { imei: numbers(before) },
+            { imei: numbers(after) },
+            ['imei'],
+          ),
         })
       }),
     listHandsets: capabilityProcedure('view')
