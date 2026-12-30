@@ -115,7 +115,7 @@ export const SHOWCASE = {
       screenshot: {
         src: '/screenshots/inventory.webp',
         width: 1400,
-        height: 579,
+        height: 784,
         alt: 'HisaabKro stock screen listing items with quantity in stock, average cost and stock value',
       },
     },
@@ -132,7 +132,7 @@ export const SHOWCASE = {
       screenshot: {
         src: '/screenshots/ageing.webp',
         width: 1400,
-        height: 453,
+        height: 365,
         alt: 'HisaabKro receivables and payables ageing report grouped by how many days each amount is overdue',
       },
     },
@@ -149,7 +149,7 @@ export const SHOWCASE = {
       screenshot: {
         src: '/screenshots/hsn-summary.webp',
         width: 1400,
-        height: 392,
+        height: 375,
         alt: 'HisaabKro HSN summary report with taxable value and GST for each HSN code',
       },
     },
