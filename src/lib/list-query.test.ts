@@ -134,4 +134,21 @@ describe('list-query helpers', () => {
     expect(page4).toHaveLength(50)
     expect(page4[0]?.id).toBe('inv-050')
   })
+
+  test('bills of one day come newest entry first, also after a cursor', () => {
+    const rows = ['b', 'c', 'a'].map((id, minute) => ({
+      id,
+      date: '2026-07-12',
+      createdAt: new Date(2026, 6, 12, 10, minute),
+    }))
+    const ids = (options: object) =>
+      applyInMemoryListFilters(rows, options, (row) => row.date).map(
+        (row) => row.id,
+      )
+    expect(ids({})).toEqual(['a', 'c', 'b'])
+    expect(ids({ cursor: encodeListCursor('2026-07-12', 'a') })).toEqual([
+      'c',
+      'b',
+    ])
+  })
 })

@@ -136,7 +136,7 @@ export function ThermalVoucher({
       <div className={cn(rule, 'flex flex-col gap-1.5 pt-1.5')}>
         {document.lines.map((line) => (
           <div className="flex flex-col" key={line.serial}>
-            <p className="font-semibold">
+            <p className="font-semibold whitespace-pre-line">
               {line.serial}. {line.description}
             </p>
             <div className="flex justify-between gap-2 tabular-nums">
@@ -229,7 +229,7 @@ export function ThermalVoucher({
         </p>
         {document.narration ? (
           <p>
-            <span className="font-semibold">Narration: </span>
+            <span className="font-semibold">Note: </span>
             {document.narration}
           </p>
         ) : null}

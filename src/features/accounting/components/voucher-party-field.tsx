@@ -1,4 +1,9 @@
 import { FormField } from '#/components/form-field.tsx'
+import { Button } from '#/components/ui/button.tsx'
+import { Input } from '#/components/ui/input.tsx'
+import { Textarea } from '#/components/ui/textarea.tsx'
+import { toPrintParty } from '#/features/documents/voucher-print-mappers.ts'
+import type { BillPartyDetails } from '#/features/gst/tax-invoice-compliance.ts'
 import { MasterLookup } from '#/features/app-shell/components/master-lookup.tsx'
 import { stateLabel } from '#/features/app-shell/data/india-masters.ts'
 import {
@@ -19,6 +24,7 @@ export function VoucherPartyField({
   placeOfSupply,
   region,
   showsGst,
+  onEditDetails,
   onSelect,
   onPicked,
   onCreate,
@@ -32,6 +38,8 @@ export function VoucherPartyField({
   placeOfSupply: string
   region: SupplyRegion
   showsGst: boolean
+  /** Opens the phone and addresses for this bill, unless already open. */
+  onEditDetails: (() => void) | undefined
   onSelect: (partyId: string) => void
   onPicked: () => void
   onCreate: () => void
@@ -70,6 +78,17 @@ export function VoucherPartyField({
           <span className="break-all">{party.gstin ?? 'Unregistered'}</span>
           <span>{stateLabel(placeOfSupply)}</span>
           {showsGst ? <SupplyRegionBadge region={region} /> : null}
+          {onEditDetails ? (
+            <Button
+              className="h-auto px-0"
+              onClick={onEditDetails}
+              size="xs"
+              type="button"
+              variant="link"
+            >
+              Phone & addresses
+            </Button>
+          ) : null}
         </div>
       ) : (
         <RecentPartyChips
@@ -84,6 +103,62 @@ export function VoucherPartyField({
           selectedId={value}
         />
       )}
+    </div>
+  )
+}
+
+/** The customer's phone and addresses as this bill gives them. */
+export function BillPartyDetailsFields({
+  party,
+  details,
+  onChange,
+}: {
+  party: PartyRecord
+  details: BillPartyDetails
+  onChange: (details: BillPartyDetails) => void
+}) {
+  const saved = toPrintParty(party)
+  return (
+    <div className="grid gap-4 border-t pt-4 sm:grid-cols-3">
+      <FormField label="Billing address">
+        {(control) => (
+          <Textarea
+            {...control}
+            maxLength={500}
+            onChange={(event) =>
+              onChange({ ...details, billingAddress: event.target.value })
+            }
+            rows={2}
+            value={details.billingAddress ?? saved.billingAddress ?? ''}
+          />
+        )}
+      </FormField>
+      <FormField label="Deliver to">
+        {(control) => (
+          <Textarea
+            {...control}
+            maxLength={500}
+            onChange={(event) =>
+              onChange({ ...details, shippingAddress: event.target.value })
+            }
+            rows={2}
+            value={details.shippingAddress ?? saved.shippingAddress ?? ''}
+          />
+        )}
+      </FormField>
+      <FormField label="Phone">
+        {(control) => (
+          <Input
+            {...control}
+            inputMode="tel"
+            maxLength={40}
+            onChange={(event) =>
+              onChange({ ...details, partyPhone: event.target.value })
+            }
+            value={details.partyPhone ?? saved.contactPhone ?? ''}
+          />
+        )}
+      </FormField>
     </div>
   )
 }

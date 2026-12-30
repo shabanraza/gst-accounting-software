@@ -1,4 +1,9 @@
 import { DomainError } from '#/lib/domain-error.ts'
+import {
+  billLineExtras,
+  suppliedQuantity,
+} from '#/features/documents/bill-line-extras.ts'
+import type { BillLineExtras } from '#/features/documents/bill-line-extras.ts'
 import { cancelPaymentVoucher } from '#/features/payments/payment-voucher-service.ts'
 import {
   activeSalePayments,
@@ -51,7 +56,10 @@ import type {
 } from '#/features/inventory/stock-movement-service.ts'
 import type { ItemRepository } from '#/features/inventory/item-service.ts'
 import type { PartyRepository } from '#/features/parties/party-service.ts'
-import type { InvoicePartySnapshot } from '#/features/gst/tax-invoice-compliance.ts'
+import type {
+  BillPartyDetails,
+  InvoicePartySnapshot,
+} from '#/features/gst/tax-invoice-compliance.ts'
 
 import type {
   VoucherListSummary,
@@ -65,7 +73,7 @@ export type PaymentMode = 'credit' | 'cash'
 export type PaymentStatus = 'Paid' | 'Part paid' | 'Pending'
 export type SalesInvoiceStatus = 'posted' | 'cancelled'
 
-export type SalesInvoiceLineInput = {
+export type SalesInvoiceLineInput = BillLineExtras & {
   itemId: string
   description: string
   quantity: string
@@ -78,7 +86,7 @@ export type SalesInvoiceLineInput = {
   imeis?: Array<ImeiPair> | null
 }
 
-export type PostSalesInvoiceInput = {
+export type PostSalesInvoiceInput = BillPartyDetails & {
   companyId: string
   companyStateCode: string
   companyGstin?: string | null
@@ -112,6 +120,8 @@ export type PostSalesInvoiceInput = {
   vehicleNo?: string
   lrNumber?: string
   challanRef?: string
+  /** Printed on this bill instead of the company's terms. */
+  terms?: string
   salesAccountId: string
   outputGstAccountId: string
   receivableAccountId: string
@@ -156,6 +166,7 @@ export type SalesInvoiceRecord = {
   vehicleNo: string
   lrNumber: string
   challanRef: string
+  terms?: string
   status: SalesInvoiceStatus
   taxableAmount: string
   totalGstAmount: string
@@ -347,6 +358,7 @@ export async function postSalesInvoice(
 
     return {
       ...line,
+      ...billLineExtras(line),
       gstRate: lineGstRate,
       id: crypto.randomUUID(),
       discountPercent: formatMoney(discountPercent),
@@ -395,7 +407,7 @@ export async function postSalesInvoice(
     throw new ExportCustomerError()
   }
 
-  const partySnapshot = buildInvoicePartySnapshot(customer)
+  const partySnapshot = buildInvoicePartySnapshot(customer, input)
   assertTaxInvoicePartyAddress({
     partyName: customer.name,
     partyGstin: customer.gstin,
@@ -466,7 +478,7 @@ export async function postSalesInvoice(
     const item = await findItem(line.itemId)
     if (item) {
       const sold = await sellHandsets(deps.units, item, {
-        quantity: line.quantity,
+        quantity: suppliedQuantity(line),
         unit: line.unit,
         imeis: line.imeis ?? undefined,
         godownName: line.godownName,
@@ -483,7 +495,7 @@ export async function postSalesInvoice(
       itemId: line.itemId,
       itemName: item?.name ?? line.description,
       movementType: 'sale_out',
-      quantity: line.quantity,
+      quantity: suppliedQuantity(line),
       unit: line.unit,
       referenceType: 'sales_invoice',
       referenceId: invoiceId,
@@ -546,6 +558,7 @@ export async function postSalesInvoice(
     vehicleNo: input.vehicleNo?.trim() || '',
     lrNumber: input.lrNumber?.trim() || '',
     challanRef: input.challanRef?.trim() || '',
+    terms: input.terms?.trim() || '',
     status: 'posted',
     ...partySnapshot,
     taxableAmount: formatMoney(taxableTotal),
@@ -742,7 +755,7 @@ export async function cancelSalesInvoice(
       companyId: invoice.companyId,
       itemId: line.itemId,
       movementType: 'sales_return_in',
-      quantity: line.quantity,
+      quantity: suppliedQuantity(line),
       unit: line.unit,
       referenceType: 'sales_invoice_cancel',
       referenceId: invoice.id,
@@ -759,7 +772,7 @@ export async function cancelSalesInvoice(
 
   if (deps.dashboard) {
     const stockOutQuantity = invoice.lines
-      .reduce((sum, line) => sum + Number(line.quantity), 0)
+      .reduce((sum, line) => sum + Number(suppliedQuantity(line)), 0)
       .toFixed(0)
 
     await reverseSalesSummary(deps.dashboard, {

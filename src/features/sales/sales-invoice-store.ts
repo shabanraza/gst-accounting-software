@@ -180,6 +180,7 @@ function mapRowsToSalesInvoiceRecord(
     vehicleNo: invoice.vehicleNo || '',
     lrNumber: invoice.lrNumber || '',
     challanRef: invoice.challanRef || '',
+    terms: invoice.terms,
     status: invoice.status as SalesInvoiceStatus,
     partyNameSnapshot: invoice.partyNameSnapshot || '',
     partyGstinSnapshot: invoice.partyGstinSnapshot ?? null,
@@ -209,6 +210,8 @@ function mapRowsToSalesInvoiceRecord(
       gstAmount: line.gstAmount,
       lineTotal: line.lineTotal,
       imeis: line.imeis,
+      note: line.note,
+      freeQuantity: line.freeQuantity,
       godownName: line.godownName ?? null,
     })),
   }
@@ -244,6 +247,7 @@ export class DrizzleSalesInvoiceRepository implements SalesInvoiceRepository {
         vehicleNo: invoice.vehicleNo,
         lrNumber: invoice.lrNumber,
         challanRef: invoice.challanRef,
+        terms: invoice.terms ?? '',
         status: invoice.status,
         partyNameSnapshot: invoice.partyNameSnapshot,
         partyGstinSnapshot: invoice.partyGstinSnapshot,
@@ -281,6 +285,8 @@ export class DrizzleSalesInvoiceRepository implements SalesInvoiceRepository {
           gstAmount: line.gstAmount,
           lineTotal: line.lineTotal,
           imeis: line.imeis ?? null,
+          note: line.note ?? '',
+          freeQuantity: line.freeQuantity ?? '0',
         })),
       )
       .returning()
@@ -484,11 +490,11 @@ export class DrizzleSalesInvoiceRepository implements SalesInvoiceRepository {
     const cursor = parseListCursor(options?.cursor)
     if (cursor) {
       conditions.push(
-        keysetBeforeCursorCondition(
-          cursor,
-          schema.salesInvoices.invoiceDate,
-          schema.salesInvoices.id,
-        ),
+        keysetBeforeCursorCondition(cursor, schema.salesInvoices, {
+          date: schema.salesInvoices.invoiceDate,
+          createdAt: schema.salesInvoices.createdAt,
+          id: schema.salesInvoices.id,
+        }),
       )
     }
 
@@ -499,6 +505,7 @@ export class DrizzleSalesInvoiceRepository implements SalesInvoiceRepository {
       .where(and(...conditions))
       .orderBy(
         desc(schema.salesInvoices.invoiceDate),
+        desc(schema.salesInvoices.createdAt),
         desc(schema.salesInvoices.id),
       )
       .$dynamic()

@@ -1,3 +1,5 @@
+import { billLineText } from '#/features/documents/bill-line-extras.ts'
+import { printedParty } from '#/features/documents/voucher-print-mappers.ts'
 import { buildUpiUri } from '#/features/documents/upi-payment.ts'
 import { buildVoucherPrintDocument } from '#/features/documents/voucher-print-builder.ts'
 import {
@@ -52,13 +54,15 @@ export function buildInvoicePrintDocument(input: {
             amount: payment.amount,
           })),
     narration: invoice.narration,
-    company: input.company,
-    party: input.customer,
+    company: invoice.terms
+      ? { ...input.company, invoiceTerms: invoice.terms }
+      : input.company,
+    party: printedParty(input.customer, invoice),
     partyLabel: 'Billed to',
     placeOfSupplyCode: invoice.placeOfSupply || input.customer.stateCode,
     reverseCharge: invoice.reverseCharge,
     rawLines: invoice.lines.map((line) => ({
-      description: line.description,
+      description: billLineText(line),
       hsnCode: input.itemById.get(line.itemId)?.hsnCode ?? '',
       quantity: line.quantity,
       unit: line.unit,

@@ -62,3 +62,17 @@ describe('past prices of an item', () => {
     expect(queries[0]).toContain('"purchase_bills"."supplier_id" <> ')
   })
 })
+
+test('a later page of sales starts after the cursor in entry order', async () => {
+  const { database, queries } = recordingDatabase()
+  await new DrizzleSalesInvoiceRepository(database).listByCompanyId(
+    crypto.randomUUID(),
+    { cursor: `2026-07-12|${crypto.randomUUID()}`, limit: 50 },
+  )
+  expect(queries[0]).toContain(
+    '("sales_invoices"."created_at", "sales_invoices"."id") < (select c.created_at, c.id from "sales_invoices" c where c.id = ',
+  )
+  expect(queries[0]).toContain(
+    'order by "sales_invoices"."invoice_date" desc, "sales_invoices"."created_at" desc',
+  )
+})

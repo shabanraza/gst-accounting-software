@@ -129,3 +129,37 @@ describe('stockForLines', () => {
     })
   })
 })
+
+describe('extras of a line', () => {
+  const problemsOf = (overrides: object, tracksImei = false) =>
+    checkVoucher(
+      voucher({ lines: [line(overrides)], tracksImei: () => tracksImei }),
+    ).lines.a
+
+  it('takes a rupee discount up to the value of the line', () => {
+    const rupees = { discountMode: 'amount' }
+    expect(problemsOf({ ...rupees, discountPercent: '200' })).toBeUndefined()
+    expect(
+      problemsOf({ ...rupees, discountPercent: '201' })?.discountPercent,
+    ).toBe('Discount is more than the line is worth.')
+  })
+
+  it('wants a readable free quantity, and none for handsets', () => {
+    expect(problemsOf({ freeQuantity: '1' })).toBeUndefined()
+    expect(problemsOf({ freeQuantity: '-1' })?.freeQuantity).toBeTruthy()
+    expect(
+      problemsOf(
+        { freeQuantity: '1', imeis: [{ imei1: '1' }, { imei1: '2' }] },
+        true,
+      )?.freeQuantity,
+    ).toBeTruthy()
+  })
+
+  it('counts free goods as taken from stock', () => {
+    const stock = stockForLines(
+      [line({ quantity: '9', freeQuantity: '2' })],
+      new Map([['item', '10']]),
+    )
+    expect(stock.a?.short).toBe(true)
+  })
+})

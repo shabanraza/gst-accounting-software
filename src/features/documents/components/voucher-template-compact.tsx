@@ -158,7 +158,7 @@ export function CompactVoucher({
         <tbody>
           {document.lines.map((line) => (
             <tr key={line.serial}>
-              <td className={cell}>
+              <td className={cn(cell, 'whitespace-pre-line')}>
                 {line.serial}. {line.description}
               </td>
               <td className={cn(cell, 'font-mono')}>{line.hsnCode || '—'}</td>
@@ -232,7 +232,7 @@ export function CompactVoucher({
         </p>
         {document.narration ? (
           <p>
-            <span className="font-semibold">Narration: </span>
+            <span className="font-semibold">Note: </span>
             {document.narration}
           </p>
         ) : null}

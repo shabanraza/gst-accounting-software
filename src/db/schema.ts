@@ -491,6 +491,10 @@ export const purchaseBillLines = pgTable(
     taxableAmount: text('taxable_amount').notNull(),
     gstAmount: text('gst_amount').notNull(),
     lineTotal: text('line_total').notNull(),
+    /** Printed under the item. */
+    note: text('note').notNull().default(''),
+    /** Goods handed over without charge, in the line's unit. */
+    freeQuantity: text('free_quantity').notNull().default('0'),
     /** Handsets on this line, as billed. */
     imeis: jsonb('imeis').$type<Array<{ imei1: string; imei2?: string }>>(),
   },
@@ -537,6 +541,8 @@ export const salesInvoices = pgTable(
     payments: jsonb('payments').$type<Array<SalePaymentRecord>>(),
     taxMode: text('tax_mode').notNull().default('exclusive'),
     narration: text('narration').notNull().default(''),
+    /** Terms printed on this bill only; blank prints the company's. */
+    terms: text('terms').notNull().default(''),
     freight: text('freight').notNull().default('0.00'),
     packing: text('packing').notNull().default('0.00'),
     roundOff: text('round_off').notNull().default('0.00'),
@@ -589,6 +595,10 @@ export const salesInvoiceLines = pgTable(
     taxableAmount: text('taxable_amount').notNull(),
     gstAmount: text('gst_amount').notNull(),
     lineTotal: text('line_total').notNull(),
+    /** Printed under the item. */
+    note: text('note').notNull().default(''),
+    /** Goods handed over without charge, in the line's unit. */
+    freeQuantity: text('free_quantity').notNull().default('0'),
     /** Handsets on this line, as billed. */
     imeis: jsonb('imeis').$type<Array<{ imei1: string; imei2?: string }>>(),
   },

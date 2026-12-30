@@ -173,7 +173,9 @@ export function ModernVoucher({
             {document.lines.map((line) => (
               <tr className="border-b border-neutral-200" key={line.serial}>
                 <td className={td}>{line.serial}</td>
-                <td className={td}>{line.description}</td>
+                <td className={cn(td, 'whitespace-pre-line')}>
+                  {line.description}
+                </td>
                 <td className={cn(td, 'font-mono')}>{line.hsnCode || '—'}</td>
                 <td className={cn(td, num)}>{line.quantity}</td>
                 <td className={td}>{line.unit}</td>
@@ -283,7 +285,7 @@ export function ModernVoucher({
             </p>
             {document.narration ? (
               <p>
-                <span className="font-semibold">Narration: </span>
+                <span className="font-semibold">Note: </span>
                 {document.narration}
               </p>
             ) : null}

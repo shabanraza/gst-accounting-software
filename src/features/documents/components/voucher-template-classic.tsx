@@ -199,7 +199,7 @@ export function ClassicVoucher({
           {document.lines.map((line) => (
             <tr key={line.serial}>
               <td className={cn(cell, 'text-center')}>{line.serial}</td>
-              <td className={cell} colSpan={2}>
+              <td className={cn(cell, 'whitespace-pre-line')} colSpan={2}>
                 {line.description}
               </td>
               <td className={cn(cell, 'font-mono')}>{line.hsnCode || '—'}</td>
@@ -317,7 +317,7 @@ export function ClassicVoucher({
               </p>
               {document.narration ? (
                 <p className="mt-1">
-                  <span className="font-semibold">Narration: </span>
+                  <span className="font-semibold">Note: </span>
                   {document.narration}
                 </p>
               ) : null}

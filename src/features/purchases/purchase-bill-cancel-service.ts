@@ -1,3 +1,4 @@
+import { suppliedQuantity } from '#/features/documents/bill-line-extras.ts'
 import Decimal from 'decimal.js'
 
 import { postLedgerEntry } from '#/features/accounting/posting-engine.ts'
@@ -202,7 +203,7 @@ export async function cancelPurchaseBill<T = undefined>(
     purchaseAmount: bill.totalAmount,
     payableAmount: bill.outstandingAmount,
     stockInQuantity: bill.lines
-      .reduce((sum, line) => sum.plus(line.quantity), new Decimal(0))
+      .reduce((sum, line) => sum.plus(suppliedQuantity(line)), new Decimal(0))
       .toFixed(0),
   })
 

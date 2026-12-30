@@ -206,6 +206,8 @@ function mapRowsToPurchaseBillRecord(
       gstAmount: line.gstAmount,
       lineTotal: line.lineTotal,
       imeis: line.imeis,
+      note: line.note,
+      freeQuantity: line.freeQuantity,
       godownName: line.godownName ?? null,
     })),
   }
@@ -309,6 +311,8 @@ export class DrizzlePurchaseBillRepository implements PurchaseBillRepository {
           gstAmount: line.gstAmount,
           lineTotal: line.lineTotal,
           imeis: line.imeis ?? null,
+          note: line.note ?? '',
+          freeQuantity: line.freeQuantity ?? '0',
         })),
       )
       .returning()
@@ -483,11 +487,11 @@ export class DrizzlePurchaseBillRepository implements PurchaseBillRepository {
     const cursor = parseListCursor(options?.cursor)
     if (cursor) {
       conditions.push(
-        keysetBeforeCursorCondition(
-          cursor,
-          schema.purchaseBills.billDate,
-          schema.purchaseBills.id,
-        ),
+        keysetBeforeCursorCondition(cursor, schema.purchaseBills, {
+          date: schema.purchaseBills.billDate,
+          createdAt: schema.purchaseBills.createdAt,
+          id: schema.purchaseBills.id,
+        }),
       )
     }
 
@@ -498,6 +502,7 @@ export class DrizzlePurchaseBillRepository implements PurchaseBillRepository {
       .where(and(...conditions))
       .orderBy(
         desc(schema.purchaseBills.billDate),
+        desc(schema.purchaseBills.createdAt),
         desc(schema.purchaseBills.id),
       )
       .$dynamic()
