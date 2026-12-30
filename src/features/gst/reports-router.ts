@@ -106,6 +106,13 @@ const gstr1ReconciliationInputSchema = z.object({
   ),
 })
 
+/** Without dates the figures cover everything recorded so far. */
+const accountsPeriodInputSchema = z.object({
+  companyId: z.string().uuid(),
+  startDate: z.string().date().optional(),
+  endDate: z.string().date().optional(),
+})
+
 const gstr2bItcDecisionInputSchema = z.object({
   companyId: z.string().uuid(),
   companyStateCode: z.string().length(2),
@@ -200,11 +207,12 @@ export const createReportsRouter = (deps: ReportsRouterDeps) =>
         })
       }),
     trialBalance: capabilityProcedure('view_reports')
-      .input(z.object({ companyId: z.string().uuid() }))
+      .input(accountsPeriodInputSchema)
       .query(async ({ input }) => {
         const report = await buildTrialBalance(
           { ledgers: deps.ledgers, postings: deps.postings },
           input.companyId,
+          { startDate: input.startDate, endDate: input.endDate },
         )
         return report.rows.map((row) => ({
           id: row.accountId,
@@ -216,19 +224,21 @@ export const createReportsRouter = (deps: ReportsRouterDeps) =>
         }))
       }),
     profitAndLoss: capabilityProcedure('view_reports')
-      .input(z.object({ companyId: z.string().uuid() }))
+      .input(accountsPeriodInputSchema)
       .query(({ input }) => {
         return buildProfitAndLoss(
           { ledgers: deps.ledgers, postings: deps.postings },
           input.companyId,
+          { startDate: input.startDate, endDate: input.endDate },
         )
       }),
     balanceSheet: capabilityProcedure('view_reports')
-      .input(z.object({ companyId: z.string().uuid() }))
+      .input(accountsPeriodInputSchema)
       .query(({ input }) => {
         return buildBalanceSheet(
           { ledgers: deps.ledgers, postings: deps.postings },
           input.companyId,
+          { startDate: input.startDate, endDate: input.endDate },
         )
       }),
     partyLedger: capabilityProcedure('view_reports')

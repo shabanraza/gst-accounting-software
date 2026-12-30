@@ -138,11 +138,11 @@ export const HELP_GUIDES: ReadonlyArray<HelpGuide> = [
     seoDescription: `Prepare GSTR-1 and GSTR-3B from your invoices and bills in ${SITE.name}: pick the return period, review the summary, download the GSTR-1 JSON, and match it with the portal.`,
     steps: [
       'Open **GST & reports → Reports**.',
-      'Pick the **GSTR-1** tab and set the **Period start** and **Period end** to the month you are filing.',
+      'Open the **GSTR-1** report and set the **Period start** and **Period end** to the month you are filing.',
       'Review the **GSTR-1 summary**, then choose **Download JSON** to upload it on the GST portal.',
       'After filing, upload the portal’s file under **Match with filed GSTR-1** and choose **Compare with books** to spot anything **Mismatched** or missing.',
-      'Pick the **GSTR-3B** tab for the same period. It shows your outward supplies and **4 Eligible ITC**, net of credit and debit notes.',
-      'Use the **GSTR-2B** tab to check your purchase bills against the portal and **Accept** or **Reject** each ITC line before you file.',
+      'Open the **GSTR-3B** report for the same period. It shows your outward supplies and **4 Eligible ITC**, net of credit and debit notes.',
+      'Use **GSTR-2B matching** to check your purchase bills against the portal and **Accept** or **Reject** each ITC line before you file.',
     ],
     appPath: '/app/reports',
   },
@@ -169,7 +169,7 @@ export const HELP_GUIDES: ReadonlyArray<HelpGuide> = [
     seoTitle: `How to Export Your Books to Tally (XML) and Back Up | ${SITE.name}`,
     seoDescription: `Export ledgers, parties, stock items and vouchers from ${SITE.name} as Tally XML, download an accountant export, or keep a full company backup.`,
     steps: [
-      'Open **GST & reports → Reports** and pick the **Export** tab.',
+      'Open **GST & reports → Reports** and open **Files for your accountant**.',
       'Under **Tally export**, set the **Period start** and **Period end**, then choose **Download for Tally (XML)**. Import the file in Tally.',
       'For an accountant who doesn’t use Tally, choose **Download for your accountant** under **Accountant export**.',
       'To keep your own copy, open **Settings** and choose **Download company backup** under **Backup export**.',

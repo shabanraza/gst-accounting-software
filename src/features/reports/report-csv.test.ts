@@ -1,9 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import {
-  sortReportRows,
-  toCsv,
-} from '#/features/reports-analysis/report-table.ts'
+import { sortReportRows, toCsv } from '#/features/reports/report-csv.ts'
 
 describe('toCsv', () => {
   test('writes a header row and quotes cells that need it', () => {

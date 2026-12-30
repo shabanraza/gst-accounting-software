@@ -1705,8 +1705,7 @@ function VoucherEntryForm({
                     )}
                   </FormField>
                 ) : null}
-                {isSales &&
-                paymentMode === 'credit' &&
+                {!(isSales && paymentMode === 'cash') &&
                 (settings.useDueDates || (isEditing && dueDate)) ? (
                   <>
                     <FormField label="Payment terms">

@@ -49,8 +49,8 @@ import { grnRepository } from '#/features/purchases/grn-store.ts'
 import { createPurchasesRouter } from '#/features/purchases/purchase-router.ts'
 import { purchaseBillRepository } from '#/features/purchases/purchase-bill-store.ts'
 import { createReportsRouter } from '#/features/gst/reports-router.ts'
-import { createSalesAnalysisRouter } from '#/features/reports-analysis/sales-analysis-router.ts'
-import { createSalesAnalysisRepository } from '#/features/reports-analysis/sales-analysis-store.ts'
+import { createReportCentreRouter } from '#/features/reports/report-router.ts'
+import { createReportRepository } from '#/features/reports/report-store.ts'
 import { creditDebitNoteRepository } from '#/features/returns/credit-debit-note-store.ts'
 import { createReturnsRouter } from '#/features/returns/returns-router.ts'
 import { createSalesRouter } from '#/features/sales/sales-router.ts'
@@ -238,13 +238,22 @@ export const trpcRouter = createTRPCRouter({
     openingBalances: partyOpeningBalanceRepository,
     expenses: expenseRepository,
   }),
-  analysis: createSalesAnalysisRouter(
-    createSalesAnalysisRepository({
+  reportCentre: createReportCentreRouter(
+    createReportRepository({
       invoices: salesInvoiceRepository,
-      stock: stockStore,
+      bills: purchaseBillRepository,
       notes: creditDebitNoteRepository,
+      stock: stockStore,
       items: itemRepository,
       parties: partyRepository,
+      ledgers: ledgerAccountRepository,
+      postings: ledgerPostingRepository,
+      vouchers: paymentVoucherRepository,
+      openingBalances: partyOpeningBalanceRepository,
+      expenses: expenseRepository,
+      cashBank: cashBankRepository,
+      salesDocuments: salesDocumentRepository,
+      purchaseOrders: purchaseOrderRepository,
     }),
   ),
   assistant: createAssistantRouter({

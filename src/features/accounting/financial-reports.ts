@@ -6,7 +6,10 @@ import type {
   LedgerAccountRepository,
   LedgerAccountType,
 } from '#/features/accounting/chart-of-accounts.ts'
-import type { LedgerPostingRepository } from '#/features/accounting/posting-engine.ts'
+import type {
+  LedgerPeriod,
+  LedgerPostingRepository,
+} from '#/features/accounting/posting-engine.ts'
 
 export type TrialBalanceRow = {
   accountId: string
@@ -33,9 +36,10 @@ function money(value: string): Decimal {
 async function sumLinesByAccount(
   postings: LedgerPostingRepository,
   companyId: string,
+  period: LedgerPeriod,
 ): Promise<Map<string, { debit: Decimal; credit: Decimal }>> {
   if (postings.sumByAccount) {
-    const totals = await postings.sumByAccount(companyId)
+    const totals = await postings.sumByAccount(companyId, period)
     const result = new Map<string, { debit: Decimal; credit: Decimal }>()
     for (const [accountId, amounts] of totals) {
       result.set(accountId, {
@@ -46,7 +50,11 @@ async function sumLinesByAccount(
     return result
   }
 
-  const entries = await postings.listByCompanyId(companyId)
+  const entries = (await postings.listByCompanyId(companyId)).filter(
+    (entry) =>
+      (!period.startDate || entry.entryDate >= period.startDate) &&
+      (!period.endDate || entry.entryDate <= period.endDate),
+  )
   const totalsByAccountId = new Map<
     string,
     { debit: Decimal; credit: Decimal }
@@ -73,10 +81,11 @@ export async function buildTrialBalance(
     postings: LedgerPostingRepository
   },
   companyId: string,
+  period: LedgerPeriod = {},
 ): Promise<TrialBalanceReport> {
   const [accounts, totalsByAccountId] = await Promise.all([
     listLedgerAccountsByCompany(deps.ledgers, companyId),
-    sumLinesByAccount(deps.postings, companyId),
+    sumLinesByAccount(deps.postings, companyId, period),
   ])
 
   let totalDebit = new Decimal(0)
@@ -130,8 +139,9 @@ export async function buildProfitAndLoss(
     postings: LedgerPostingRepository
   },
   companyId: string,
+  period: LedgerPeriod = {},
 ): Promise<ProfitAndLossReport> {
-  const trialBalance = await buildTrialBalance(deps, companyId)
+  const trialBalance = await buildTrialBalance(deps, companyId, period)
 
   const incomeRows = trialBalance.rows
     .filter((row) => row.accountType === 'income')
@@ -185,8 +195,9 @@ export async function buildBalanceSheet(
     postings: LedgerPostingRepository
   },
   companyId: string,
+  period: LedgerPeriod = {},
 ): Promise<BalanceSheetReport> {
-  const trialBalance = await buildTrialBalance(deps, companyId)
+  const trialBalance = await buildTrialBalance(deps, companyId, period)
 
   const incomeRows = trialBalance.rows.filter(
     (row) => row.accountType === 'income',

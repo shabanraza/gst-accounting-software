@@ -159,8 +159,8 @@ const legacyNarration = {
 } as const
 
 /**
- * The part of each document paid without a voucher. Receipts and payments recorded before vouchers
- * existed left only a ledger entry narrated "Receipt against INV-…", so those
+ * The part of each document paid without a voucher. Receipts and payments
+ * recorded before vouchers existed left only a ledger entry narrated "Receipt against INV-…", so those
  * entries give the dates; anything still unexplained is shown on the
  * document date, which keeps the closing balance equal to the amount due.
  */

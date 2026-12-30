@@ -222,19 +222,13 @@ export class DrizzleLedgerPostingRepository implements LedgerPostingRepository {
         )
       }
 
-      const entries = await this.database
-        .select({ id: schema.ledgerEntries.id })
-        .from(schema.ledgerEntries)
-        .where(and(...entryConditions))
-
-      if (entries.length === 0) {
-        return new Map()
-      }
-
       conditions.push(
         inArray(
           schema.ledgerLines.entryId,
-          entries.map((entry) => entry.id),
+          this.database
+            .select({ id: schema.ledgerEntries.id })
+            .from(schema.ledgerEntries)
+            .where(and(...entryConditions)),
         ),
       )
     }

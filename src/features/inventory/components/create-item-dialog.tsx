@@ -191,10 +191,12 @@ function ItemForm({
 
   const opening = Number(form.openingQuantity) > 0
   const codeLabel = form.isService ? 'SAC code' : 'HSN code'
-  const units = unitOptions.map((unit) => ({
-    value: unit.label,
-    label: unit.label,
-  }))
+  const units: Array<{ value: string; label: string }> = unitOptions.map(
+    (unit) => ({
+      value: unit.label,
+      label: unit.label,
+    }),
+  )
   if (!units.some((unit) => unit.value === form.baseUnit)) {
     units.push({ value: form.baseUnit, label: form.baseUnit })
   }

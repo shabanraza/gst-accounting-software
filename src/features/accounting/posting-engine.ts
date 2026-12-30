@@ -36,12 +36,16 @@ export type LedgerEntryRecord = {
   lines: Array<LedgerLineRecord>
 }
 
+/** Inclusive dates; either end may be left open. */
+export type LedgerPeriod = { startDate?: string; endDate?: string }
+
 export interface LedgerPostingRepository {
   createEntry: (entry: LedgerEntryRecord) => Promise<LedgerEntryRecord>
   listByCompanyId: (companyId: string) => Promise<Array<LedgerEntryRecord>>
   findById?: (id: string) => Promise<LedgerEntryRecord | null>
   sumByAccount?: (
     companyId: string,
+    options?: LedgerPeriod,
   ) => Promise<Map<string, { debit: string; credit: string }>>
   /** Entries (with all their lines) that touch one account, up to `endDate`. */
   listEntriesByAccount?: (

@@ -11,6 +11,13 @@ describe('resolvePeriod', () => {
     expect(resolvePeriod({ preset: 'all' }, '2026-12-30')).toEqual({})
   })
 
+  it('runs a week from Monday to Sunday, across a month end', () => {
+    const week = { startDate: '2026-11-30', endDate: '2026-12-06' }
+    for (const today of ['2026-11-30', '2026-12-02', '2026-12-06']) {
+      expect(resolvePeriod({ preset: 'this_week' }, today)).toEqual(week)
+    }
+  })
+
   it('covers whole calendar months, across a year end and in a leap year', () => {
     expect(resolvePeriod({ preset: 'this_month' }, '2028-02-10')).toEqual({
       startDate: '2028-02-01',
