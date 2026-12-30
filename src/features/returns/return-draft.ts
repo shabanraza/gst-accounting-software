@@ -27,3 +27,12 @@ export function validateReturnLines(
   }
   return { returning, errors }
 }
+
+/** The typed reason of a return; a note saved without one has a stock text. */
+export function returnReason(note: { narration: string }) {
+  return /^(Sales return for invoice|Purchase return for bill) /.test(
+    note.narration,
+  )
+    ? ''
+    : note.narration
+}

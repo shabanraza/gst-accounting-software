@@ -36,6 +36,8 @@ export type PostPurchaseReturnInput = {
   supplierStateCode: string
   purchaseBillId: string
   returnDate: string
+  /** Why the goods came back, in the user's words. */
+  reason?: string
   purchaseAccountId: string
   inputGstAccountId: string
   payableAccountId: string
@@ -231,7 +233,7 @@ export async function postPurchaseReturn(
     totalGstAmount: formatMoney(gstTotal),
     totalAmount: formatMoney(totalAmount),
     ledgerEntryId: ledgerEntry.id,
-    narration: `Purchase return for bill ${input.purchaseBillId}`,
+    narration: input.reason?.trim() || `Purchase return for bill ${input.purchaseBillId}`,
   })
   await deps.bills.save({ ...bill, ...amountDue })
 

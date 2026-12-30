@@ -24,6 +24,7 @@ import { InMemoryFinancialYearRepository } from '#/features/companies/financial-
 import { InMemoryDocumentSequenceRepository } from '#/features/documents/document-sequence-store.ts'
 import { InMemoryCreditDebitNoteRepository } from '#/features/returns/credit-debit-note-store.ts'
 import { postPurchaseReturn } from '#/features/returns/purchase-return-service.ts'
+import { returnReason } from '#/features/returns/return-draft.ts'
 import { postSalesReturn } from '#/features/returns/sales-return-service.ts'
 
 async function seedReturnsContext() {
@@ -732,6 +733,25 @@ describe('returns against what is still owed', () => {
     const settled = await context.invoices.findById(context.invoice.id)
     expect(settled?.outstandingAmount).toBe('0.00')
     expect(settled?.paymentStatus).toBe('Paid')
+  })
+
+  test('keeps the reason of a return, and shows none when none was typed', async () => {
+    const context = await seedReturnsContext()
+    await postSalesReturn(depsOf(context), {
+      ...salesReturnInput(context, '5'),
+      reason: ' Damaged ',
+    })
+    await postSalesReturn(depsOf(context), salesReturnInput(context, '5'))
+    await postPurchaseReturn(depsOf(context), {
+      ...purchaseReturnInput(context, '5'),
+      reason: 'Wrong colour',
+    })
+    const notes = await context.notes.listByCompanyId(context.companyId)
+    expect(notes.map(returnReason).sort()).toEqual([
+      '',
+      'Damaged',
+      'Wrong colour',
+    ])
   })
 
   test('a credit note on a paid invoice leaves nothing due, never negative', async () => {
