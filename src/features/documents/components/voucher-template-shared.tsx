@@ -29,6 +29,7 @@ export function companyContactLine(
 }
 
 export function paymentModeLabel(document: VoucherPrintDocument): string {
+  if (document.paymentSummary) return document.paymentSummary
   if (!document.paymentMode) return '—'
   return document.paymentMode === 'cash' ? 'Cash' : 'Credit'
 }

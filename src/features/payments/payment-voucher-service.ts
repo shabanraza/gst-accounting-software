@@ -35,7 +35,7 @@ import type {
 } from '#/features/sales/sales-invoice-service.ts'
 
 export type PaymentVoucherKind = 'receipt' | 'payment'
-export type PaymentVoucherMode = 'cash' | 'bank' | 'upi' | 'cheque'
+export type PaymentVoucherMode = 'cash' | 'bank' | 'upi' | 'card' | 'cheque'
 export type PaymentVoucherStatus = 'posted' | 'cancelled'
 /** `party_opening` is a customer's or supplier's opening balance. */
 export type PaymentDocumentType =
@@ -122,8 +122,8 @@ export type PaymentVoucherDependencies = {
   parties: PartyRepository
   sequences: DocumentSequenceRepository
   paymentVouchers: PaymentVoucherRepository
-  ledgers: LedgerAccountRepository
-  financialYears: FinancialYearRepository
+  ledgers: Pick<LedgerAccountRepository, 'listByCompanyId'>
+  financialYears: Pick<FinancialYearRepository, 'listByCompanyId'>
   openingBalances?: PartyOpeningBalanceRepository
 }
 
@@ -638,7 +638,7 @@ export async function paymentVoucherForBill(
 }
 
 async function loadVoucherForUpdate(
-  deps: PaymentVoucherDependencies,
+  deps: Pick<PaymentVoucherDependencies, 'paymentVouchers'>,
   companyId: string,
   voucherId: string,
 ) {
@@ -705,7 +705,10 @@ export async function applyVoucherAdvance(
  * invoice or bill its balance back.
  */
 export async function cancelPaymentVoucher(
-  deps: PaymentVoucherDependencies,
+  deps: Pick<
+    PaymentVoucherDependencies,
+    'invoices' | 'bills' | 'posting' | 'paymentVouchers' | 'openingBalances'
+  >,
   input: { companyId: string; voucherId: string; cancelDate?: string },
 ): Promise<PaymentVoucherRecord> {
   const voucher = await loadVoucherForUpdate(
@@ -751,6 +754,12 @@ export async function cancelPaymentVoucher(
         paymentStatus: statusForOutstanding(
           next,
           new Decimal(invoice.totalAmount),
+        ),
+        // A receipt taken with the bill stops counting as its payment.
+        payments: invoice.payments?.map((payment) =>
+          payment.voucherId === voucher.id
+            ? { ...payment, cancelled: true }
+            : payment,
         ),
       })
     } else {

@@ -166,6 +166,7 @@ function mapRowsToSalesInvoiceRecord(
     reverseCharge: invoice.reverseCharge,
     paymentMode: invoice.paymentMode as PaymentMode,
     paymentStatus: invoice.paymentStatus as PaymentStatus,
+    payments: invoice.payments,
     taxMode: invoice.taxMode as TaxMode,
     narration: invoice.narration || '',
     freight: invoice.freight || '0.00',
@@ -229,6 +230,7 @@ export class DrizzleSalesInvoiceRepository implements SalesInvoiceRepository {
         reverseCharge: invoice.reverseCharge,
         paymentMode: invoice.paymentMode,
         paymentStatus: invoice.paymentStatus,
+        payments: invoice.payments ?? null,
         taxMode: invoice.taxMode,
         narration: invoice.narration,
         freight: invoice.freight,
@@ -365,6 +367,7 @@ export class DrizzleSalesInvoiceRepository implements SalesInvoiceRepository {
         paymentStatus: invoice.paymentStatus,
         outstandingAmount: invoice.outstandingAmount,
         status: invoice.status,
+        payments: invoice.payments ?? null,
       })
       .where(eq(schema.salesInvoices.id, invoice.id))
 
