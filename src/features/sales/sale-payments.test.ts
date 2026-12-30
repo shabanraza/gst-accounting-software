@@ -4,6 +4,7 @@ import {
   addPaymentDraft,
   paymentDraftAmounts,
   paymentDraftInputs,
+  paymentDraftsFrom,
   quickCashAmounts,
   settlePaymentDrafts,
   typePaymentAmount,
@@ -116,7 +117,42 @@ describe('payment lines on a form', () => {
 
   test('suggests the notes above the amount', () => {
     expect(quickCashAmounts('1184.00')).toEqual(['1190', '1200', '1500'])
-    expect(quickCashAmounts('500.00')).toEqual(['2000'])
+    expect(quickCashAmounts('500.00')).toEqual(['1000'])
     expect(quickCashAmounts('0.00')).toEqual([])
+  })
+})
+
+describe('editing the payments of a bill', () => {
+  test('starts from the payments still standing', () => {
+    const drafts = paymentDraftsFrom([
+      {
+        mode: 'upi',
+        amount: '400.00',
+        reference: 'UTR1',
+        accountId: 'bank-ledger',
+        voucherId: 'v1',
+        voucherNumber: 'RCT-0001',
+      },
+      {
+        mode: 'cash',
+        amount: '100.00',
+        accountId: 'cash-ledger',
+        voucherId: 'v2',
+        voucherNumber: 'RCT-0002',
+        cancelled: true,
+      },
+    ])
+    expect(paymentDraftInputs('1180.00', drafts)).toEqual([
+      {
+        mode: 'upi',
+        amount: '400.00',
+        reference: 'UTR1',
+        accountId: 'bank-ledger',
+      },
+    ])
+  })
+
+  test('starts with one blank cash line when nothing was taken', () => {
+    expect(paymentDraftInputs('1180.00', paymentDraftsFrom(null))).toEqual([])
   })
 })

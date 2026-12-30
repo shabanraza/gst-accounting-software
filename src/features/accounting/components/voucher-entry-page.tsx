@@ -126,6 +126,13 @@ import {
   useRecentParties,
 } from '#/features/parties/components/recent-party-chips.tsx'
 import { useTRPC } from '#/integrations/trpc/react.ts'
+import { PaymentReceived } from '#/features/sales/components/payment-received.tsx'
+import {
+  newPaymentDraft,
+  paymentDraftInputs,
+  paymentDraftsFrom,
+  settlePaymentDrafts,
+} from '#/features/sales/sale-payments.ts'
 import type { ItemRecord } from '#/features/inventory/item-service.ts'
 import type { PartyRecord } from '#/features/parties/party-service.ts'
 
@@ -297,6 +304,10 @@ function VoucherEntryForm({
   const [paymentMode, setPaymentMode] = React.useState<'credit' | 'cash'>(
     'credit',
   )
+  const [payments, setPayments] = React.useState(() => [
+    newPaymentDraft('cash', ''),
+  ])
+  const takesPayment = isSales && paymentMode === 'credit'
   const [supplierBillNo, setSupplierBillNo] = React.useState('')
   const [dueDate, setDueDate] = React.useState('')
   const [poReference, setPoReference] = React.useState('')
@@ -503,6 +514,7 @@ function VoucherEntryForm({
       setPartyId(replaced.customerId)
       setVoucherDate(replaced.invoiceDate)
       setPaymentMode(replaced.paymentMode)
+      setPayments(paymentDraftsFrom(replaced.payments))
     } else {
       setPartyId(replaced.supplierId)
       setVoucherDate(replaced.billDate)
@@ -1056,6 +1068,13 @@ function VoucherEntryForm({
       )
       return
     }
+    if (takesPayment) {
+      // The message is already under the payment lines.
+      if (settlePaymentDrafts(totals.grandTotal, payments).error) {
+        document.getElementById('sales-payment-0')?.focus()
+        return
+      }
+    }
     if (!isSales && !supplierBillNo.trim()) {
       reportSaveError('Supplier bill no. is required')
       return
@@ -1151,6 +1170,9 @@ function VoucherEntryForm({
           lrNumber,
           challanRef,
           paymentMode,
+          payments: takesPayment
+            ? paymentDraftInputs(totals.grandTotal, payments)
+            : undefined,
           taxMode,
           narration,
           freight,
@@ -1192,6 +1214,9 @@ function VoucherEntryForm({
         setCustomInvoiceNumber('')
         await queryClient.invalidateQueries({
           queryKey: trpc.sales.list.pathKey(),
+        })
+        void queryClient.invalidateQueries({
+          queryKey: trpc.payments.pathKey(),
         })
         setPreviewTarget({
           kind: 'sales',
@@ -2434,6 +2459,13 @@ function VoucherEntryForm({
                     {formatInr(totals.grandTotal)}
                   </span>
                 </div>
+                {takesPayment ? (
+                  <PaymentReceived
+                    drafts={payments}
+                    onChange={setPayments}
+                    total={totals.grandTotal}
+                  />
+                ) : null}
               </div>
             </div>
           </section>

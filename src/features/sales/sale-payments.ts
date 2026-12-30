@@ -163,6 +163,18 @@ export function newPaymentDraft(
   return { key: crypto.randomUUID(), mode, amount }
 }
 
+/** The lines to edit for the payments already taken with a bill. */
+export function paymentDraftsFrom(
+  payments: ReadonlyArray<SalePaymentRecord> | null | undefined,
+): Array<PaymentDraft> {
+  const taken = activeSalePayments(payments).map((payment) => ({
+    ...newPaymentDraft(payment.mode, payment.amount),
+    reference: payment.reference,
+    accountId: payment.accountId,
+  }))
+  return taken.length > 0 ? taken : [newPaymentDraft('cash', '')]
+}
+
 function typedAmount(value: string | null) {
   return value && /^(\d+(\.\d*)?|\.\d+)$/.test(value.trim())
     ? new Decimal(value.trim())
@@ -258,7 +270,7 @@ export function typePaymentAmount(
 export function quickCashAmounts(due: string): Array<string> {
   const amount = new Decimal(due)
   if (amount.lte(0)) return []
-  const rounded = [10, 50, 100, 500, 2000].map((note) =>
+  const rounded = [10, 50, 100, 500, 1000].map((note) =>
     amount.div(note).ceil().mul(note),
   )
   return [
