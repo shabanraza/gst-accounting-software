@@ -5,6 +5,7 @@ import { PurchasesPanel } from '#/features/purchases/components/purchases-panel.
 
 const searchSchema = z.object({
   party: z.string().uuid().optional().catch(undefined),
+  view: z.string().uuid().optional().catch(undefined),
 })
 
 export const Route = createFileRoute('/app/purchases/')({
@@ -13,13 +14,15 @@ export const Route = createFileRoute('/app/purchases/')({
 })
 
 function PurchasesIndexRoute() {
-  const { party } = Route.useSearch()
+  const { party, view } = Route.useSearch()
   const navigate = Route.useNavigate()
 
   return (
     <PurchasesPanel
       onClearPartyFilter={() => void navigate({ search: {} })}
+      onViewChange={(id) => void navigate({ search: { party, view: id } })}
       partyId={party}
+      viewId={view}
     />
   )
 }
