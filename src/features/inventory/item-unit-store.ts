@@ -52,6 +52,17 @@ export class InMemoryItemUnitRepository implements ItemUnitRepository {
     return changed
   }
 
+  async removeInStock(companyId: string, ids: Array<string>) {
+    const before = this.rows.length
+    this.rows = this.rows.filter(
+      (row) =>
+        row.companyId !== companyId ||
+        !ids.includes(row.id) ||
+        row.status !== 'in_stock',
+    )
+    return before - this.rows.length
+  }
+
   async renumber(
     companyId: string,
     id: string,
@@ -125,6 +136,21 @@ export class DrizzleItemUnitRepository implements ItemUnitRepository {
       )
       .returning({ id: schema.itemUnits.id })
     return changed.length
+  }
+
+  async removeInStock(companyId: string, ids: Array<string>) {
+    if (ids.length === 0) return 0
+    const removed = await this.database
+      .delete(schema.itemUnits)
+      .where(
+        and(
+          eq(schema.itemUnits.companyId, companyId),
+          inArray(schema.itemUnits.id, ids),
+          eq(schema.itemUnits.status, 'in_stock'),
+        ),
+      )
+      .returning({ id: schema.itemUnits.id })
+    return removed.length
   }
 
   async renumber(

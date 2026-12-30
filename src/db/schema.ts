@@ -428,6 +428,7 @@ export const purchaseBills = pgTable(
       .default(''),
     partyPhoneSnapshot: text('party_phone_snapshot').notNull().default(''),
     partyEmailSnapshot: text('party_email_snapshot').notNull().default(''),
+    status: text('status').notNull().default('posted'),
     paymentStatus: text('payment_status').notNull().default('Pending'),
     taxMode: text('tax_mode').notNull().default('exclusive'),
     narration: text('narration').notNull().default(''),
@@ -451,7 +452,7 @@ export const purchaseBills = pgTable(
       table.supplierId,
       table.supplierBillNumber,
       table.financialYearStart,
-    ),
+    ).where(sql`${table.status} <> 'cancelled'`),
     index('purchase_bills_company_date_idx').on(
       table.companyId,
       table.billDate,

@@ -101,6 +101,7 @@ function bill(overrides: Partial<PurchaseBillRecord>): PurchaseBillRecord {
     financialYearStart: '2025-04-01',
     supplierId: 'party-2',
     supplierBillNumber: 'SB-1',
+    status: 'posted',
     billDate: '2026-01-06',
     dueDate: '2026-02-05',
     paymentStatus: 'Pending',

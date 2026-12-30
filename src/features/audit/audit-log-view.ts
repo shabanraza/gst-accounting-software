@@ -29,6 +29,7 @@ const actionLabels: Record<string, string> = {
   'e_way_bill.recorded': 'E-way bill number saved',
   'e_way_bill.removed': 'E-way bill number removed',
   'purchase_bill.posted': 'Purchase bill saved',
+  'purchase_bill.cancelled': 'Purchase bill cancelled',
   'scanned_bill.confirmed': 'Scanned bill confirmed',
   'receipt.posted': 'Receipt recorded',
   'payment.posted': 'Payment recorded',

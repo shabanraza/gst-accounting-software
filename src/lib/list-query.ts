@@ -10,6 +10,8 @@ export type ListQueryOptions = {
   endDate?: string
   partyId?: string
   paymentStatus?: string
+  /** Purchase bills only: also return cancelled ones. */
+  includeCancelled?: boolean
   /** Case-insensitive match on document number and party name snapshot. */
   search?: string
   /** Max rows to return. */

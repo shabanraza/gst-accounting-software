@@ -106,6 +106,32 @@ export async function reverseSalesSummary(
   })
 }
 
+export async function reversePurchaseSummary(
+  repository: DashboardSummaryRepository,
+  input: {
+    companyId: string
+    summaryDate: string
+    purchaseAmount: string
+    payableAmount: string
+    stockInQuantity: string
+  },
+) {
+  const current = await repository.get(input.companyId, input.summaryDate)
+
+  return repository.save({
+    ...current,
+    purchaseTotal: new Decimal(current.purchaseTotal)
+      .minus(input.purchaseAmount)
+      .toFixed(2),
+    payableTotal: new Decimal(current.payableTotal)
+      .minus(input.payableAmount)
+      .toFixed(2),
+    stockInQuantity: new Decimal(current.stockInQuantity)
+      .minus(input.stockInQuantity)
+      .toFixed(0),
+  })
+}
+
 export async function getDashboardSummary(
   repository: DashboardSummaryRepository,
   companyId: string,

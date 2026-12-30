@@ -389,3 +389,29 @@ export function createEmptyVoucherLines(
 ): Array<VoucherLineDraft> {
   return Array.from({ length: count }, () => emptyVoucherLine(defaultGodown))
 }
+
+/**
+ * The discount percent that gives back a saved line's discount. The stored
+ * percent has two decimals, too few when a bill discount was spread over it.
+ */
+export function exactDiscountPercent(line: {
+  quantity: string
+  rate: string
+  discountPercent: string
+  discountAmount: string
+}): string {
+  const gross = new Decimal(line.quantity).mul(line.rate)
+  const stored = new Decimal(line.discountPercent)
+  if (
+    gross.isZero() ||
+    gross.mul(stored).div(100).toFixed(2) ===
+      new Decimal(line.discountAmount).toFixed(2)
+  ) {
+    return stored.toString()
+  }
+  return new Decimal(line.discountAmount)
+    .div(gross)
+    .mul(100)
+    .toDecimalPlaces(8)
+    .toString()
+}
