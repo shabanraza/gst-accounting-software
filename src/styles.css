@@ -595,8 +595,8 @@ body {
     visibility: hidden;
   }
 
-  [data-print-root],
-  [data-print-root] * {
+  body [data-print-root],
+  body [data-print-root] * {
     visibility: visible;
   }
 

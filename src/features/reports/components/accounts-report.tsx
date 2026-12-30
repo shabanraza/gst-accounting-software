@@ -75,7 +75,9 @@ function words(value: string) {
 const accountRows = (
   rows: Array<{ accountId: string; name: string; amount: string }>,
 ): Array<ReportRow> =>
-  rows.map((row) => ({ id: row.accountId, name: row.name, amount: row.amount }))
+  rows
+    .filter((row) => Number(row.amount) !== 0)
+    .map((row) => ({ id: row.accountId, name: row.name, amount: row.amount }))
 
 function sumOf(rows: Array<ReportRow>, id: string) {
   return rows
@@ -218,7 +220,10 @@ function useSections(
       }
     }
     case 'trial-balance': {
-      const rows = trial.data?.map((row) => ({
+      const used = trial.data?.filter(
+        (row) => Number(row.debit) !== 0 || Number(row.credit) !== 0,
+      )
+      const rows = used?.map((row) => ({
         id: row.id,
         name: row.name,
         type: words(row.accountType),
@@ -369,6 +374,24 @@ export function AccountsReport({
     }
   })
 
+  // On screen the net profit is in the strip; a file or page needs it too.
+  const netProfit = figures.find((figure) => figure.label.startsWith('Net'))
+  const summary: Array<Section> =
+    netProfit && sections
+      ? [
+          {
+            rows: [],
+            total: {
+              name: netProfit.label,
+              amount: new Decimal(sections[0].total?.amount ?? 0)
+                .minus(sections[1].total?.amount ?? 0)
+                .abs()
+                .toFixed(2),
+            },
+          },
+        ]
+      : []
+
   const periodText =
     id === 'late-payments' || asOn
       ? `As on ${formatCell('date', endDate ?? today)}`
@@ -405,7 +428,7 @@ export function AccountsReport({
     <ReportFrame
       load={
         shown?.some((section) => section.rows.length > 0)
-          ? async () => ({ columns, sections: shown })
+          ? async () => ({ columns, sections: [...shown, ...summary] })
           : undefined
       }
       period={periodText}

@@ -16,7 +16,21 @@ import type { ReportColumn } from '#/features/reports/report-specs.ts'
 
 export type ReportSort = { by: string; dir: 'asc' | 'desc' }
 
-const MAIN_FIGURES = ['profit', 'total', 'amount', 'value']
+const MAIN_FIGURES = [
+  'profit',
+  'total',
+  'amount',
+  'quantityIn',
+  'quantityOut',
+  'value',
+]
+const SIDE_FIGURES = [
+  'balance',
+  'margin',
+  'closing',
+  'quantity',
+  'purchaseAmount',
+]
 const NAMES = ['partyName', 'itemName', 'name', 'category', 'mode', 'hsn']
 
 function toneClass(column: ReportColumn, value: string | null | undefined) {
@@ -59,14 +73,11 @@ function cardFor(columns: Array<ReportColumn>, row: ReportRow) {
     ) ??
     figures.find((column) => column.kind === 'money') ??
     figures.at(0)
-  const note = figures.find(
-    (column) =>
-      column !== main &&
-      column !== title &&
-      ['balance', 'net', 'quantity', 'margin', 'purchaseAmount'].includes(
-        column.id,
-      ),
-  )
+  const note = SIDE_FIGURES.map((id) =>
+    figures.find(
+      (column) => column.id === id && column !== main && column !== title,
+    ),
+  ).find(Boolean)
   const detail = columns
     .filter((column) => column !== title && !isNumber(column.kind))
     .map((column) => formatCell(column.kind, row[column.id]))

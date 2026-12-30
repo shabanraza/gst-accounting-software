@@ -107,17 +107,14 @@ export function ReportFrame({
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-x-hidden p-3 sm:gap-4 sm:p-4">
-      <div
-        className="flex min-w-0 flex-wrap items-center gap-2"
-        data-ui="chrome"
-      >
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
         <Button asChild size="icon-lg" variant="ghost">
           <Link to="/app/reports">
             <ArrowLeftIcon />
             <span className="sr-only">All reports</span>
           </Link>
         </Button>
-        <div className="flex min-w-0 flex-1 flex-col">
+        <div className="flex min-w-0 flex-1 flex-col" data-ui="chrome">
           <div className="flex min-w-0 items-center gap-1">
             <h1 className="truncate text-lg font-semibold tracking-tight sm:text-xl">
               {report.title}

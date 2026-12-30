@@ -6,7 +6,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
-import { PackageSearchIcon } from 'lucide-react'
+import { ArrowDownUpIcon, PackageSearchIcon } from 'lucide-react'
 
 import { ListToolbar } from '#/components/list-page/list-toolbar.tsx'
 import { PeriodFilter } from '#/components/list-page/period-filter.tsx'
@@ -41,7 +41,7 @@ import {
   searchPeriod,
 } from '#/features/reports/report-search.ts'
 import { KIND_LABELS, reportSpec } from '#/features/reports/report-specs.ts'
-import { formatCell } from '#/features/reports/report-table.ts'
+import { formatCell, isNumber } from '#/features/reports/report-table.ts'
 import { useDebouncedValue } from '#/hooks/use-debounced-value.ts'
 import { useTRPC } from '#/integrations/trpc/react.ts'
 import { indiaCalendarDate } from '#/lib/calendar-date.ts'
@@ -53,11 +53,21 @@ import type { SummaryFigure } from '#/components/list-page/summary-strip.tsx'
 import type { CatalogReport } from '#/features/reports/report-catalog.ts'
 import type { ReportRow } from '#/features/reports/report-engine.ts'
 import type { ReportSearch } from '#/features/reports/report-search.ts'
-import type { ReportFilter, ReportId } from '#/features/reports/report-specs.ts'
+import type {
+  CellKind,
+  ReportFilter,
+  ReportId,
+} from '#/features/reports/report-specs.ts'
 
 export type ReportSearchChange = (change: Partial<ReportSearch>) => void
 
 const ALL = '__all__'
+
+function sortWords(kind: CellKind, dir: 'asc' | 'desc') {
+  if (kind === 'date') return dir === 'asc' ? 'oldest first' : 'newest first'
+  if (isNumber(kind)) return dir === 'asc' ? 'low to high' : 'high to low'
+  return dir === 'asc' ? 'A to Z' : 'Z to A'
+}
 
 function FilterSelect({
   label,
@@ -445,6 +455,34 @@ export function TableReport({
                   }))}
               />
             </div>
+          ) : null}
+          {rows.length > 1 ? (
+            <Select
+              onValueChange={(value) => {
+                const [by, dir] = value.split(':')
+                onChange({ sort: by, dir: dir === 'asc' ? 'asc' : 'desc' })
+              }}
+              value={`${sort.by}:${sort.dir}`}
+            >
+              <SelectTrigger aria-label="Sort" className="md:hidden">
+                <ArrowDownUpIcon className="text-muted-foreground" />
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {spec.columns.flatMap((column) =>
+                    (['asc', 'desc'] as const).map((dir) => (
+                      <SelectItem
+                        key={`${column.id}:${dir}`}
+                        value={`${column.id}:${dir}`}
+                      >
+                        {column.label}, {sortWords(column.kind, dir)}
+                      </SelectItem>
+                    )),
+                  )}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
           ) : null}
           <ReportList
             columns={spec.columns}
