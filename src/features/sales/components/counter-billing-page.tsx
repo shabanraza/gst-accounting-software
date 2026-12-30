@@ -46,10 +46,7 @@ import {
   resolveStateCode,
 } from '#/features/accounting/voucher-math.ts'
 import { trackEvent } from '#/features/analytics/events.ts'
-import {
-  salesSeriesOptions,
-  uqcForUnit,
-} from '#/features/app-shell/data/india-masters.ts'
+import { uqcForUnit } from '#/features/app-shell/data/india-masters.ts'
 import { getFormErrorMessage } from '#/features/app-shell/form-error.ts'
 import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
 import {
@@ -70,6 +67,11 @@ import {
 } from '#/features/sales/components/counter-cart.tsx'
 import { CounterCustomerDialog } from '#/features/sales/components/counter-customer.tsx'
 import { PrintedReceipt } from '#/features/sales/components/counter-receipt.tsx'
+import {
+  repriceLines,
+  resolveSalePrice,
+} from '#/features/inventory/sale-price.ts'
+import { useCompanySettings } from '#/features/settings/use-company-settings.ts'
 import { CounterSearch } from '#/features/sales/components/counter-search.tsx'
 import { PaymentLines } from '#/features/sales/components/payment-lines.tsx'
 import {
@@ -136,6 +138,8 @@ function Counter({
   const itemsQuery = useItemsList()
   const partiesQuery = usePartiesList()
   const items = itemsQuery.data
+  const activeItems = items.filter((item) => item.isActive !== false)
+  const companySettings = useCompanySettings()
   const parties = partiesQuery.data
   const tracksImei = (itemId: string) =>
     Boolean(items.find((item) => item.id === itemId)?.tracksImei)
@@ -267,7 +271,17 @@ function Counter({
       ? (priceListQuery.data ?? []).map((entry) => [entry.itemId, entry.rate])
       : [],
   )
-  const rateFor = (item: ItemRecord) => listRates.get(item.id) ?? item.saleRate
+  const priceContext = (itemId: string, taxMode = settings.taxMode) => ({
+    // Without GST on the bill, a price that includes it is charged whole.
+    taxMode: chargesGst ? taxMode : ('inclusive' as const),
+    listRate: listRates.get(itemId),
+  })
+  const priceOf = (item: ItemRecord) =>
+    resolveSalePrice(item, '1', priceContext(item.id))
+  const itemById = (id: string) => items.find((item) => item.id === id)
+  /** Lines still at the item's own price follow their quantity. */
+  const reprice = (next: Array<VoucherLineDraft>) =>
+    repriceLines(bill.lines, next, itemById, (id) => priceContext(id))
 
   function lineFields(item: ItemRecord) {
     return {
@@ -277,14 +291,14 @@ function Counter({
       gstRate: item.gstRate,
       unit: item.baseUnit,
       uqc: uqcForUnit(item.baseUnit),
-      rate: rateFor(item),
+      ...priceOf(item),
       godownName: godown,
       imeis: [],
     }
   }
 
   function applyLines(next: Array<VoucherLineDraft>, lineKey: string) {
-    patchBill({ lines: next })
+    patchBill({ lines: reprice(next) })
     setSelectedKey(lineKey)
     setScanError(null)
     setSaveError(null)
@@ -292,7 +306,7 @@ function Counter({
 
   function scan(code: string, counter = state) {
     const result = scanIntoBill(counter, code, {
-      items,
+      items: activeItems,
       handsets,
       godownName: godown,
       lineFields,
@@ -352,11 +366,32 @@ function Counter({
     setSaveError(null)
     setState((current) =>
       patchCounterBill(current, bill.id, {
-        lines: bill.lines.map((line) =>
-          line.key === key ? { ...line, ...patch } : line,
+        lines: reprice(
+          bill.lines.map((line) =>
+            line.key === key ? { ...line, ...patch } : line,
+          ),
         ),
       }),
     )
+  }
+
+  /** A price that includes GST is taken apart when rates are without it. */
+  function changeSettings(next: CounterSettings) {
+    setSettings(next)
+    if (next.taxMode === settings.taxMode) return
+    setState((current) => ({
+      ...current,
+      bills: current.bills.map((entry) => ({
+        ...entry,
+        lines: repriceLines(
+          entry.lines,
+          entry.lines,
+          itemById,
+          (id) => priceContext(id),
+          (id) => priceContext(id, next.taxMode),
+        ),
+      })),
+    }))
   }
 
   function editLine(field: CartField) {
@@ -462,7 +497,7 @@ function Counter({
         ),
         placeOfSupply: supply.placeOfSupply,
         financialYearId: activeFinancialYearId,
-        series: salesSeriesOptions[0],
+        series: companySettings.prefixes.sales,
         invoiceDate: localToday(),
         paymentMode: 'credit',
         payments: paymentDraftInputs(total, bill.payments),
@@ -702,7 +737,7 @@ function Counter({
         </div>
         <CounterSettingsMenu
           chargesGst={Boolean(company.gstin?.trim())}
-          onChange={setSettings}
+          onChange={changeSettings}
           settings={settings}
         />
       </div>
@@ -713,7 +748,7 @@ function Counter({
             error={scanError}
             handsets={sellable}
             inputRef={scanRef}
-            items={items}
+            items={activeItems}
             onCreate={
               capabilities.includes('manage_inventory')
                 ? () => setItemCreateOpen(true)
@@ -722,7 +757,7 @@ function Counter({
             onPick={pickItem}
             onScan={scan}
             onTyping={() => setScanError(null)}
-            rateFor={rateFor}
+            rateFor={(item) => priceOf(item).rate}
             stockByItem={stockByItem}
           />
           <div className="flex min-h-0 flex-1 flex-col rounded-lg bg-card shadow-(--elevation-1)">

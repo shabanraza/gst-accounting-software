@@ -68,26 +68,37 @@ export function resolveSalePrice(
   }
 }
 
+type PricedLine = SalePrice & { key: string; itemId: string; quantity: string }
+
 /**
- * What changes on a sales line when its quantity does. A rate or discount
- * typed by hand is kept; only the item's own price follows the quantity.
+ * Bill lines after a change to them or to how rates are typed: each line still
+ * at its item's own price gets the price for its new quantity.
  */
-export function repriceForQuantity(
-  item: PricedItem,
-  line: SalePrice & { quantity: string },
-  quantity: string,
-  context: SalePriceContext,
-): Partial<SalePrice> {
-  const current = resolveSalePrice(item, line.quantity, context)
-  if (
-    line.rate !== current.rate ||
-    line.discountPercent !== current.discountPercent
-  ) {
-    return {}
-  }
-  const next = resolveSalePrice(item, quantity, context)
-  return next.rate === current.rate &&
-    next.discountPercent === current.discountPercent
-    ? {}
-    : next
+export function repriceLines<TLine extends PricedLine>(
+  before: ReadonlyArray<TLine>,
+  after: ReadonlyArray<TLine>,
+  itemOf: (itemId: string) => PricedItem | undefined,
+  contextOf: (itemId: string) => SalePriceContext,
+  nextContextOf = contextOf,
+): Array<TLine> {
+  const previous = new Map(before.map((line) => [line.key, line]))
+  return after.map((line) => {
+    const old = previous.get(line.key)
+    const item = itemOf(line.itemId)
+    if (!item || old?.itemId !== line.itemId) return line
+    const current = resolveSalePrice(item, old.quantity, contextOf(line.itemId))
+    const next = resolveSalePrice(
+      item,
+      line.quantity,
+      nextContextOf(line.itemId),
+    )
+    const isOwnPrice =
+      line.rate === current.rate &&
+      line.discountPercent === current.discountPercent
+    return isOwnPrice &&
+      (next.rate !== current.rate ||
+        next.discountPercent !== current.discountPercent)
+      ? { ...line, ...next }
+      : line
+  })
 }

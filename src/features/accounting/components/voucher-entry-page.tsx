@@ -90,6 +90,7 @@ import type {
 } from '#/features/accounting/voucher-math.ts'
 import { VoucherLinesGrid } from '#/features/accounting/components/voucher-lines-grid.tsx'
 import { VoucherPartyField } from '#/features/accounting/components/voucher-party-field.tsx'
+import { BillProfit } from '#/features/accounting/components/bill-profit.tsx'
 import { VoucherTotals } from '#/features/accounting/components/voucher-totals.tsx'
 import type { TotalRow } from '#/features/accounting/components/voucher-totals.tsx'
 import {
@@ -112,6 +113,11 @@ import { VoucherPreviewSheet } from '#/features/documents/components/voucher-pre
 import { useProductUpdatesPrompt } from '#/features/product-updates/use-product-updates-prompt.ts'
 import type { VoucherPreviewTarget } from '#/features/documents/components/voucher-preview-sheet.tsx'
 import { CreateItemDialog } from '#/features/inventory/components/create-item-dialog.tsx'
+import {
+  repriceLines,
+  resolveSalePrice,
+} from '#/features/inventory/sale-price.ts'
+import { useCompanySettings } from '#/features/settings/use-company-settings.ts'
 import { findItemByBarcode } from '#/features/inventory/barcode.ts'
 import { CreatePartyDialog } from '#/features/parties/components/create-party-dialog.tsx'
 import { useRecentParties } from '#/features/parties/components/recent-party-chips.tsx'
@@ -208,6 +214,17 @@ function sellableStock(
   return new Map([...stock].map(([id, left]) => [id, left.toString()]))
 }
 
+function isComposition(party: PartyRecord | null | undefined) {
+  return party?.gstType === 'composition'
+}
+
+function purchaseGstRate(
+  item: ItemRecord,
+  supplier: PartyRecord | null | undefined,
+) {
+  return isComposition(supplier) ? '0.00' : item.gstRate
+}
+
 const NEW_SERIES = '__new__'
 
 export function VoucherEntryPage(props: SalesVoucherProps) {
@@ -245,8 +262,8 @@ function VoucherEntryForm({
     godowns,
     isReady,
   } = useWorkspace()
+  const settings = useCompanySettings()
   const godownNames = godowns.map((entry) => entry.name)
-  const seriesOptions = isSales ? salesSeriesOptions : purchaseSeriesOptions
 
   const partiesQuery = usePartiesList()
   const itemsQuery = useItemsList()
@@ -292,7 +309,11 @@ function VoucherEntryForm({
     (unit) => !editBillId || unit.purchaseBillId !== editBillId,
   )
 
-  const [series, setSeries] = React.useState<string>(seriesOptions[0])
+  // Until one is chosen, the prefix set for the company applies.
+  const [chosenSeries, setSeries] = React.useState<string | null>(null)
+  const series =
+    chosenSeries ??
+    (isSales ? settings.prefixes.sales : purchaseSeriesOptions[0])
   const [customInvoiceNumber, setCustomInvoiceNumber] = React.useState('')
   const [addingSeries, setAddingSeries] = React.useState(false)
   const [seriesDraft, setSeriesDraft] = React.useState('')
@@ -327,7 +348,11 @@ function VoucherEntryForm({
   const [freight, setFreight] = React.useState('0.00')
   const [packing, setPacking] = React.useState('0.00')
   const [roundOffInput, setRoundOffInput] = React.useState('0.00')
-  const [roundOffMode, setRoundOffMode] = React.useState<RoundOffMode>('manual')
+  const [chosenRoundOff, setRoundOffMode] = React.useState<RoundOffMode | null>(
+    null,
+  )
+  const roundOffMode =
+    chosenRoundOff ?? (settings.roundOffTotals ? 'nearest' : 'manual')
   const [billDiscountInput, setBillDiscountInput] = React.useState('0.00')
   const [discountBeforeGst, setDiscountBeforeGst] = React.useState(false)
   const [billDiscountMode, setBillDiscountMode] =
@@ -494,7 +519,12 @@ function VoucherEntryForm({
     ),
     enabled: isSales,
   })
-  const salesSeriesChoices = seriesQuery.data ?? [...salesSeriesOptions]
+  const salesSeriesChoices = [
+    ...new Set([
+      settings.prefixes.sales,
+      ...(seriesQuery.data ?? salesSeriesOptions),
+    ]),
+  ]
 
   const loadedId = editInvoiceId ?? editBillId ?? copyId
   const editQuery = useQuery({
@@ -553,7 +583,7 @@ function VoucherEntryForm({
             ? replaced.customerId
             : replaced.supplierId),
       )
-      if (partyOfCopy?.paymentTermsDays) {
+      if (partyOfCopy?.paymentTermsDays && settings.useDueDates) {
         setDueDate(dueDateFromTerms(voucherDate, partyOfCopy.paymentTermsDays))
       }
     } else {
@@ -927,11 +957,39 @@ function VoucherEntryForm({
     return next
   }
 
+  function salePriceContext(itemId: string, rateMode = taxMode) {
+    return {
+      // Without GST on the bill, a price that includes it is charged whole.
+      taxMode: chargesGst ? rateMode : ('inclusive' as const),
+      listRate: activePriceListId ? priceListRates[itemId] : undefined,
+    }
+  }
+
+  /** Sales lines still at the item's own price follow their quantity. */
+  function reprice(
+    before: Array<VoucherLineDraft>,
+    after: Array<VoucherLineDraft>,
+    nextTaxMode = taxMode,
+  ) {
+    return isSales
+      ? repriceLines(
+          before,
+          after,
+          (id) => items.find((item) => item.id === id),
+          (id) => salePriceContext(id),
+          (id) => salePriceContext(id, nextTaxMode),
+        )
+      : after
+  }
+
   function updateLine(key: string, patch: Partial<VoucherLineDraft>) {
     setLines((current) =>
       ensureTrailingEmptyRows(
-        current.map((line) =>
-          line.key === key ? { ...line, ...patch } : line,
+        reprice(
+          current,
+          current.map((line) =>
+            line.key === key ? { ...line, ...patch } : line,
+          ),
         ),
       ),
     )
@@ -972,7 +1030,18 @@ function VoucherEntryForm({
     setPartyId(nextPartyId)
     if (nextParty) {
       applyPartySupply(nextParty.stateCode)
-      if (nextParty.paymentTermsDays > 0) {
+      // A composition supplier charges no GST.
+      if (!isSales && isComposition(nextParty) !== isComposition(party)) {
+        setLines((current) =>
+          current.map((line) => {
+            const item = items.find((entry) => entry.id === line.itemId)
+            return item
+              ? { ...line, gstRate: purchaseGstRate(item, nextParty) }
+              : line
+          }),
+        )
+      }
+      if (nextParty.paymentTermsDays > 0 && settings.useDueDates) {
         const due = new Date()
         due.setDate(due.getDate() + nextParty.paymentTermsDays)
         setDueDate(due.toISOString().slice(0, 10))
@@ -995,23 +1064,25 @@ function VoucherEntryForm({
     selectParty(createdParty.id, createdParty)
   }
 
-  function itemLineFields(item: ItemRecord) {
-    const listRate = activePriceListId ? priceListRates[item.id] : undefined
+  function itemLineFields(item: ItemRecord, quantity = '1') {
     return {
       itemId: item.id,
       itemName: item.name,
       hsnCode: item.hsnCode,
-      gstRate: item.gstRate,
+      gstRate: isSales ? item.gstRate : purchaseGstRate(item, party),
       unit: item.baseUnit,
       uqc: uqcForUnit(item.baseUnit),
-      rate: listRate ?? (isSales ? item.saleRate : item.purchaseRate),
+      ...(isSales
+        ? resolveSalePrice(item, quantity, salePriceContext(item.id))
+        : { rate: item.purchaseRate }),
       godownName: godown,
       imeis: [],
     }
   }
 
   function applyItemToLine(key: string, item: ItemRecord) {
-    updateLine(key, itemLineFields(item))
+    const line = lines.find((entry) => entry.key === key)
+    updateLine(key, itemLineFields(item, line?.quantity))
     if (!isSales && item.tracksImei) setHandsetEntry({ lineKey: key })
   }
 
@@ -1026,7 +1097,7 @@ function VoucherEntryForm({
     }
     // A scan of a phone already on the bill keeps the handsets chosen.
     const next = addScannedItem(lines, itemLineFields(item))
-    setLines(ensureTrailingEmptyRows(next))
+    setLines(ensureTrailingEmptyRows(reprice(lines, next)))
     if (!isSales && item.tracksImei) {
       const line = next.find((entry, index) => entry !== lines[index])
       if (line) setHandsetEntry({ lineKey: line.key })
@@ -1119,10 +1190,13 @@ function VoucherEntryForm({
       )
       if (existing) {
         const imeis = [...(existing.imeis ?? []), handset]
-        return current.map((line) =>
-          line === existing
-            ? { ...line, imeis, quantity: String(imeis.length) }
-            : line,
+        return reprice(
+          current,
+          current.map((line) =>
+            line === existing
+              ? { ...line, imeis, quantity: String(imeis.length) }
+              : line,
+          ),
         )
       }
       const added = addScannedItem(current, itemLineFields(item))
@@ -1366,7 +1440,10 @@ function VoucherEntryForm({
           billDate: voucherDate,
           dueDate: keepsDueDate
             ? replacedBill.dueDate
-            : dueDateFromTerms(voucherDate, party.paymentTermsDays),
+            : dueDateFromTerms(
+                voucherDate,
+                settings.useDueDates ? party.paymentTermsDays : 0,
+              ),
           replacesBillId: editBillId,
           poReference,
           transportMode,
@@ -1445,7 +1522,11 @@ function VoucherEntryForm({
     }
   }
 
-  const itemOptions = items.map((entry) => ({
+  const onBill = new Set(lines.map((line) => line.itemId))
+  const activeItems = items.filter(
+    (entry) => entry.isActive !== false || onBill.has(entry.id),
+  )
+  const itemOptions = activeItems.map((entry) => ({
     value: entry.id,
     label: entry.name,
     keywords: `${entry.hsnCode} ${entry.barcode ?? ''}`.trim(),
@@ -1588,7 +1669,9 @@ function VoucherEntryForm({
                     )}
                   </FormField>
                 ) : null}
-                {isSales && paymentMode === 'credit' ? (
+                {isSales &&
+                paymentMode === 'credit' &&
+                (settings.useDueDates || (isEditing && dueDate)) ? (
                   <FormField label="Due date">
                     {(control) => (
                       <DatePicker
@@ -1720,7 +1803,11 @@ function VoucherEntryForm({
                       Rates are
                     </span>
                     <Select
-                      onValueChange={(value) => setTaxMode(value as TaxMode)}
+                      onValueChange={(value) => {
+                        const next = value as TaxMode
+                        setTaxMode(next)
+                        setLines((current) => reprice(current, current, next))
+                      }}
                       value={taxMode}
                     >
                       <SelectTrigger className="w-full">
@@ -1957,6 +2044,7 @@ function VoucherEntryForm({
               region={region}
               reverseCharge={billIsReverseCharge}
               showsGst={showsGst}
+              showsLastPrices={settings.showLastPrices}
               stock={stock}
               taxMode={taxMode}
               tracksImei={tracksImei}
@@ -2099,13 +2187,23 @@ function VoucherEntryForm({
               quantity={formatTotalQuantity(lines)}
               rows={totalRows}
               footer={
-                takesPayment ? (
-                  <PaymentReceived
-                    drafts={payments}
-                    onChange={setPayments}
-                    total={totals.grandTotal}
-                  />
-                ) : null
+                <>
+                  {isSales && settings.showProfit ? (
+                    <BillProfit
+                      billDiscount={totals.billDiscountAmount}
+                      items={items}
+                      lines={computedLines}
+                      stock={stockQuery.data ?? []}
+                    />
+                  ) : null}
+                  {takesPayment ? (
+                    <PaymentReceived
+                      drafts={payments}
+                      onChange={setPayments}
+                      total={totals.grandTotal}
+                    />
+                  ) : null}
+                </>
               }
             >
               <AmountField
@@ -2149,7 +2247,11 @@ function VoucherEntryForm({
                     size="sm"
                     spacing={0}
                     type="single"
-                    value={roundOffMode === 'manual' ? '' : roundOffMode}
+                    value={
+                      roundOffMode === 'down' || roundOffMode === 'up'
+                        ? roundOffMode
+                        : ''
+                    }
                     variant="outline"
                   >
                     <ToggleGroupItem aria-label="Round down" value="down">

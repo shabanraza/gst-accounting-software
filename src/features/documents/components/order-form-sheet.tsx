@@ -1,3 +1,4 @@
+import Decimal from 'decimal.js'
 import * as React from 'react'
 import { PlusIcon, Trash2Icon } from 'lucide-react'
 
@@ -28,6 +29,7 @@ import {
 import type { OrderLineDraft } from '#/features/documents/order-draft.ts'
 import { CreateItemDialog } from '#/features/inventory/components/create-item-dialog.tsx'
 import type { ItemRecord } from '#/features/inventory/item-service.ts'
+import { resolveSalePrice } from '#/features/inventory/sale-price.ts'
 import {
   useItemsList,
   usePartiesList,
@@ -42,6 +44,17 @@ export type OrderFormValues = {
   date: string
   narration: string
   lines: Array<{ item: ItemRecord; quantity: string; rate: string }>
+}
+
+/** Order lines have no discount column, so the rate is what is charged. */
+function orderRate(item: ItemRecord, quantity: string) {
+  const { rate, discountPercent } = resolveSalePrice(item, quantity, {
+    taxMode: 'exclusive',
+  })
+  return new Decimal(rate || '0')
+    .mul(new Decimal(100).minus(discountPercent))
+    .div(100)
+    .toFixed(2)
 }
 
 const emptyLine = (): OrderLineDraft => ({
@@ -93,10 +106,27 @@ export function OrderFormSheet({
     )
   }
 
+  /** A rate not typed by hand follows the quantity. */
+  function changeQuantity(line: OrderLineDraft, quantity: string) {
+    const item = items.find((entry) => entry.id === line.itemId)
+    const followsItem =
+      partyKind === 'customer' &&
+      item &&
+      line.rate === orderRate(item, line.quantity)
+    updateLine(line.key, {
+      quantity,
+      ...(followsItem ? { rate: orderRate(item, quantity) } : {}),
+    })
+  }
+
   function pickItem(key: string, item: ItemRecord) {
+    const quantity = lines.find((line) => line.key === key)?.quantity ?? '1'
     updateLine(key, {
       itemId: item.id,
-      rate: partyKind === 'customer' ? item.saleRate : item.purchaseRate,
+      rate:
+        partyKind === 'customer'
+          ? orderRate(item, quantity)
+          : item.purchaseRate,
     })
     requestAnimationFrame(() =>
       formRef.current
@@ -239,11 +269,17 @@ export function OrderFormSheet({
                           const picked = items.find((entry) => entry.id === id)
                           if (picked) pickItem(line.key, picked)
                         }}
-                        options={items.map((entry) => ({
-                          value: entry.id,
-                          label: entry.name,
-                          keywords: `${entry.hsnCode} ${entry.barcode ?? ''}`,
-                        }))}
+                        options={items
+                          .filter(
+                            (entry) =>
+                              entry.isActive !== false ||
+                              entry.id === line.itemId,
+                          )
+                          .map((entry) => ({
+                            value: entry.id,
+                            label: entry.name,
+                            keywords: `${entry.hsnCode} ${entry.barcode ?? ''}`,
+                          }))}
                         placeholder="Select item"
                         title="Select item"
                         value={line.itemId}
@@ -270,7 +306,7 @@ export function OrderFormSheet({
                         data-quantity={line.key}
                         inputMode="decimal"
                         onChange={(event) =>
-                          updateLine(line.key, { quantity: event.target.value })
+                          changeQuantity(line, event.target.value)
                         }
                         value={line.quantity}
                       />

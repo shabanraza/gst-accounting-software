@@ -47,6 +47,7 @@ type VoucherLinesGridProps = {
   region: SupplyRegion
   taxMode: TaxMode
   reverseCharge: boolean
+  showsLastPrices: boolean
   companyId: string | null | undefined
   partyId: string
   tracksImei: (itemId: string) => boolean
@@ -175,7 +176,7 @@ function useLineParts(props: VoucherLinesGridProps) {
           </span>
         ) : null}
         {line.hsnCode ? <span>HSN {line.hsnCode}</span> : null}
-        {props.companyId ? (
+        {props.companyId && props.showsLastPrices ? (
           <ItemPricesPopover
             companyId={props.companyId}
             itemId={line.itemId}

@@ -301,7 +301,7 @@ export function dueDateFromTerms(billDate: string, creditDays: number): string {
   return due.toISOString().slice(0, 10)
 }
 
-export type RoundOffMode = 'manual' | 'down' | 'up'
+export type RoundOffMode = 'manual' | 'down' | 'up' | 'nearest'
 
 /** The round off that brings `total` to a whole rupee, or the amount typed. */
 export function resolveRoundOff(
@@ -311,7 +311,12 @@ export function resolveRoundOff(
 ): string {
   if (mode === 'manual') return input
   const amount = money(total)
-  const whole = mode === 'down' ? amount.floor() : amount.ceil()
+  const whole =
+    mode === 'nearest'
+      ? amount.toDecimalPlaces(0, Decimal.ROUND_HALF_UP)
+      : mode === 'down'
+        ? amount.floor()
+        : amount.ceil()
   return format(whole.minus(amount))
 }
 

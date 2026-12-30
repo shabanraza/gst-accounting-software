@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 
 import {
   isWholesaleQuantity,
-  repriceForQuantity,
+  repriceLines,
   resolveSalePrice,
 } from '#/features/inventory/sale-price.ts'
 
@@ -52,22 +52,49 @@ describe('sale price', () => {
     ).toBe('118.00')
   })
 
+  const line = {
+    key: 'a',
+    itemId: 'soap',
+    quantity: '1',
+    rate: '100.00',
+    discountPercent: '5',
+  }
+  const itemOf = (id: string) => (id === 'soap' ? item : undefined)
+  const reprice = (before: typeof line, after: typeof line) =>
+    repriceLines([before], [after], itemOf, () => exclusive)[0]
+
   test('the rate follows the quantity both ways', () => {
-    const line = { quantity: '1', rate: '100.00', discountPercent: '5' }
-    const up = repriceForQuantity(item, line, '12', exclusive)
-    expect(up).toEqual({ rate: '80.00', discountPercent: '0' })
-    expect(
-      repriceForQuantity(
-        item,
-        { ...line, ...up, quantity: '12' },
-        '2',
-        exclusive,
-      ),
-    ).toEqual({ rate: '100.00', discountPercent: '5' })
+    const many = reprice(line, { ...line, quantity: '12' })
+    expect(many).toMatchObject({ rate: '80.00', discountPercent: '0' })
+    expect(reprice(many, { ...many, quantity: '2' })).toMatchObject({
+      rate: '100.00',
+      discountPercent: '5',
+    })
   })
 
   test('a rate typed by hand is never replaced', () => {
-    const line = { quantity: '1', rate: '95', discountPercent: '5' }
-    expect(repriceForQuantity(item, line, '12', exclusive)).toEqual({})
+    const typed = { ...line, rate: '95' }
+    expect(reprice(line, typed)).toEqual(typed)
+    expect(reprice(typed, { ...typed, quantity: '12' }).rate).toBe('95')
+  })
+
+  test('an item just picked or unknown keeps the rate it came with', () => {
+    const picked = { ...line, quantity: '12' }
+    expect(reprice({ ...line, itemId: '' }, picked)).toEqual(picked)
+    const gone = { ...line, itemId: 'gone', quantity: '12' }
+    expect(reprice({ ...gone, quantity: '1' }, gone)).toEqual(gone)
+  })
+
+  test('a price that includes GST follows how rates are typed', () => {
+    const inclusive = { ...item, saleRate: '118.00', saleRateInclusive: true }
+    expect(
+      repriceLines(
+        [line],
+        [line],
+        () => inclusive,
+        () => exclusive,
+        () => ({ taxMode: 'inclusive' }),
+      )[0].rate,
+    ).toBe('118.00')
   })
 })
