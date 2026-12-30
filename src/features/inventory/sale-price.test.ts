@@ -78,6 +78,18 @@ describe('sale price', () => {
     expect(reprice(typed, { ...typed, quantity: '12' }).rate).toBe('95')
   })
 
+  test('a discount typed in rupees is never replaced', () => {
+    const rupees = { ...line, discountMode: 'amount' as const }
+    expect(
+      repriceLines(
+        [rupees],
+        [{ ...rupees, quantity: '12' }],
+        itemOf,
+        () => exclusive,
+      )[0],
+    ).toMatchObject({ rate: '100.00', discountPercent: '5' })
+  })
+
   test('an item just picked or unknown keeps the rate it came with', () => {
     const picked = { ...line, quantity: '12' }
     expect(reprice({ ...line, itemId: '' }, picked)).toEqual(picked)

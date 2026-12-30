@@ -4,7 +4,7 @@ const DEFAULT_WIDTHS = {
   qty: 72,
   unit: 76,
   rate: 96,
-  disc: 44,
+  disc: 92,
   // Fits ₹99,99,99,999.99.
   taxable: 136,
   gst: 136,

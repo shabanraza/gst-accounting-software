@@ -12,7 +12,6 @@ import { Card, CardContent } from '#/components/ui/card.tsx'
 import { CountUpNumber } from '#/components/ui/count-up.tsx'
 import { Skeleton } from '#/components/ui/skeleton.tsx'
 import { moneyTone } from '#/features/dashboard/money-tone.ts'
-import { computeNetPosition } from '#/features/dashboard/net-position.ts'
 import { periodChangeBadgeIntent } from '#/lib/badge-intent.ts'
 import { formatInr } from '#/lib/format-inr.ts'
 import { cn } from '#/lib/utils.ts'
@@ -72,13 +71,15 @@ function TileCard({ tile }: { tile: Tile }) {
 }
 
 /**
- * The four numbers an owner checks first: what they sold, what they are owed,
- * what they owe and what they hold. Each opens the screen behind it.
+ * The four numbers an owner checks first: what they are owed, what they owe,
+ * what they sold and what came in. Each opens the screen behind it.
  */
 export function MoneyTiles({
   snapshot,
   sales,
+  isToday,
 }: {
+  isToday: boolean
   snapshot: OwnerDashboardSnapshot | undefined
   sales: MonthFigure | undefined
 }) {
@@ -104,29 +105,8 @@ export function MoneyTiles({
 
   const tiles: Array<Tile> = [
     {
-      key: 'sales',
-      label: 'Sales this month',
-      icon: TrendingUpIcon,
-      iconTone: 'var(--money-in)',
-      value: snapshot.monthCompare.current.salesTotal,
-      toneClassName: 'text-foreground',
-      to: '/app/sales',
-      footer: sales?.change ? (
-        <span className="flex min-w-0 items-center gap-1.5">
-          <Badge variant={periodChangeBadgeIntent(sales.change)}>
-            {sales.change.label}
-          </Badge>
-          <span className={footerClassName}>vs last month</span>
-        </span>
-      ) : (
-        <span className={footerClassName}>
-          {snapshot.monthCompare.currentLabel}
-        </span>
-      ),
-    },
-    {
       key: 'receivable',
-      label: 'To collect',
+      label: "You'll get",
       icon: HandCoinsIcon,
       iconTone: 'var(--money-in)',
       value: balances.receivableTotal,
@@ -144,7 +124,7 @@ export function MoneyTiles({
     },
     {
       key: 'payable',
-      label: 'To pay',
+      label: "You'll give",
       icon: ReceiptIndianRupeeIcon,
       iconTone: 'var(--money-out)',
       value: balances.payableTotal,
@@ -161,16 +141,40 @@ export function MoneyTiles({
         ),
     },
     {
+      key: 'sales',
+      label: isToday ? "Today's sale" : 'Sale on this day',
+      icon: TrendingUpIcon,
+      iconTone: 'var(--money-in)',
+      value: snapshot.today.salesTotal,
+      toneClassName: 'text-foreground',
+      to: '/app/sales',
+      footer: (
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className={footerClassName}>
+            This month {formatInr(snapshot.monthCompare.current.salesTotal)}
+          </span>
+          {sales?.change ? (
+            <Badge
+              className="max-sm:hidden"
+              variant={periodChangeBadgeIntent(sales.change)}
+            >
+              {sales.change.label}
+            </Badge>
+          ) : null}
+        </span>
+      ),
+    },
+    {
       key: 'cash',
-      label: 'Cash and bank',
+      label: isToday ? 'Received today' : 'Received on this day',
       icon: LandmarkIcon,
       iconTone: 'var(--banking)',
-      value: balances.cashBankBalance,
+      value: snapshot.today.moneyIn,
       toneClassName: 'text-foreground',
-      to: '/app/reports',
+      to: '/app/payments',
       footer: (
         <span className={footerClassName}>
-          Net position {formatInr(computeNetPosition(balances))}
+          Cash and bank {formatInr(balances.cashBankBalance)}
         </span>
       ),
     },

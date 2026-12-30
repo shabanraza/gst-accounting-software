@@ -28,6 +28,12 @@ import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
 import { OrderFormSheet } from '#/features/documents/components/order-form-sheet.tsx'
 import type { OrderFormValues } from '#/features/documents/components/order-form-sheet.tsx'
 import { OrderViewSheet } from '#/features/documents/components/order-view-sheet.tsx'
+import { buildOrderPrintDocument } from '#/features/documents/order-print-service.ts'
+import {
+  toPrintCompany,
+  toPrintParty,
+} from '#/features/documents/voucher-print-mappers.ts'
+import { useItemsList } from '#/features/masters/use-master-data.ts'
 import { filterOrders, sumAmounts } from '#/features/documents/order-list.ts'
 import { ReceiveGoodsDialog } from '#/features/purchases/components/receive-goods-dialog.tsx'
 import type { PurchaseOrderRecord } from '#/features/purchases/purchase-order-service.ts'
@@ -55,7 +61,7 @@ const tabs: Array<{ value: OrderTab; label: string }> = [
 export function PurchaseOrdersPanel() {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
-  const { activeFinancialYearId, companyId, isReady } = useWorkspace()
+  const { activeFinancialYearId, company, companyId, isReady } = useWorkspace()
   const [creating, setCreating] = React.useState(false)
   const [receiveId, setReceiveId] = React.useState<string | null>(null)
   const [cancelTarget, setCancelTarget] =
@@ -87,6 +93,22 @@ export function PurchaseOrdersPanel() {
   )
   const open = rows.filter((row) => row.status === 'open')
   const viewed = orders.find((row) => row.id === viewId)
+
+  const items = useItemsList().data
+  const paper = (row: PurchaseOrderRecord) => {
+    const party = partiesQuery.data?.find(
+      (entry) => entry.id === row.supplierId,
+    )
+    return company && party
+      ? buildOrderPrintDocument({
+          type: 'purchase_order',
+          order: { ...row, number: row.orderNumber, date: row.orderDate },
+          company: toPrintCompany(company),
+          party: toPrintParty(party),
+          hsnCode: (id) => items.find((item) => item.id === id)?.hsnCode ?? '',
+        })
+      : undefined
+  }
 
   const status = (row: PurchaseOrderRecord) => (
     <Badge
@@ -127,13 +149,15 @@ export function PurchaseOrdersPanel() {
         financialYearId: activeFinancialYearId ?? undefined,
         orderDate: values.date,
         narration: values.narration || undefined,
-        lines: values.lines.map(({ item, quantity, rate }) => ({
+        dueDate: values.dueDate,
+        lines: values.lines.map(({ item, quantity, rate, gstRate, note }) => ({
+          quantity,
+          rate,
+          gstRate,
+          note,
           itemId: item.id,
           description: item.name,
-          quantity,
           unit: item.baseUnit,
-          rate,
-          gstRate: item.gstRate,
         })),
       })
       await refresh()
@@ -257,6 +281,7 @@ export function PurchaseOrdersPanel() {
                 narration: viewed.narration,
                 totalAmount: viewed.totalAmount,
                 lines: viewed.lines,
+                document: paper(viewed),
                 primary:
                   viewed.status === 'open' ? (
                     <Button
@@ -276,8 +301,8 @@ export function PurchaseOrdersPanel() {
         <OrderFormSheet
           onClose={() => setCreating(false)}
           onSave={save}
-          partyKind="supplier"
           saving={createOrder.isPending}
+          type="purchase_order"
           title="New purchase order"
         />
       ) : null}

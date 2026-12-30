@@ -1,4 +1,4 @@
-import { stateLabel } from '#/features/documents/gst-invoice-format.ts'
+import { formatIndianDate, stateLabel } from '#/features/documents/gst-invoice-format.ts'
 
 import type { VoucherPrintDocument } from '#/features/documents/voucher-print-types.ts'
 
@@ -91,4 +91,19 @@ export function PartyAddressBlock({
       ) : null}
     </div>
   )
+}
+
+/** The name of the document's number: an invoice's unless it says otherwise. */
+export function numberLabel(document: VoucherPrintDocument) {
+  return document.order?.numberLabel ?? 'Invoice No.'
+}
+
+/** The second date of a document, with its name. */
+export function dueDateLine(document: VoucherPrintDocument) {
+  const date =
+    document.dueDate || (document.order ? '' : document.documentDate)
+  return {
+    label: document.order?.dueLabel ?? 'Due Date',
+    value: date ? formatIndianDate(date) : '—',
+  }
 }

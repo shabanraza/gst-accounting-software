@@ -276,3 +276,48 @@ describe('buildSalesInvoiceDraftFromDocument', () => {
     expect(updated.convertedToInvoiceId).toBe('invoice-1')
   })
 })
+
+test('a quotation keeps its GST, discount, note and validity for the sale', async () => {
+  const repository = new InMemorySalesDocumentRepository()
+  const items = new InMemoryItemRepository()
+  const item = await createItem(items, {
+    companyId: 'company-1',
+    name: 'Cotton Fabric',
+    hsnCode: '5208',
+    gstRate: '5.00',
+    baseUnit: 'meter',
+    purchaseRate: '80.00',
+    saleRate: '120.00',
+    tracksInventory: true,
+  })
+  const document = await createSalesDocument(
+    repository,
+    sequences,
+    quotationInput({
+      dueDate: '2026-07-31',
+      lines: [
+        {
+          itemId: item.id,
+          description: 'Cotton Fabric',
+          quantity: '10',
+          unit: 'meter',
+          rate: '100',
+          gstRate: '5.00',
+          discountPercent: '10',
+          note: 'Blue',
+        },
+      ],
+    }),
+  )
+  expect(document).toMatchObject({
+    dueDate: '2026-07-31',
+    totalAmount: '945.00',
+  })
+  const draft = await buildSalesInvoiceDraftFromDocument(
+    repository,
+    items,
+    'company-1',
+    document.id,
+  )
+  expect(draft.lines[0]).toMatchObject({ discountPercent: '10', note: 'Blue' })
+})

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { suppliedQuantity } from '#/features/documents/bill-line-extras.ts'
 import { imeisSchema } from '#/features/inventory/imei.ts'
 import { amountSchema } from '#/lib/amount-schema.ts'
 
@@ -40,6 +41,8 @@ const lineSchema = z.object({
   discountPercent: z.string().optional(),
   godownName: z.string().nullable().optional(),
   imeis: imeisSchema,
+  note: z.string().max(500).optional(),
+  freeQuantity: z.string().max(20).optional(),
 })
 
 const optionalStateCodeSchema = z.preprocess(
@@ -135,7 +138,7 @@ async function postBillWithEffects(
     purchaseAmount: bill.totalAmount,
     payableAmount: bill.outstandingAmount,
     stockInQuantity: bill.lines
-      .reduce((sum, line) => sum + Number(line.quantity), 0)
+      .reduce((sum, line) => sum + Number(suppliedQuantity(line)), 0)
       .toFixed(0),
   })
   await recordBillEvent(tx, bill, 'posted', actorUserId)

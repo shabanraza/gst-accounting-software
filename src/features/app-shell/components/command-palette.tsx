@@ -72,22 +72,39 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
     enabled: Boolean(companyId) && isReady,
   })
 
-  const parties = partiesQuery.data ?? []
-  const items = itemsQuery.data ?? []
+  const [search, setSearch] = React.useState('')
+  // Match over the whole list first: only a few are shown at a time.
+  const matching = <T extends { name: string }>(rows: Array<T> | undefined) =>
+    (rows ?? [])
+      .filter((row) =>
+        row.name.toLowerCase().includes(search.trim().toLowerCase()),
+      )
+      .slice(0, 8)
+  const parties = matching(partiesQuery.data)
+  const items = matching(itemsQuery.data)
+
+  function close() {
+    onOpenChange(false)
+    setSearch('')
+  }
 
   function go(to: AppNavItem['path']) {
-    onOpenChange(false)
+    close()
     void navigate({ to })
   }
 
   function create({ to, search }: Pick<NavCreateAction, 'to' | 'search'>) {
-    onOpenChange(false)
+    close()
     void navigate({ to, search })
   }
 
   return (
     <CommandDialog onOpenChange={onOpenChange} open={open}>
-      <CommandInput placeholder="Search actions, pages, parties, items…" />
+      <CommandInput
+        onValueChange={setSearch}
+        placeholder="Search pages, customers, items…"
+        value={search}
+      />
       <CommandList>
         <CommandEmpty>No results found.</CommandEmpty>
         <CommandGroup heading="Quick create">
@@ -122,7 +139,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
           <>
             <CommandSeparator />
             <CommandGroup heading="Customers & suppliers">
-              {parties.slice(0, 8).map((party) => (
+              {parties.map((party) => (
                 <CommandItem
                   key={party.id}
                   onSelect={() => go('/app/masters/parties')}
@@ -138,7 +155,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
           <>
             <CommandSeparator />
             <CommandGroup heading="Items">
-              {items.slice(0, 8).map((item) => (
+              {items.map((item) => (
                 <CommandItem
                   key={item.id}
                   onSelect={() => go('/app/masters/items')}

@@ -9,6 +9,7 @@ import {
 import {
   ChevronDownIcon,
   FileTextIcon,
+  MessageCircleIcon,
   ReceiptIndianRupeeIcon,
   TruckIcon,
 } from 'lucide-react'
@@ -34,6 +35,13 @@ import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
 import { OrderFormSheet } from '#/features/documents/components/order-form-sheet.tsx'
 import type { OrderFormValues } from '#/features/documents/components/order-form-sheet.tsx'
 import { OrderViewSheet } from '#/features/documents/components/order-view-sheet.tsx'
+import { buildOrderPrintDocument } from '#/features/documents/order-print-service.ts'
+import {
+  toPrintCompany,
+  toPrintParty,
+} from '#/features/documents/voucher-print-mappers.ts'
+import { useItemsList } from '#/features/masters/use-master-data.ts'
+import { whatsappNumber } from '#/features/dashboard/payment-reminder.ts'
 import { filterOrders, sumAmounts } from '#/features/documents/order-list.ts'
 import { EWayBillDialog } from '#/features/eway-bill/components/eway-bill-dialog.tsx'
 import type { EWayBillTarget } from '#/features/eway-bill/components/eway-bill-dialog.tsx'
@@ -65,7 +73,7 @@ export function SalesDocumentsPanel() {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
-  const { activeFinancialYearId, companyId, isReady } = useWorkspace()
+  const { activeFinancialYearId, company, companyId, isReady } = useWorkspace()
   const [eWayBillTarget, setEWayBillTarget] =
     React.useState<EWayBillTarget | null>(null)
   const [creating, setCreating] = React.useState<SalesDocumentType | null>(null)
@@ -96,6 +104,22 @@ export function SalesDocumentsPanel() {
   const open = rows.filter((row) => row.status === 'open')
   const viewed = documents.find((row) => row.id === viewId)
 
+  const items = useItemsList().data
+  const paper = (row: SalesDocumentRecord) => {
+    const party = partiesQuery.data?.find(
+      (entry) => entry.id === row.customerId,
+    )
+    return company && party
+      ? buildOrderPrintDocument({
+          type: row.documentType,
+          order: { ...row, number: row.documentNumber, date: row.documentDate },
+          company: toPrintCompany(company),
+          party: toPrintParty(party),
+          hsnCode: (id) => items.find((item) => item.id === id)?.hsnCode ?? '',
+        })
+      : undefined
+  }
+
   const status = (row: SalesDocumentRecord) => (
     <Badge variant={documentStatusBadgeIntent(row.status)}>
       {row.status === 'open' ? 'Open' : 'Sale made'}
@@ -122,6 +146,22 @@ export function SalesDocumentsPanel() {
             search: { view: row.convertedToInvoiceId ?? undefined },
           }),
       },
+    {
+      label: 'Send on WhatsApp',
+      icon: MessageCircleIcon,
+      onSelect: () => {
+        const phone = whatsappNumber(
+          partiesQuery.data?.find((party) => party.id === row.customerId)
+            ?.contactPhone,
+        )
+        const text = `${typeLabels[row.documentType]} ${row.documentNumber} from ${company?.tradeName || company?.legalName || ''} for ${formatInr(row.totalAmount)}, dated ${formatMediumDate(row.documentDate)}.`
+        window.open(
+          `https://wa.me/${phone ?? ''}?text=${encodeURIComponent(text)}`,
+          '_blank',
+          'noopener,noreferrer',
+        )
+      },
+    },
     row.documentType === 'delivery_challan' && {
       label: 'E-way bill',
       icon: TruckIcon,
@@ -145,12 +185,12 @@ export function SalesDocumentsPanel() {
         documentDate: values.date,
         customerId: values.partyId,
         narration: values.narration || undefined,
-        lines: values.lines.map(({ item, quantity, rate }) => ({
+        dueDate: values.dueDate,
+        lines: values.lines.map(({ item, ...line }) => ({
+          ...line,
           itemId: item.id,
           description: item.name,
-          quantity,
           unit: item.baseUnit,
-          rate,
         })),
       })
       await queryClient.invalidateQueries({
@@ -286,6 +326,7 @@ export function SalesDocumentsPanel() {
                 narration: viewed.narration,
                 totalAmount: viewed.totalAmount,
                 lines: viewed.lines,
+                document: paper(viewed),
                 primary:
                   viewed.status === 'open' ? (
                     <Button onClick={() => convert(viewed)} type="button">
@@ -303,8 +344,8 @@ export function SalesDocumentsPanel() {
           key={creating}
           onClose={() => setCreating(null)}
           onSave={save}
-          partyKind="customer"
           saving={createDocument.isPending}
+          type={creating}
           title={`New ${typeLabels[creating].toLowerCase()}`}
         />
       ) : null}

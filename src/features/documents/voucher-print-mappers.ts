@@ -4,6 +4,7 @@ import {
 } from '#/features/parties/party-address.ts'
 
 import type { CompanyRecord } from '#/features/companies/company-service.ts'
+import type { InvoicePartySnapshot } from '#/features/gst/tax-invoice-compliance.ts'
 import type { PartyRecord } from '#/features/parties/party-service.ts'
 import type {
   VoucherPrintCompanyInfo,
@@ -46,5 +47,23 @@ export function toPrintParty(party: PartyRecord): VoucherPrintPartyInfo {
     shippingAddress: resolvePartyShippingAddress(party),
     contactPhone: party.contactPhone,
     contactEmail: party.contactEmail,
+  }
+}
+
+/** The party with the phone and addresses the bill was made with. */
+export function printedParty(
+  party: VoucherPrintPartyInfo,
+  bill: Pick<
+    InvoicePartySnapshot,
+    | 'partyPhoneSnapshot'
+    | 'partyBillingAddressSnapshot'
+    | 'partyShippingAddressSnapshot'
+  >,
+): VoucherPrintPartyInfo {
+  return {
+    ...party,
+    contactPhone: bill.partyPhoneSnapshot || party.contactPhone,
+    billingAddress: bill.partyBillingAddressSnapshot || party.billingAddress,
+    shippingAddress: bill.partyShippingAddressSnapshot || party.shippingAddress,
   }
 }

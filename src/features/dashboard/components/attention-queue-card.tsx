@@ -140,7 +140,7 @@ function rowActions(item: AttentionItem, companyName: string): Array<RowAction> 
         ...(reminder
           ? [{ label: 'Remind', href: reminder, icon: MessageCircleIcon }]
           : []),
-        { label: 'Receipt', to: '/app/payments', search: { mode: 'receipts' } },
+        { label: 'Receive', to: '/app/payments', search: { mode: 'receipts' } },
       ]
     }
     case 'overdue-payable':

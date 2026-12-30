@@ -108,4 +108,6 @@ export type VoucherPrintDocument = {
   outstandingAmount: string
   /** `upi://pay` link for the amount still due; absent when nothing is payable. */
   upiUri?: string
+  /** Set on quotations and orders, which are not payable. */
+  order?: { numberLabel: string; dueLabel: string }
 }

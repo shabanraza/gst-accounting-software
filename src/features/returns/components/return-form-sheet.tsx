@@ -62,6 +62,7 @@ export function ReturnFormSheet({
   >({})
   const [pickerItemId, setPickerItemId] = React.useState<string | null>(null)
   const [returnDate, setReturnDate] = React.useState(() => localCalendarDate())
+  const [reason, setReason] = React.useState('')
   const [tried, setTried] = React.useState(false)
 
   const list = companyId && isReady ? { companyId } : skipToken
@@ -198,7 +199,7 @@ export function ReturnFormSheet({
     new Decimal(0),
   )
 
-  const guard = useLeaveGuard(returning.length > 0)
+  const guard = useLeaveGuard(returning.length > 0 || reason !== '')
   const saleReturn = useMutation(trpc.returns.postSalesReturn.mutationOptions())
   const purchaseReturn = useMutation(
     trpc.returns.postPurchaseReturn.mutationOptions(),
@@ -236,6 +237,7 @@ export function ReturnFormSheet({
           customerStateCode: partyStateCode,
           salesInvoiceId: sale.id,
           returnDate,
+          reason,
           salesAccountId: ledger.sales,
           outputGstAccountId: ledger.output_gst,
           receivableAccountId: ledger.customer_receivable,
@@ -256,6 +258,7 @@ export function ReturnFormSheet({
           supplierStateCode: partyStateCode,
           purchaseBillId: bill.id,
           returnDate,
+          reason,
           purchaseAccountId: ledger.purchase,
           inputGstAccountId: ledger.input_gst,
           payableAccountId: ledger.supplier_payable,
@@ -418,6 +421,19 @@ export function ReturnFormSheet({
                   )
                 })}
               </ul>
+            ) : null}
+            {rows.length > 0 ? (
+              <FormField label="Reason">
+                {(control) => (
+                  <Input
+                    {...control}
+                    maxLength={200}
+                    onChange={(event) => setReason(event.target.value)}
+                    placeholder="Damaged, wrong item"
+                    value={reason}
+                  />
+                )}
+              </FormField>
             ) : null}
           </form>
           <SheetFooter className="flex-row items-center justify-between gap-3 border-t px-4 py-3 sm:px-6">

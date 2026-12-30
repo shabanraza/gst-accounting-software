@@ -181,7 +181,7 @@ describe('createRecurringInvoice', () => {
           quantity: '1',
           rate: '1000.00',
           gstRate: '18.00',
-          discountPercent: '0.00',
+          discountPercent: '0',
           godownName: 'Main',
         },
       ],

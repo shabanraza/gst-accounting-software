@@ -18,10 +18,12 @@ import { Skeleton } from '#/components/ui/skeleton.tsx'
 import { QuickActionsBar } from '#/features/app-shell/components/quick-actions.tsx'
 import { WorkspacePage } from '#/features/app-shell/components/workspace-page.tsx'
 import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
-import { ActivityCard } from '#/features/dashboard/components/activity-card.tsx'
 import { AttentionQueueCard } from '#/features/dashboard/components/attention-queue-card.tsx'
 import { GstMonthCard } from '#/features/dashboard/components/gst-month-card.tsx'
+import { LowStockCard } from '#/features/dashboard/components/low-stock-card.tsx'
 import { MoneyTiles } from '#/features/dashboard/components/money-tiles.tsx'
+import { OverdueByAgeCard } from '#/features/dashboard/components/overdue-by-age-card.tsx'
+import { RecentDocumentsCard } from '#/features/dashboard/components/recent-documents-card.tsx'
 import { SetupChecklistCard } from '#/features/dashboard/components/setup-checklist-card.tsx'
 import { TopDuesCard } from '#/features/dashboard/components/top-dues-card.tsx'
 import {
@@ -146,7 +148,7 @@ export function DashboardContent() {
 
   const newInvoiceAction = canPostSales ? (
     <Button asChild size="sm">
-      <Link to="/app/sales/new">New sales invoice</Link>
+      <Link to="/app/sales/new">New sale</Link>
     </Button>
   ) : undefined
 
@@ -183,7 +185,11 @@ export function DashboardContent() {
 
       {canViewReports ? (
         <div className={revealClassName} style={revealStyle(1)}>
-          <MoneyTiles sales={salesFigure} snapshot={snapshot} />
+          <MoneyTiles
+            isToday={isToday}
+            sales={salesFigure}
+            snapshot={snapshot}
+          />
         </div>
       ) : null}
 
@@ -209,8 +215,14 @@ export function DashboardContent() {
             <AttentionQueueCard
               companyName={company?.tradeName ?? ''}
               isLoading={!snapshot}
-              items={snapshot?.attention ?? []}
+              // Low stock has its own card beside this list.
+              items={(snapshot?.attention ?? []).filter(
+                (item) => !canViewReports || item.kind !== 'low-stock',
+              )}
             />
+            {canViewReports ? (
+              <OverdueByAgeCard buckets={snapshot?.ageing?.receivables} />
+            ) : null}
             {canViewReports ? (
               <Card>
                 <CardHeader>
@@ -243,17 +255,13 @@ export function DashboardContent() {
           </div>
           {canViewReports ? (
             <div className="flex min-w-0 flex-col gap-4">
-              <GstMonthCard asOfDate={selectedDate} gst={snapshot?.gstMtd} />
-              <ActivityCard
-                isToday={isToday}
-                monthView={monthView}
-                selectedDate={selectedDate}
-                snapshot={snapshot}
-              />
+              <RecentDocumentsCard />
+              <LowStockCard />
               <TopDuesCard
                 payables={snapshot?.topPayables}
                 receivables={snapshot?.topReceivables}
               />
+              <GstMonthCard asOfDate={selectedDate} gst={snapshot?.gstMtd} />
             </div>
           ) : null}
         </div>

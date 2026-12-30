@@ -23,6 +23,7 @@ import { VoucherPrintToolbar } from '#/features/documents/components/voucher-pri
 import { useVoucherDocument } from '#/features/documents/components/use-voucher-document.ts'
 import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
 import { invoiceStatusBadgeIntent } from '#/lib/badge-intent.ts'
+import { printPaper } from '#/features/documents/print-paper.ts'
 import { formatMediumDate } from '#/lib/calendar-date.ts'
 import { formatInr } from '#/lib/format-inr.ts'
 
@@ -190,6 +191,7 @@ export function VoucherPreviewSheet({
               {actions?.primary}
               <VoucherPrintToolbar
                 fullPageHref={fullPageHref}
+                onPrint={() => printPaper()}
                 pdfHref={`${fullPageHref}?autoprint=1`}
                 primary={!actions?.primary}
               />

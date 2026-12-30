@@ -1,4 +1,9 @@
 import { DomainError } from '#/lib/domain-error.ts'
+import {
+  billLineExtras,
+  suppliedQuantity,
+} from '#/features/documents/bill-line-extras.ts'
+import type { BillLineExtras } from '#/features/documents/bill-line-extras.ts'
 import { registerHandsets } from '#/features/inventory/item-unit-service.ts'
 import type {
   ItemPriceQuery,
@@ -38,7 +43,7 @@ import type {
 } from '#/features/documents/voucher-list-summary.ts'
 import type { ListQueryOptions } from '#/lib/list-query.ts'
 
-export type PurchaseBillLineInput = {
+export type PurchaseBillLineInput = BillLineExtras & {
   itemId: string
   description: string
   quantity: string
@@ -342,6 +347,7 @@ export async function postPurchaseBill(
 
     return {
       ...line,
+      ...billLineExtras(line),
       id: crypto.randomUUID(),
       discountPercent: formatMoney(discountPercent),
       discountAmount: formatMoney(
@@ -446,7 +452,7 @@ export async function postPurchaseBill(
     const item = deps.items ? await deps.items.findById(line.itemId) : null
     if (!item) continue
     const imeis = await registerHandsets(deps.units, item, {
-      quantity: line.quantity,
+      quantity: suppliedQuantity(line),
       unit: line.unit,
       imeis: line.imeis ?? undefined,
       godownName: line.godownName,
@@ -475,7 +481,7 @@ export async function postPurchaseBill(
       itemName,
       value: formatMoney(value),
       movementType: 'purchase_in',
-      quantity: line.quantity,
+      quantity: suppliedQuantity(line),
       unit: line.unit,
       referenceType: 'purchase_bill',
       referenceId: billId,

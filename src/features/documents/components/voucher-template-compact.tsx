@@ -9,7 +9,9 @@ import {
   PartyAddressBlock,
   companyAddressLines,
   companyContactLine,
+  dueDateLine,
   invoiceTermsText,
+  numberLabel,
   paymentModeLabel,
   referencesLine,
 } from '#/features/documents/components/voucher-template-shared.tsx'
@@ -100,12 +102,11 @@ export function CompactVoucher({
           </p>
           <p>{document.copyLabel}</p>
           <p className="font-semibold">
-            Invoice No.: {document.documentNumber}
+            {numberLabel(document)}: {document.documentNumber}
           </p>
           <p>Dated: {formatIndianDate(document.documentDate)}</p>
           <p>
-            Due Date:{' '}
-            {formatIndianDate(document.dueDate || document.documentDate)}
+            {dueDateLine(document).label}: {dueDateLine(document).value}
           </p>
         </div>
       </div>
@@ -158,7 +159,7 @@ export function CompactVoucher({
         <tbody>
           {document.lines.map((line) => (
             <tr key={line.serial}>
-              <td className={cell}>
+              <td className={cn(cell, 'whitespace-pre-line')}>
                 {line.serial}. {line.description}
               </td>
               <td className={cn(cell, 'font-mono')}>{line.hsnCode || '—'}</td>
@@ -222,9 +223,11 @@ export function CompactVoucher({
         ) : null}
         <p className="text-[11px] font-bold">
           Grand Total: {formatInr(document.totalAmount)}
-          <span className="ml-3 text-[9px] font-normal">
-            Outstanding: {formatInr(document.outstandingAmount)}
-          </span>
+          {document.order ? null : (
+            <span className="ml-3 text-[9px] font-normal">
+              Outstanding: {formatInr(document.outstandingAmount)}
+            </span>
+          )}
         </p>
         <p>
           <span className="font-semibold">Amount Chargeable (in words): </span>
@@ -232,7 +235,7 @@ export function CompactVoucher({
         </p>
         {document.narration ? (
           <p>
-            <span className="font-semibold">Narration: </span>
+            <span className="font-semibold">Note: </span>
             {document.narration}
           </p>
         ) : null}

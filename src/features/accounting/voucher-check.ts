@@ -5,7 +5,14 @@ import type { VoucherLineDraft } from '#/features/accounting/voucher-math.ts'
 
 type CheckedLine = Pick<
   VoucherLineDraft,
-  'key' | 'itemId' | 'quantity' | 'rate' | 'discountPercent' | 'imeis'
+  | 'key'
+  | 'itemId'
+  | 'quantity'
+  | 'rate'
+  | 'discountPercent'
+  | 'discountMode'
+  | 'freeQuantity'
+  | 'imeis'
 >
 
 export type VoucherLineProblems = {
@@ -13,6 +20,7 @@ export type VoucherLineProblems = {
   quantity?: string
   rate?: string
   discountPercent?: string
+  freeQuantity?: string
   imei?: string
 }
 
@@ -66,8 +74,23 @@ export function checkVoucher(voucher: {
     const discount = decimal(line.discountPercent || '0')
     if (!quantity?.gt(0)) wrong.quantity = 'Enter a quantity above 0.'
     if (!decimal(line.rate)?.gt(0)) wrong.rate = 'Enter a rate above 0.'
-    if (!discount || discount.lt(0) || discount.gt(100)) {
-      wrong.discountPercent = 'Discount must be 0 to 100%.'
+    const inRupees = line.discountMode === 'amount'
+    const most = inRupees
+      ? (quantity ?? new Decimal(0)).mul(decimal(line.rate) ?? 0)
+      : 100
+    if (!discount || discount.lt(0) || discount.gt(most)) {
+      wrong.discountPercent = inRupees
+        ? 'Discount is more than the line is worth.'
+        : 'Discount must be 0 to 100%.'
+    }
+    if (!decimal(line.freeQuantity || '0')?.gte(0)) {
+      wrong.freeQuantity = 'Enter a free quantity of 0 or more.'
+    } else if (
+      Number(line.freeQuantity || 0) &&
+      voucher.tracksImei(line.itemId)
+    ) {
+      wrong.freeQuantity =
+        'Give a free handset its own line with a 100% discount.'
     }
     if (quantity?.gt(0) && voucher.tracksImei(line.itemId)) {
       const numbered = line.imeis?.length ?? 0
@@ -94,16 +117,18 @@ export type LineStock = { available: string; short: boolean }
  * than that. Items missing from `available` do not keep stock.
  */
 export function stockForLines(
-  lines: Array<Pick<CheckedLine, 'key' | 'itemId' | 'quantity'>>,
+  lines: Array<
+    Pick<CheckedLine, 'key' | 'itemId' | 'quantity' | 'freeQuantity'>
+  >,
   available: Map<string, string>,
 ): Partial<Record<string, LineStock>> {
   const wanted = new Map<string, Decimal>()
   for (const line of lines) {
     wanted.set(
       line.itemId,
-      (wanted.get(line.itemId) ?? new Decimal(0)).plus(
-        decimal(line.quantity) ?? 0,
-      ),
+      (wanted.get(line.itemId) ?? new Decimal(0))
+        .plus(decimal(line.quantity) ?? 0)
+        .plus(decimal(line.freeQuantity || '0') ?? 0),
     )
   }
   const stock: Partial<Record<string, LineStock>> = {}

@@ -32,7 +32,7 @@ export const QUICK_ACTIONS: Array<QuickAction> = [
   },
   {
     key: 'receipt',
-    label: 'Receipt',
+    label: 'Payment in',
     code: 'KeyR',
     shortcut: 'Alt+R',
     capability: 'post_payment',
@@ -41,7 +41,7 @@ export const QUICK_ACTIONS: Array<QuickAction> = [
   },
   {
     key: 'payment',
-    label: 'Payment',
+    label: 'Payment out',
     code: 'KeyY',
     shortcut: 'Alt+Y',
     capability: 'post_payment',

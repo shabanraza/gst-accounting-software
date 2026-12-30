@@ -1,4 +1,4 @@
-import type * as React from 'react'
+import * as React from 'react'
 import { Trash2Icon } from 'lucide-react'
 
 import { FieldError } from '#/components/form-field.tsx'
@@ -78,7 +78,7 @@ function problemText(problems: VoucherLineProblems | undefined) {
 const cellLabels: Record<VoucherCell, string> = {
   quantity: 'Quantity',
   rate: 'Rate',
-  discountPercent: 'Discount %',
+  discountPercent: 'Discount',
 }
 
 /** The item lines of a bill: a grid on a computer, stacked cards on a phone. */
@@ -87,7 +87,36 @@ export function VoucherLinesGrid(props: VoucherLinesGridProps) {
   return isMobile ? <LineCards {...props} /> : <LineTable {...props} />
 }
 
+/** The % or ₹ beside a discount; pressing it switches between the two. */
+function DiscountUnit({
+  line,
+  row,
+  onUpdateLine,
+}: {
+  line: ComputedVoucherLine
+  row: number
+  onUpdateLine: VoucherLinesGridProps['onUpdateLine']
+}) {
+  const inRupees = line.discountMode === 'amount'
+  return (
+    <Button
+      aria-label={`Discount in ${inRupees ? 'rupees' : 'percent'}, row ${row + 1}`}
+      className="w-7 shrink-0 px-0 text-muted-foreground"
+      onClick={() =>
+        onUpdateLine(line.key, {
+          discountMode: inRupees ? 'percent' : 'amount',
+        })
+      }
+      type="button"
+      variant="ghost"
+    >
+      {inRupees ? '₹' : '%'}
+    </Button>
+  )
+}
+
 function useLineParts(props: VoucherLinesGridProps) {
+  const [opened, setOpened] = React.useState<Array<string>>([])
   const errorId = (line: ComputedVoucherLine) => `line-${line.key}-error`
 
   const invalid = (line: ComputedVoucherLine, wrong: string | undefined) => ({
@@ -143,56 +172,107 @@ function useLineParts(props: VoucherLinesGridProps) {
 
   const itemNotes = (line: ComputedVoucherLine, className?: string) => {
     const stock = props.stock[line.key]
-    return line.itemId ? (
-      <div
-        className={cn(
-          'flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground',
-          className,
-        )}
-      >
-        {props.tracksImei(line.itemId) ? (
-          <Button
-            {...invalid(line, props.problems[line.key]?.imei)}
-            className="h-auto px-0"
-            onClick={() => props.onChooseHandsets(line.key)}
-            size="xs"
-            type="button"
-            variant="link"
-          >
-            IMEI {line.imeis?.length ?? 0} of {line.quantity || 0}
-          </Button>
+    if (!line.itemId) return null
+    const freeProblem = props.problems[line.key]?.freeQuantity
+    const showsExtras =
+      opened.includes(line.key) ||
+      Boolean(line.note || Number(line.freeQuantity || 0) || freeProblem)
+    return (
+      <>
+        <div
+          className={cn(
+            'flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground',
+            className,
+          )}
+        >
+          {props.tracksImei(line.itemId) ? (
+            <Button
+              {...invalid(line, props.problems[line.key]?.imei)}
+              className="h-auto px-0"
+              onClick={() => props.onChooseHandsets(line.key)}
+              size="xs"
+              type="button"
+              variant="link"
+            >
+              IMEI {line.imeis?.length ?? 0} of {line.quantity || 0}
+            </Button>
+          ) : null}
+          {stock ? (
+            <span
+              className={cn(
+                'tabular-nums',
+                stock.short && 'font-medium text-destructive',
+              )}
+              role={stock.short ? 'status' : undefined}
+            >
+              {stock.short
+                ? `Only ${stock.available} in stock`
+                : `${stock.available} in stock`}
+            </span>
+          ) : null}
+          {line.hsnCode ? <span>HSN {line.hsnCode}</span> : null}
+          {props.companyId && props.showsLastPrices ? (
+            <ItemPricesPopover
+              companyId={props.companyId}
+              itemId={line.itemId}
+              kind={props.isSales ? 'sales' : 'purchases'}
+              onPick={(price) =>
+                props.onUpdateLine(line.key, {
+                  rate: rateFromPrice(price, props.taxMode, line.gstRate),
+                  discountPercent: price.discountPercent,
+                  discountMode: 'percent',
+                })
+              }
+              partyId={props.partyId}
+              unit={line.unit}
+            />
+          ) : null}
+          {showsExtras ? null : (
+            <Button
+              className="h-auto px-0"
+              onClick={() => setOpened((keys) => [...keys, line.key])}
+              size="xs"
+              type="button"
+              variant="link"
+            >
+              Description, free qty
+            </Button>
+          )}
+        </div>
+        {showsExtras ? (
+          <div className={cn('flex items-center gap-2 py-1', className)}>
+            <Input
+              aria-label={`Description of ${line.itemName}`}
+              className="min-w-0 flex-1"
+              maxLength={500}
+              onChange={(event) =>
+                props.onUpdateLine(line.key, { note: event.target.value })
+              }
+              placeholder="Description"
+              value={line.note ?? ''}
+            />
+            <label className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+              Free
+              <Input
+                {...invalid(line, freeProblem)}
+                aria-label={`Free quantity of ${line.itemName}`}
+                className="w-16 text-right tabular-nums"
+                inputMode="decimal"
+                onChange={(event) =>
+                  props.onUpdateLine(line.key, {
+                    freeQuantity: event.target.value,
+                  })
+                }
+                placeholder="0"
+                value={
+                  line.freeQuantity === '0' ? '' : (line.freeQuantity ?? '')
+                }
+              />
+            </label>
+          </div>
         ) : null}
-        {stock ? (
-          <span
-            className={cn(
-              'tabular-nums',
-              stock.short && 'font-medium text-destructive',
-            )}
-            role={stock.short ? 'status' : undefined}
-          >
-            {stock.short
-              ? `Only ${stock.available} in stock`
-              : `${stock.available} in stock`}
-          </span>
-        ) : null}
-        {line.hsnCode ? <span>HSN {line.hsnCode}</span> : null}
-        {props.companyId && props.showsLastPrices ? (
-          <ItemPricesPopover
-            companyId={props.companyId}
-            itemId={line.itemId}
-            kind={props.isSales ? 'sales' : 'purchases'}
-            onPick={(price) =>
-              props.onUpdateLine(line.key, {
-                rate: rateFromPrice(price, props.taxMode, line.gstRate),
-                discountPercent: price.discountPercent,
-              })
-            }
-            partyId={props.partyId}
-            unit={line.unit}
-          />
-        ) : null}
-      </div>
-    ) : null
+      </>
+    )
   }
 
   const total = (line: ComputedVoucherLine) =>
@@ -233,7 +313,7 @@ function LineCards(props: VoucherLinesGridProps) {
           {itemNotes(line)}
           {line.itemId ? (
             <>
-              <div className="grid grid-cols-[1fr_1.4fr_1fr] gap-2">
+              <div className="grid grid-cols-[1fr_1.2fr_1.3fr] gap-2">
                 {(['quantity', 'rate', 'discountPercent'] as const).map(
                   (cell) => (
                     <label
@@ -243,9 +323,18 @@ function LineCards(props: VoucherLinesGridProps) {
                       {cell === 'quantity'
                         ? `Qty (${line.unit})`
                         : cellLabels[cell]}
-                      {cellInput(line, rowIndex, cell, {
-                        className: 'text-right tabular-nums',
-                      })}
+                      <span className="flex items-center">
+                        {cellInput(line, rowIndex, cell, {
+                          className: 'min-w-0 text-right tabular-nums',
+                        })}
+                        {cell === 'discountPercent' ? (
+                          <DiscountUnit
+                            line={line}
+                            onUpdateLine={props.onUpdateLine}
+                            row={rowIndex}
+                          />
+                        ) : null}
+                      </span>
                     </label>
                   ),
                 )}
@@ -281,7 +370,7 @@ function LineTable(props: VoucherLinesGridProps) {
     { column: 'qty', label: 'Qty' },
     { column: 'unit', label: 'Unit' },
     { column: 'rate', label: 'Rate' },
-    { column: 'disc', label: 'Disc%' },
+    { column: 'disc', label: 'Discount' },
   ]
   if (showsGst) {
     columns.push(
@@ -344,11 +433,20 @@ function LineTable(props: VoucherLinesGridProps) {
                   data-voucher-grid-cell
                   key={cell}
                 >
-                  {cellInput(line, rowIndex, cell, {
-                    className: 'tabular-nums',
-                    variant: 'grid',
-                    ...{ 'data-voucher-grid-control': '' },
-                  })}
+                  <div className="flex items-center">
+                    {cellInput(line, rowIndex, cell, {
+                      className: 'min-w-0 tabular-nums',
+                      variant: 'grid',
+                      ...{ 'data-voucher-grid-control': '' },
+                    })}
+                    {cell === 'discountPercent' && line.itemId ? (
+                      <DiscountUnit
+                        line={line}
+                        onUpdateLine={props.onUpdateLine}
+                        row={rowIndex}
+                      />
+                    ) : null}
+                  </div>
                 </TableCell>
               ),
             )

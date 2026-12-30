@@ -7,6 +7,7 @@ import {
   FormField,
   focusFirstInvalid,
 } from '#/components/form-field.tsx'
+import { isExportSupply } from '#/features/gst/export-supply.ts'
 import { Button } from '#/components/ui/button.tsx'
 import { DatePicker } from '#/components/ui/date-picker.tsx'
 import { Input } from '#/components/ui/input.tsx'
@@ -22,11 +23,13 @@ import { useLeaveGuard } from '#/components/use-leave-guard.tsx'
 import { MasterLookup } from '#/features/app-shell/components/master-lookup.tsx'
 import {
   hasOrderErrors,
-  lineAmount,
-  orderTotal,
   validateOrder,
 } from '#/features/documents/order-draft.ts'
 import type { OrderLineDraft } from '#/features/documents/order-draft.ts'
+import { orderAmounts } from '#/features/documents/order-amounts.ts'
+import { orderDueLabel } from '#/features/documents/order-print-service.ts'
+import type { OrderPaperType } from '#/features/documents/order-print-service.ts'
+import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
 import { CreateItemDialog } from '#/features/inventory/components/create-item-dialog.tsx'
 import type { ItemRecord } from '#/features/inventory/item-service.ts'
 import { resolveSalePrice } from '#/features/inventory/sale-price.ts'
@@ -37,13 +40,22 @@ import {
 import { CreatePartyDialog } from '#/features/parties/components/create-party-dialog.tsx'
 import { formatMediumDate, localCalendarDate } from '#/lib/calendar-date.ts'
 import { formatInr } from '#/lib/format-inr.ts'
+import { cn } from '#/lib/utils.ts'
 
 export type OrderFormValues = {
   partyId: string
   number: string
   date: string
+  dueDate: string
   narration: string
-  lines: Array<{ item: ItemRecord; quantity: string; rate: string }>
+  lines: Array<{
+    item: ItemRecord
+    quantity: string
+    rate: string
+    discountPercent: string
+    gstRate: string
+    note: string
+  }>
 }
 
 /** Order lines have no discount column, so the rate is what is charged. */
@@ -62,6 +74,8 @@ const emptyLine = (): OrderLineDraft => ({
   itemId: '',
   quantity: '1',
   rate: '',
+  discountPercent: '',
+  note: '',
 })
 
 /**
@@ -70,18 +84,21 @@ const emptyLine = (): OrderLineDraft => ({
  */
 export function OrderFormSheet({
   title,
-  partyKind,
+  type,
   saving,
   onSave,
   onClose,
 }: {
   title: string
-  partyKind: 'customer' | 'supplier'
+  type: OrderPaperType
   saving: boolean
   /** Resolves to true once saved; anything typed stays on false. */
   onSave: (values: OrderFormValues) => Promise<boolean>
   onClose: () => void
 }) {
+  const partyKind = type === 'purchase_order' ? 'supplier' : 'customer'
+  const buying = partyKind === 'supplier'
+  const { company } = useWorkspace()
   const parties = usePartiesList().data.filter(
     (party) => party.partyType === partyKind || party.partyType === 'both',
   )
@@ -90,15 +107,35 @@ export function OrderFormSheet({
   const [partyId, setPartyId] = React.useState('')
   const [number, setNumber] = React.useState('')
   const [date, setDate] = React.useState(() => localCalendarDate())
+  const [dueDate, setDueDate] = React.useState('')
+  const [notedKeys, setNotedKeys] = React.useState<Array<string>>([])
   const [narration, setNarration] = React.useState('')
   const [lines, setLines] = React.useState(() => [emptyLine()])
   const [tried, setTried] = React.useState(false)
   const [partyCreateOpen, setPartyCreateOpen] = React.useState(false)
   const [itemCreateKey, setItemCreateKey] = React.useState<string | null>(null)
   const dirty =
-    Boolean(partyId || number || narration) || lines.some((line) => line.itemId)
+    Boolean(partyId || number || narration || dueDate) ||
+    lines.some((line) => line.itemId)
   const guard = useLeaveGuard(dirty)
-  const errors = tried ? validateOrder({ partyId, lines }, partyKind) : null
+  const draft = { partyId, lines, date, dueDate }
+  const errors = tried ? validateOrder(draft, partyKind) : null
+  const party = parties.find((entry) => entry.id === partyId)
+  // The same rule as a bill: no GSTIN of ours, or an export, means no GST.
+  const chargesGst =
+    buying ||
+    (Boolean(company?.gstin?.trim()) && !isExportSupply(party?.stateCode))
+  const gstRateOf = (itemId: string) =>
+    chargesGst
+      ? (items.find((entry) => entry.id === itemId)?.gstRate ?? '0')
+      : '0'
+  const amounts = orderAmounts(
+    lines.map((line) => ({
+      ...line,
+      rate: line.itemId ? line.rate : '0',
+      gstRate: gstRateOf(line.itemId),
+    })),
+  )
 
   function updateLine(key: string, patch: Partial<OrderLineDraft>) {
     setLines((current) =>
@@ -139,7 +176,7 @@ export function OrderFormSheet({
     event.preventDefault()
     if (saving) return
     setTried(true)
-    if (hasOrderErrors(validateOrder({ partyId, lines }, partyKind))) {
+    if (hasOrderErrors(validateOrder(draft, partyKind))) {
       focusFirstInvalid(formRef.current)
       return
     }
@@ -147,15 +184,29 @@ export function OrderFormSheet({
       partyId,
       number: number.trim(),
       date,
+      dueDate,
       narration: narration.trim(),
       lines: lines.flatMap((line) => {
         const item = items.find((entry) => entry.id === line.itemId)
         return item
-          ? [{ item, quantity: line.quantity.trim(), rate: line.rate.trim() }]
+          ? [
+              {
+                item,
+                quantity: line.quantity.trim(),
+                rate: line.rate.trim(),
+                discountPercent: line.discountPercent.trim() || '0',
+                gstRate: gstRateOf(item.id),
+                note: line.note.trim(),
+              },
+            ]
           : []
       }),
     })
   }
+
+  const columns = buying
+    ? 'sm:grid-cols-[minmax(0,1fr)_5rem_7rem_7rem_2rem]'
+    : 'sm:grid-cols-[minmax(0,1fr)_4rem_6rem_4rem_7rem_2rem]'
 
   return (
     <>
@@ -177,9 +228,9 @@ export function OrderFormSheet({
             onSubmit={(event) => void handleSubmit(event)}
             ref={formRef}
           >
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
               <FormField
-                className="sm:col-span-2"
+                className="col-span-2 sm:col-span-3"
                 error={errors?.party}
                 label={partyKind === 'customer' ? 'Customer' : 'Supplier'}
                 required
@@ -215,7 +266,17 @@ export function OrderFormSheet({
                   />
                 )}
               </FormField>
-              <FormField label="Number">
+              <FormField error={errors?.dueDate} label={orderDueLabel(type)}>
+                {(control) => (
+                  <DatePicker
+                    formatValue={formatMediumDate}
+                    id={control.id}
+                    onChange={setDueDate}
+                    value={dueDate}
+                  />
+                )}
+              </FormField>
+              <FormField className="col-span-2 sm:col-span-1" label="Number">
                 {(control) => (
                   <Input
                     {...control}
@@ -229,10 +290,16 @@ export function OrderFormSheet({
             </div>
 
             <div className="flex flex-col gap-2" data-ui="data">
-              <div className="hidden grid-cols-[minmax(0,1fr)_5rem_7rem_7rem_2rem] gap-2 border-b pb-2 text-xs font-medium text-muted-foreground sm:grid">
+              <div
+                className={cn(
+                  'hidden gap-2 border-b pb-2 text-xs font-medium text-muted-foreground sm:grid',
+                  columns,
+                )}
+              >
                 <span>Item</span>
                 <span className="text-right">Qty</span>
                 <span className="text-right">Rate</span>
+                {buying ? null : <span className="text-right">Disc %</span>}
                 <span className="text-right">Amount</span>
                 <span />
               </div>
@@ -249,7 +316,12 @@ export function OrderFormSheet({
                     className="flex flex-col gap-1 border-b pb-2 last:border-0"
                     key={line.key}
                   >
-                    <div className="grid grid-cols-[1fr_1fr_1fr_2rem] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_5rem_7rem_7rem_2rem]">
+                    <div
+                      className={cn(
+                        'grid grid-cols-[1fr_1fr_1fr_2rem] items-center gap-2',
+                        columns,
+                      )}
+                    >
                       <MasterLookup
                         {...describe(lineErrors?.item)}
                         aria-label={`Item ${index + 1}`}
@@ -321,19 +393,69 @@ export function OrderFormSheet({
                         placeholder="0.00"
                         value={line.rate}
                       />
-                      <span className="text-right text-sm tabular-nums">
-                        {formatInr(lineAmount(line).toFixed(2))}
+                      {buying ? null : (
+                        <Input
+                          {...describe(lineErrors?.discountPercent)}
+                          aria-label={`Discount % ${index + 1}`}
+                          className="text-right tabular-nums"
+                          inputMode="decimal"
+                          onChange={(event) =>
+                            updateLine(line.key, {
+                              discountPercent: event.target.value,
+                            })
+                          }
+                          placeholder="0"
+                          value={line.discountPercent}
+                        />
+                      )}
+                      <span
+                        className={cn(
+                          'text-right text-sm tabular-nums',
+                          !buying && 'col-span-3 sm:col-span-1',
+                        )}
+                      >
+                        {formatInr(amounts.lines[index].taxableAmount)}
                       </span>
                     </div>
                     {item ? (
-                      <span className="text-xs text-muted-foreground">
-                        {item.baseUnit}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
+                        <span>{item.baseUnit}</span>
+                        {chargesGst ? (
+                          <span className="tabular-nums">
+                            GST {Number(item.gstRate)}%
+                          </span>
+                        ) : null}
+                        {line.note || notedKeys.includes(line.key) ? (
+                          <Input
+                            aria-label={`Description ${index + 1}`}
+                            className="min-w-40 flex-1"
+                            maxLength={500}
+                            onChange={(event) =>
+                              updateLine(line.key, { note: event.target.value })
+                            }
+                            placeholder="Description"
+                            value={line.note}
+                          />
+                        ) : (
+                          <Button
+                            className="h-auto px-0"
+                            onClick={() =>
+                              setNotedKeys((keys) => [...keys, line.key])
+                            }
+                            size="xs"
+                            type="button"
+                            variant="link"
+                          >
+                            Description
+                          </Button>
+                        )}
+                      </div>
                     ) : null}
                     <FieldError id={errorId}>
                       {lineErrors?.item ??
                         lineErrors?.quantity ??
-                        lineErrors?.rate}
+                        lineErrors?.rate ??
+                        lineErrors?.discountPercent}
                     </FieldError>
                   </div>
                 )
@@ -362,9 +484,13 @@ export function OrderFormSheet({
           </form>
           <SheetFooter className="flex-row items-center justify-between gap-3 border-t px-4 py-3 sm:px-6">
             <span className="flex flex-col">
-              <span className="text-xs text-muted-foreground">Total</span>
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {Number(amounts.gstAmount)
+                  ? `Includes GST ${formatInr(amounts.gstAmount)}`
+                  : 'Total'}
+              </span>
               <span className="text-lg font-semibold tabular-nums">
-                {formatInr(orderTotal(lines))}
+                {formatInr(amounts.totalAmount)}
               </span>
             </span>
             <span className="flex gap-2">

@@ -15,6 +15,7 @@ import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
 import { filterOrders, sumAmounts } from '#/features/documents/order-list.ts'
 import { ReturnFormSheet } from '#/features/returns/components/return-form-sheet.tsx'
 import type { ReturnMode } from '#/features/returns/components/return-form-sheet.tsx'
+import { returnReason } from '#/features/returns/return-draft.ts'
 import type { CreditDebitNoteRecord } from '#/features/returns/credit-debit-note-service.ts'
 import { formatMediumDate, localCalendarDate } from '#/lib/calendar-date.ts'
 import { formatInr } from '#/lib/format-inr.ts'
@@ -115,6 +116,12 @@ export function ReturnsPanel({
       id: 'document',
       header: isSale ? 'Against sale' : 'Against bill',
       cell: billNumber,
+    },
+    {
+      id: 'reason',
+      header: 'Reason',
+      className: 'max-w-0 w-1/4 truncate',
+      cell: (row) => returnReason(row) || '—',
     },
     {
       id: 'total',

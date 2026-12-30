@@ -1,6 +1,6 @@
 import { DomainError } from '#/lib/domain-error.ts'
-import Decimal from 'decimal.js'
 
+import { orderAmounts } from '#/features/documents/order-amounts.ts'
 import { nextDocumentNumber } from '#/features/documents/document-sequence-service.ts'
 
 import type { DocumentSequenceRepository } from '#/features/documents/document-sequence-service.ts'
@@ -21,7 +21,12 @@ export type SalesDocumentLineInput = {
   description: string
   quantity: string
   unit: string
+  /** Before GST. */
   rate: string
+  discountPercent?: string
+  /** Left out, the total has no GST in it. */
+  gstRate?: string
+  note?: string
 }
 
 export type CreateSalesDocumentInput = {
@@ -30,6 +35,8 @@ export type CreateSalesDocumentInput = {
   documentNumber: string
   documentDate: string
   customerId: string
+  /** Valid until, for a quotation; the delivery date otherwise. */
+  dueDate?: string
   narration?: string
   lines: Array<SalesDocumentLineInput>
 }
@@ -65,6 +72,8 @@ export type SalesInvoiceDraftFromDocument = {
     quantity: string
     unit: string
     rate: string
+    discountPercent: string
+    note: string
   }>
 }
 
@@ -96,8 +105,6 @@ export class SalesDocumentNotFoundError extends DomainError {
   }
 }
 
-Decimal.set({ precision: 20, rounding: Decimal.ROUND_HALF_UP })
-
 export async function createSalesDocument(
   repository: SalesDocumentRepository,
   sequences: DocumentSequenceRepository,
@@ -111,12 +118,7 @@ export async function createSalesDocument(
     )
   }
 
-  const totalAmount = input.lines
-    .reduce(
-      (sum, line) => sum.plus(new Decimal(line.quantity).mul(line.rate)),
-      new Decimal(0),
-    )
-    .toFixed(2)
+  const { totalAmount } = orderAmounts(input.lines)
 
   const documentNumber =
     input.documentNumber?.trim() ||
@@ -126,6 +128,7 @@ export async function createSalesDocument(
     ...input,
     documentNumber,
     narration: input.narration?.trim() ?? '',
+    dueDate: input.dueDate ?? '',
     id: crypto.randomUUID(),
     totalAmount,
     status: 'open',
@@ -218,6 +221,8 @@ export async function buildSalesInvoiceDraftFromDocument(
       quantity: line.quantity,
       unit: line.unit,
       rate: line.rate,
+      discountPercent: line.discountPercent || '0',
+      note: line.note ?? '',
     }
   })
 

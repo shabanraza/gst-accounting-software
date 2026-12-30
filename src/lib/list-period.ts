@@ -104,3 +104,9 @@ export function periodLabel(period: ListPeriod, today: string): string {
     }
   }
 }
+
+/** "FY 2026-27" for the year that starts on this date. */
+export function financialYearLabel(startDate: string) {
+  const year = Number(startDate.slice(0, 4))
+  return `FY ${year}-${String((year + 1) % 100).padStart(2, '0')}`
+}

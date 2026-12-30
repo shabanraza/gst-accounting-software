@@ -68,7 +68,12 @@ export function resolveSalePrice(
   }
 }
 
-type PricedLine = SalePrice & { key: string; itemId: string; quantity: string }
+type PricedLine = SalePrice & {
+  key: string
+  itemId: string
+  quantity: string
+  discountMode?: 'percent' | 'amount'
+}
 
 /**
  * Bill lines after a change to them or to how rates are typed: each line still
@@ -86,6 +91,8 @@ export function repriceLines<TLine extends PricedLine>(
     const old = previous.get(line.key)
     const item = itemOf(line.itemId)
     if (!item || old?.itemId !== line.itemId) return line
+    // A discount in rupees was typed by hand.
+    if (line.discountMode === 'amount') return line
     const current = resolveSalePrice(item, old.quantity, contextOf(line.itemId))
     const next = resolveSalePrice(
       item,

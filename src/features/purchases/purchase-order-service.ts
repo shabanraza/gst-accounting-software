@@ -1,6 +1,7 @@
 import { DomainError } from '#/lib/domain-error.ts'
 import Decimal from 'decimal.js'
 
+import { orderAmounts } from '#/features/documents/order-amounts.ts'
 import { nextDocumentNumber } from '#/features/documents/document-sequence-service.ts'
 
 import type { DocumentSequenceRepository } from '#/features/documents/document-sequence-service.ts'
@@ -14,6 +15,7 @@ export type PurchaseOrderLineInput = {
   unit: string
   rate: string
   gstRate: string
+  note?: string
 }
 
 export type CreatePurchaseOrderInput = {
@@ -21,6 +23,8 @@ export type CreatePurchaseOrderInput = {
   supplierId: string
   orderNumber: string
   orderDate: string
+  /** When the goods are expected. */
+  dueDate?: string
   narration?: string
   lines: Array<PurchaseOrderLineInput>
 }
@@ -36,6 +40,7 @@ export type PurchaseOrderRecord = {
   supplierId: string
   orderNumber: string
   orderDate: string
+  dueDate?: string
   status: PurchaseOrderStatus
   narration: string
   totalAmount: string
@@ -85,9 +90,7 @@ export async function createPurchaseOrder(
     }
   })
 
-  const totalAmount = lines
-    .reduce((sum, line) => sum.plus(line.lineTotal), new Decimal(0))
-    .toFixed(2)
+  const { totalAmount } = orderAmounts(lines)
 
   return repository.create({
     id: crypto.randomUUID(),
@@ -95,6 +98,7 @@ export async function createPurchaseOrder(
     supplierId: input.supplierId,
     orderNumber: input.orderNumber.trim(),
     orderDate: input.orderDate,
+    dueDate: input.dueDate ?? '',
     status: 'open',
     narration: input.narration?.trim() ?? '',
     totalAmount,

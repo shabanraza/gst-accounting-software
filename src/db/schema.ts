@@ -514,6 +514,10 @@ export const purchaseBillLines = pgTable(
     taxableAmount: text('taxable_amount').notNull(),
     gstAmount: text('gst_amount').notNull(),
     lineTotal: text('line_total').notNull(),
+    /** Printed under the item. */
+    note: text('note').notNull().default(''),
+    /** Goods handed over without charge, in the line's unit. */
+    freeQuantity: text('free_quantity').notNull().default('0'),
     /** Handsets on this line, as billed. */
     imeis: jsonb('imeis').$type<Array<{ imei1: string; imei2?: string }>>(),
   },
@@ -560,6 +564,8 @@ export const salesInvoices = pgTable(
     payments: jsonb('payments').$type<Array<SalePaymentRecord>>(),
     taxMode: text('tax_mode').notNull().default('exclusive'),
     narration: text('narration').notNull().default(''),
+    /** Terms printed on this bill only; blank prints the company's. */
+    terms: text('terms').notNull().default(''),
     freight: text('freight').notNull().default('0.00'),
     packing: text('packing').notNull().default('0.00'),
     roundOff: text('round_off').notNull().default('0.00'),
@@ -612,6 +618,10 @@ export const salesInvoiceLines = pgTable(
     taxableAmount: text('taxable_amount').notNull(),
     gstAmount: text('gst_amount').notNull(),
     lineTotal: text('line_total').notNull(),
+    /** Printed under the item. */
+    note: text('note').notNull().default(''),
+    /** Goods handed over without charge, in the line's unit. */
+    freeQuantity: text('free_quantity').notNull().default('0'),
     /** Handsets on this line, as billed. */
     imeis: jsonb('imeis').$type<Array<{ imei1: string; imei2?: string }>>(),
   },
@@ -882,6 +892,8 @@ export const salesDocuments = pgTable(
     customerId: uuid('customer_id')
       .notNull()
       .references(() => parties.id),
+    /** Valid until, for a quotation; the delivery date otherwise. */
+    dueDate: text('due_date').notNull().default(''),
     narration: text('narration').notNull().default(''),
     totalAmount: text('total_amount').notNull(),
     status: text('status').notNull().default('open'),
@@ -910,6 +922,11 @@ export const salesDocumentLines = pgTable(
     quantity: text('quantity').notNull(),
     unit: text('unit').notNull(),
     rate: text('rate').notNull(),
+    discountPercent: text('discount_percent').notNull().default('0'),
+    /** Blank on lines saved before GST was part of the total. */
+    gstRate: text('gst_rate').notNull().default(''),
+    /** Printed under the item. */
+    note: text('note').notNull().default(''),
   },
   (table) => [index('sales_document_lines_doc_idx').on(table.salesDocumentId)],
 )
@@ -927,6 +944,8 @@ export const purchaseOrders = pgTable(
     orderNumber: text('order_number').notNull(),
     orderDate: text('order_date').notNull(),
     status: text('status').notNull().default('open'),
+    /** When the goods are expected. */
+    dueDate: text('due_date').notNull().default(''),
     narration: text('narration').notNull().default(''),
     totalAmount: text('total_amount').notNull(),
     createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -954,6 +973,8 @@ export const purchaseOrderLines = pgTable(
     unit: text('unit').notNull(),
     rate: text('rate').notNull(),
     gstRate: text('gst_rate').notNull(),
+    /** Printed under the item. */
+    note: text('note').notNull().default(''),
   },
   (table) => [
     index('purchase_order_lines_order_idx').on(table.purchaseOrderId),

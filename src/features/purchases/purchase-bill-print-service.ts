@@ -1,3 +1,5 @@
+import { billLineText } from '#/features/documents/bill-line-extras.ts'
+import { printedParty } from '#/features/documents/voucher-print-mappers.ts'
 import { buildVoucherPrintDocument } from '#/features/documents/voucher-print-builder.ts'
 
 import type { ItemRecord } from '#/features/inventory/item-service.ts'
@@ -25,13 +27,13 @@ export function buildPurchaseBillPrintDocument(input: {
     challanRef: bill.challanRef,
     narration: bill.narration,
     company: input.company,
-    party: input.supplier,
+    party: printedParty(input.supplier, bill),
     partyLabel: 'Supplier',
     placeOfSupplyCode: bill.placeOfSupply || input.supplier.stateCode,
     reverseCharge: bill.reverseCharge,
     copyLabel: 'Office Copy',
     rawLines: bill.lines.map((line) => ({
-      description: line.description,
+      description: billLineText(line),
       hsnCode: input.itemById.get(line.itemId)?.hsnCode ?? '',
       quantity: line.quantity,
       unit: line.unit,

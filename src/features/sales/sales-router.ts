@@ -28,6 +28,7 @@ import {
   parseSeries,
 } from '#/features/sales/invoice-number.ts'
 import { salesSeriesOptions } from '#/features/app-shell/data/india-masters.ts'
+import { suppliedQuantity } from '#/features/documents/bill-line-extras.ts'
 import { nextDocumentNumber } from '#/features/documents/document-sequence-service.ts'
 import {
   ShareSecretMissingError,
@@ -90,6 +91,8 @@ const lineSchema = z.object({
   discountPercent: z.string().optional(),
   godownName: z.string().nullable().optional(),
   imeis: imeisSchema,
+  note: z.string().max(500).optional(),
+  freeQuantity: z.string().max(20).optional(),
 })
 
 const salePaymentSchema = z.object({
@@ -140,6 +143,10 @@ const postSalesInvoiceInputSchema = z.object({
   vehicleNo: z.string().optional(),
   lrNumber: z.string().optional(),
   challanRef: z.string().optional(),
+  terms: z.string().max(2000).optional(),
+  partyPhone: z.string().max(40).optional(),
+  billingAddress: z.string().max(500).optional(),
+  shippingAddress: z.string().max(500).optional(),
   salesAccountId: z.string().uuid(),
   outputGstAccountId: z.string().uuid(),
   receivableAccountId: z.string().uuid(),
@@ -416,7 +423,7 @@ export async function postSalesInvoiceWithEffects(
     ? await postSaleReceipts(tx, receipts, posted, input, actorUserId)
     : posted
   const stockOutQuantity = invoice.lines
-    .reduce((sum, line) => sum + Number(line.quantity), 0)
+    .reduce((sum, line) => sum + Number(suppliedQuantity(line)), 0)
     .toFixed(0)
 
   await recordSalesSummary(tx.dashboard, {

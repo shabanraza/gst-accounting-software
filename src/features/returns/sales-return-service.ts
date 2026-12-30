@@ -43,6 +43,8 @@ export type PostSalesReturnInput = {
   customerStateCode: string
   salesInvoiceId: string
   returnDate: string
+  /** Why the goods came back, in the user's words. */
+  reason?: string
   salesAccountId: string
   outputGstAccountId: string
   receivableAccountId: string
@@ -241,7 +243,7 @@ export async function postSalesReturn(
     totalGstAmount: formatMoney(gstTotal),
     totalAmount: formatMoney(totalAmount),
     ledgerEntryId: ledgerEntry.id,
-    narration: `Sales return for invoice ${input.salesInvoiceId}`,
+    narration: input.reason?.trim() || `Sales return for invoice ${input.salesInvoiceId}`,
   })
   await deps.invoices.save({ ...invoice, ...amountDue })
 

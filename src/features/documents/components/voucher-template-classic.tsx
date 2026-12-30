@@ -8,7 +8,9 @@ import { UpiQrCode } from '#/features/documents/components/upi-qr-code.tsx'
 import {
   PartyAddressBlock,
   companyAddressLines,
+  dueDateLine,
   invoiceTermsText,
+  numberLabel,
   paymentModeLabel,
   referencesLine,
 } from '#/features/documents/components/voucher-template-shared.tsx'
@@ -102,7 +104,7 @@ export function ClassicVoucher({
           </tr>
 
           <tr>
-            <td className={headCell}>Invoice No.</td>
+            <td className={headCell}>{numberLabel(document)}</td>
             <td className={cell} colSpan={2}>
               {document.documentNumber}
             </td>
@@ -110,9 +112,9 @@ export function ClassicVoucher({
             <td className={cell} colSpan={metaCols}>
               {formatIndianDate(document.documentDate)}
             </td>
-            <td className={headCell}>Due Date</td>
+            <td className={headCell}>{dueDateLine(document).label}</td>
             <td className={cell} colSpan={cols - 5 - metaCols}>
-              {formatIndianDate(document.dueDate || document.documentDate)}
+              {dueDateLine(document).value}
             </td>
           </tr>
 
@@ -199,7 +201,7 @@ export function ClassicVoucher({
           {document.lines.map((line) => (
             <tr key={line.serial}>
               <td className={cn(cell, 'text-center')}>{line.serial}</td>
-              <td className={cell} colSpan={2}>
+              <td className={cn(cell, 'whitespace-pre-line')} colSpan={2}>
                 {line.description}
               </td>
               <td className={cn(cell, 'font-mono')}>{line.hsnCode || '—'}</td>
@@ -317,7 +319,7 @@ export function ClassicVoucher({
               </p>
               {document.narration ? (
                 <p className="mt-1">
-                  <span className="font-semibold">Narration: </span>
+                  <span className="font-semibold">Note: </span>
                   {document.narration}
                 </p>
               ) : null}
@@ -404,12 +406,14 @@ export function ClassicVoucher({
                       </td>
                     </tr>
                   ) : null}
-                  <tr>
-                    <td className="py-0.5">Outstanding</td>
-                    <td className="py-0.5 text-right tabular-nums">
-                      {formatInr(document.outstandingAmount)}
-                    </td>
-                  </tr>
+                  {document.order ? null : (
+                    <tr>
+                      <td className="py-0.5">Outstanding</td>
+                      <td className="py-0.5 text-right tabular-nums">
+                        {formatInr(document.outstandingAmount)}
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </td>

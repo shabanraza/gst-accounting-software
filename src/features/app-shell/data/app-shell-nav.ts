@@ -7,9 +7,7 @@ import {
   Building2Icon,
   ClipboardListIcon,
   CoinsIcon,
-  ContactIcon,
   CreditCardIcon,
-  DatabaseIcon,
   FileBarChartIcon,
   FileSignatureIcon,
   FileTextIcon,
@@ -29,6 +27,7 @@ import {
   Settings2Icon,
   ShoppingCartIcon,
   SparklesIcon,
+  StoreIcon,
   TicketCheckIcon,
   TrendingUpIcon,
   Undo2Icon,
@@ -36,7 +35,6 @@ import {
   UsersIcon,
   WalletIcon,
   WarehouseIcon,
-  WrenchIcon,
 } from 'lucide-react'
 
 import type { Capability } from '#/features/companies/membership-service.ts'
@@ -125,11 +123,11 @@ export const appNav: Array<AppNavSection> = [
     icon: TrendingUpIcon,
     items: [
       {
-        label: 'Sales invoices',
+        label: 'Sale invoices',
         path: '/app/sales',
         icon: FileTextIcon,
         create: {
-          label: 'New sales invoice',
+          label: 'New sale',
           to: '/app/sales/new',
           capability: 'post_sales',
         },
@@ -145,12 +143,12 @@ export const appNav: Array<AppNavSection> = [
         path: '/app/sales/documents',
         icon: FileSignatureIcon,
       },
+      { label: 'Returns', path: '/app/returns', icon: Undo2Icon },
       {
-        label: 'Recurring invoices',
+        label: 'Recurring sales',
         path: '/app/sales/recurring',
         icon: Repeat2Icon,
       },
-      { label: 'Returns', path: '/app/returns', icon: Undo2Icon },
     ],
   },
   {
@@ -163,22 +161,22 @@ export const appNav: Array<AppNavSection> = [
         path: '/app/purchases',
         icon: ReceiptIcon,
         create: {
-          label: 'New purchase bill',
+          label: 'New purchase',
           to: '/app/purchases/new',
           capability: 'post_purchase',
         },
       },
-      { label: 'Scanned bills', path: '/app/ocr', icon: ScanTextIcon },
       {
         label: 'Purchase orders',
         path: '/app/purchase-orders',
         icon: ClipboardListIcon,
       },
       {
-        label: 'Goods receipt (GRN)',
+        label: 'Goods received',
         path: '/app/purchase-grns',
         icon: PackageCheckIcon,
       },
+      { label: 'Scanned bills', path: '/app/ocr', icon: ScanTextIcon },
     ],
   },
   {
@@ -242,7 +240,7 @@ export const appNav: Array<AppNavSection> = [
   },
   {
     kind: 'group',
-    label: 'Inventory',
+    label: 'Items & stock',
     icon: BoxesIcon,
     items: [
       {
@@ -256,27 +254,21 @@ export const appNav: Array<AppNavSection> = [
           capability: 'manage_inventory',
         },
       },
-      { label: 'Godowns', path: '/app/masters/godowns', icon: WarehouseIcon },
       { label: 'Stock', path: '/app/inventory', icon: LayersIcon },
+      { label: 'Godowns', path: '/app/masters/godowns', icon: WarehouseIcon },
     ],
   },
   {
-    kind: 'group',
-    label: 'Parties',
+    kind: 'link',
+    label: 'Customers & suppliers',
+    path: '/app/masters/parties',
     icon: UsersIcon,
-    items: [
-      {
-        label: 'Customers & suppliers',
-        path: '/app/masters/parties',
-        icon: ContactIcon,
-        create: {
-          label: 'New party',
-          to: '/app/masters/parties',
-          search: { new: true },
-          capability: 'manage_masters',
-        },
-      },
-    ],
+    create: {
+      label: 'New party',
+      to: '/app/masters/parties',
+      search: { new: true },
+      capability: 'manage_masters',
+    },
   },
   {
     kind: 'group',
@@ -289,31 +281,26 @@ export const appNav: Array<AppNavSection> = [
   },
   {
     kind: 'group',
-    label: 'Masters',
-    icon: DatabaseIcon,
+    label: 'My business',
+    icon: BriefcaseBusinessIcon,
     items: [
+      {
+        label: 'Business profile',
+        path: '/app/masters/company-profile',
+        icon: Building2Icon,
+      },
+      {
+        label: 'All businesses',
+        path: '/app/masters/companies',
+        icon: StoreIcon,
+      },
       {
         label: 'Chart of accounts',
         path: '/app/masters/chart-of-accounts',
         icon: ListTreeIcon,
       },
-      {
-        label: 'Company profile',
-        path: '/app/masters/company-profile',
-        icon: Building2Icon,
-      },
-      {
-        label: 'Companies',
-        path: '/app/masters/companies',
-        icon: BriefcaseBusinessIcon,
-      },
+      { label: 'Import data', path: '/app/imports', icon: UploadIcon },
     ],
-  },
-  {
-    kind: 'group',
-    label: 'Utilities',
-    icon: WrenchIcon,
-    items: [{ label: 'Import data', path: '/app/imports', icon: UploadIcon }],
   },
   {
     kind: 'link',
