@@ -7,6 +7,8 @@ type VoucherPrintToolbarProps = {
   pdfHref: string
   onPrint?: () => void
   className?: string
+  /** Print is the main action unless the screen has a more important one. */
+  primary?: boolean
 }
 
 export function VoucherPrintToolbar({
@@ -14,6 +16,7 @@ export function VoucherPrintToolbar({
   pdfHref,
   onPrint,
   className,
+  primary = true,
 }: VoucherPrintToolbarProps) {
   function handlePrint() {
     if (onPrint) {
@@ -36,7 +39,11 @@ export function VoucherPrintToolbar({
     <div
       className={`flex flex-wrap items-center gap-2 print:hidden ${className ?? ''}`}
     >
-      <Button onClick={handlePrint} type="button" variant="default">
+      <Button
+        onClick={handlePrint}
+        type="button"
+        variant={primary ? 'default' : 'outline'}
+      >
         <PrinterIcon data-icon="inline-start" />
         Print
       </Button>

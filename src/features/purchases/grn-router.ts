@@ -8,9 +8,11 @@ import {
   listGrnsByCompany,
   markGrnConverted,
 } from '#/features/purchases/grn-service.ts'
+import { resolvePurchaseDocumentNumber } from '#/features/purchases/purchase-order-service.ts'
 import { capabilityProcedure } from '#/integrations/trpc/company-procedures.ts'
 
 import type { TRPCRouterRecord } from '@trpc/server'
+import type { DocumentSequenceRepository } from '#/features/documents/document-sequence-service.ts'
 import type { ItemRepository } from '#/features/inventory/item-service.ts'
 import type { GrnRepository } from '#/features/purchases/grn-service.ts'
 import type { PurchaseOrderRepository } from '#/features/purchases/purchase-order-service.ts'
@@ -31,7 +33,9 @@ const byIdInputSchema = z.object({
 const receiveFromPoInputSchema = z.object({
   companyId: z.string().uuid(),
   purchaseOrderId: z.string().uuid(),
-  grnNumber: z.string().min(1),
+  /** Blank takes the next number in the GRN series. */
+  grnNumber: z.string().optional(),
+  financialYearId: z.string().min(1).optional(),
   grnDate: z.string().min(1),
   godownName: z.string().optional(),
   narration: z.string().optional(),
@@ -46,6 +50,7 @@ export const createGrnRouter = (
   purchaseOrderRepository: PurchaseOrderRepository,
   stockStore: StockMovementRepository & StockBalanceRepository,
   itemRepository: ItemRepository,
+  sequences: DocumentSequenceRepository,
 ) =>
   ({
     list: capabilityProcedure('view').input(listInputSchema).query(({ input }) => {
@@ -79,11 +84,19 @@ export const createGrnRouter = (
             )
           }
         }
+        const receipts = await grnRepository.listByCompanyId(input.companyId)
+        const grnNumber = await resolvePurchaseDocumentNumber(sequences, {
+          companyId: input.companyId,
+          financialYearId: input.financialYearId,
+          series: 'GRN',
+          typed: input.grnNumber,
+          used: receipts.map((receipt) => receipt.grnNumber),
+        })
         return createGrnFromPurchaseOrder(
           grnRepository,
           purchaseOrderRepository,
           stockStore,
-          input,
+          { ...input, grnNumber },
         )
       }),
     markConverted: capabilityProcedure('post_purchase')

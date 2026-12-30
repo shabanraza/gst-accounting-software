@@ -1,235 +1,233 @@
 import * as React from 'react'
-import { Link } from '@tanstack/react-router'
-import {
-  skipToken,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query'
-import { FileTextIcon, PlusIcon } from 'lucide-react'
-import { toast } from 'sonner'
+import { Link, useNavigate } from '@tanstack/react-router'
+import { skipToken, useQuery } from '@tanstack/react-query'
+import { FileTextIcon, PackageCheckIcon, PlusIcon } from 'lucide-react'
 
+import { DataList } from '#/components/list-page/data-list.tsx'
+import type { ListColumn } from '#/components/list-page/data-list.tsx'
+import { ListToolbar } from '#/components/list-page/list-toolbar.tsx'
+import { PeriodFilter } from '#/components/list-page/period-filter.tsx'
+import type { RowActions } from '#/components/list-page/row-menu.tsx'
+import { SummaryStrip } from '#/components/list-page/summary-strip.tsx'
 import { Badge } from '#/components/ui/badge.tsx'
 import { Button } from '#/components/ui/button.tsx'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '#/components/ui/card.tsx'
-import { DatePicker } from '#/components/ui/date-picker.tsx'
-import { Input } from '#/components/ui/input.tsx'
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '#/components/ui/select.tsx'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '#/components/ui/table.tsx'
 import { WorkspacePage } from '#/features/app-shell/components/workspace-page.tsx'
 import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
-import { formatInr } from '#/lib/format-inr.ts'
-import { toastActionError } from '#/features/app-shell/form-error.ts'
-import { requireSelection, requireWorkspace } from '#/lib/form-validation.ts'
+import { OrderViewSheet } from '#/features/documents/components/order-view-sheet.tsx'
+import { filterOrders, sumAmounts } from '#/features/documents/order-list.ts'
+import { ReceiveGoodsDialog } from '#/features/purchases/components/receive-goods-dialog.tsx'
+import type { GrnRecord } from '#/features/purchases/grn-service.ts'
 import { workflowStatusBadgeIntent } from '#/lib/badge-intent.ts'
+import { formatMediumDate, localCalendarDate } from '#/lib/calendar-date.ts'
+import { formatInr } from '#/lib/format-inr.ts'
+import { ALL_TIME, resolvePeriod } from '#/lib/list-period.ts'
 import { useTRPC } from '#/integrations/trpc/react.ts'
+
+type ReceiptTab = 'all' | 'open' | 'converted'
+
+const statusLabels: Record<GrnRecord['status'], string> = {
+  open: 'Bill pending',
+  converted: 'Billed',
+  cancelled: 'Cancelled',
+}
+
+const tabs: Array<{ value: ReceiptTab; label: string }> = [
+  { value: 'all', label: 'All' },
+  { value: 'open', label: 'Bill pending' },
+  { value: 'converted', label: 'Billed' },
+]
 
 export function PurchaseGrnsPanel() {
   const trpc = useTRPC()
-  const queryClient = useQueryClient()
-  const { companyId, godowns, isReady } = useWorkspace()
-  const [grnNumber, setGrnNumber] = React.useState('')
-  const [grnDate, setGrnDate] = React.useState(
-    new Date().toISOString().slice(0, 10),
-  )
-  const [purchaseOrderId, setPurchaseOrderId] = React.useState('')
-  const [godownName, setGodownName] = React.useState('')
+  const navigate = useNavigate()
+  const { companyId, isReady } = useWorkspace()
+  const [receiving, setReceiving] = React.useState(false)
+  const [viewId, setViewId] = React.useState<string | null>(null)
+  const [tab, setTab] = React.useState<ReceiptTab>('all')
+  const [period, setPeriod] = React.useState(ALL_TIME)
+  const [search, setSearch] = React.useState('')
 
-  const grnsQuery = useQuery(
-    trpc.purchaseGrns.list.queryOptions(
-      companyId && isReady ? { companyId } : skipToken,
-    ),
-  )
-  const ordersQuery = useQuery(
-    trpc.purchaseOrders.list.queryOptions(
-      companyId && isReady ? { companyId } : skipToken,
-    ),
-  )
+  const input = companyId && isReady ? { companyId } : skipToken
+  const receiptsQuery = useQuery(trpc.purchaseGrns.list.queryOptions(input))
+  const ordersQuery = useQuery(trpc.purchaseOrders.list.queryOptions(input))
+  const partiesQuery = useQuery(trpc.parties.list.queryOptions(input))
 
-  const receiveFromPo = useMutation(
-    trpc.purchaseGrns.receiveFromPurchaseOrder.mutationOptions(),
-  )
-
+  const partyName = (id: string) =>
+    partiesQuery.data?.find((party) => party.id === id)?.name ?? ''
   const openOrders = (ordersQuery.data ?? []).filter(
     (order) => order.status === 'open',
   )
-  const godownNames = godowns.map((entry) => entry.name)
+  const receipts = receiptsQuery.data ?? []
+  const rows = filterOrders(
+    receipts.filter((row) => tab === 'all' || row.status === tab),
+    { search, range: resolvePeriod(period, localCalendarDate()) },
+    (row) => ({
+      number: row.grnNumber,
+      party: partyName(row.supplierId),
+      date: row.grnDate,
+    }),
+  )
+  const pending = rows.filter((row) => row.status === 'open')
+  const viewed = receipts.find((row) => row.id === viewId)
 
-  React.useEffect(() => {
-    if (!purchaseOrderId && openOrders[0]) {
-      setPurchaseOrderId(openOrders[0].id)
-    }
-    if (!godownName && godownNames[0]) {
-      setGodownName(godownNames[0])
-    }
-  }, [openOrders, purchaseOrderId, godownName, godownNames])
+  const status = (row: GrnRecord) => (
+    <Badge variant={workflowStatusBadgeIntent(row.status)}>
+      {statusLabels[row.status]}
+    </Badge>
+  )
+  const makeBill = (row: GrnRecord) =>
+    void navigate({ to: '/app/purchases/new', search: { fromGrn: row.id } })
+  const menu = (row: GrnRecord, inView = false): RowActions => [
+    !inView &&
+      row.status === 'open' && {
+        label: 'Make purchase bill',
+        icon: FileTextIcon,
+        onSelect: () => makeBill(row),
+      },
+    row.status === 'converted' &&
+      row.convertedToBillId !== null && {
+        label: 'Open purchase bill',
+        icon: FileTextIcon,
+        onSelect: () =>
+          void navigate({
+            to: '/app/purchases',
+            search: { view: row.convertedToBillId ?? undefined },
+          }),
+      },
+  ]
 
-  async function handleReceive(event: React.FormEvent) {
-    event.preventDefault()
-    if (!requireWorkspace(companyId, isReady)) return
+  const columns: Array<ListColumn<GrnRecord>> = [
+    { id: 'number', header: 'Receipt no.', cell: (row) => row.grnNumber },
+    {
+      id: 'date',
+      header: 'Date',
+      cell: (row) => formatMediumDate(row.grnDate),
+    },
+    {
+      id: 'party',
+      header: 'Supplier',
+      className: 'max-w-0 w-1/3 truncate',
+      cell: (row) => partyName(row.supplierId),
+    },
+    { id: 'status', header: 'Status', cell: status },
+    {
+      id: 'total',
+      header: 'Amount',
+      align: 'right',
+      className: 'font-medium',
+      cell: (row) => formatInr(row.totalAmount),
+    },
+  ]
 
-    const selectedPoId = requireSelection(purchaseOrderId, 'a purchase order')
-    if (!selectedPoId) return
-
-    try {
-      await receiveFromPo.mutateAsync({
-        companyId,
-        purchaseOrderId: selectedPoId,
-        grnNumber: grnNumber.trim() || `GRN-${Date.now()}`,
-        grnDate,
-        godownName: godownName || undefined,
-      })
-      await queryClient.invalidateQueries({
-        queryKey: trpc.purchaseGrns.list.queryKey({ companyId }),
-      })
-      await queryClient.invalidateQueries({
-        queryKey: trpc.purchaseOrders.list.queryKey({ companyId }),
-      })
-      setGrnNumber('')
-      toast.success('Goods received into stock.')
-    } catch (err) {
-      toastActionError(err, 'Receive failed')
-    }
-  }
+  // Goods come in against an order, so without one the order comes first.
+  const receiveButton =
+    openOrders.length > 0 || ordersQuery.isPending ? (
+      <Button
+        disabled={ordersQuery.isPending}
+        onClick={() => setReceiving(true)}
+        size="lg"
+        type="button"
+      >
+        <PlusIcon data-icon="inline-start" />
+        Receive goods
+      </Button>
+    ) : (
+      <Button asChild size="lg">
+        <Link to="/app/purchase-orders">
+          <PlusIcon data-icon="inline-start" />
+          New purchase order
+        </Link>
+      </Button>
+    )
+  const isFiltered = search !== '' || period.preset !== 'all' || tab !== 'all'
 
   return (
-    <WorkspacePage
-      description="Goods received from suppliers against purchase orders."
-      title="Goods receipt (GRN)"
-    >
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Receive from PO</CardTitle>
-            <CardDescription>
-              Stock is added now. Convert to a purchase bill when the supplier's
-              bill arrives.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form className="flex flex-col gap-3" onSubmit={handleReceive}>
-              <Select
-                onValueChange={setPurchaseOrderId}
-                value={purchaseOrderId}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Open purchase order" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    {openOrders.map((order) => (
-                      <SelectItem key={order.id} value={order.id}>
-                        {order.orderNumber}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-              <Input
-                onChange={(event) => setGrnNumber(event.target.value)}
-                placeholder="GRN number (optional)"
-                value={grnNumber}
-              />
-              <DatePicker
-                onChange={setGrnDate}
-                placeholder="GRN date"
-                value={grnDate}
-              />
-              {godownNames.length > 0 ? (
-                <Select onValueChange={setGodownName} value={godownName}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Godown" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {godownNames.map((name) => (
-                        <SelectItem key={name} value={name}>
-                          {name}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              ) : null}
-              <Button disabled={receiveFromPo.isPending} type="submit">
-                <PlusIcon data-icon="inline-start" />
-                Receive goods
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">GRN register</CardTitle>
-            <CardDescription>
-              Received goods awaiting purchase bills.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Number</TableHead>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
-                  <TableHead />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {(grnsQuery.data ?? []).map((grn) => (
-                  <TableRow key={grn.id}>
-                    <TableCell>{grn.grnNumber}</TableCell>
-                    <TableCell>{grn.grnDate}</TableCell>
-                    <TableCell>
-                      <Badge variant={workflowStatusBadgeIntent(grn.status)}>
-                        {grn.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {formatInr(grn.totalAmount)}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {grn.status === 'open' ? (
-                        <Button asChild size="sm" variant="outline">
-                          <Link
-                            search={{ fromGrn: grn.id }}
-                            to="/app/purchases/new"
-                          >
-                            <FileTextIcon data-icon="inline-start" />
-                            Convert to bill
-                          </Link>
-                        </Button>
-                      ) : null}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
-      </div>
+    <WorkspacePage actions={receiveButton} title="Goods received">
+      <SummaryStrip
+        figures={[
+          { label: 'Bills pending', value: pending.length },
+          { label: 'Goods not billed', value: formatInr(sumAmounts(pending)) },
+          {
+            label: 'Billed',
+            value: formatInr(
+              sumAmounts(rows.filter((row) => row.status === 'converted')),
+            ),
+          },
+        ]}
+        loading={receiptsQuery.isPending}
+      />
+      <ListToolbar
+        onSearchChange={setSearch}
+        onTabChange={setTab}
+        search={search}
+        searchPlaceholder="Search receipt no. or supplier"
+        tab={tab}
+        tabs={tabs}
+      >
+        <PeriodFilter onChange={setPeriod} value={period} />
+      </ListToolbar>
+      <DataList
+        actions={menu}
+        card={(row) => ({
+          title: partyName(row.supplierId),
+          subtitle: `${row.grnNumber} · ${formatMediumDate(row.grnDate)}`,
+          amount: formatInr(row.totalAmount),
+          status: status(row),
+        })}
+        columns={columns}
+        empty={{
+          title: 'No goods received yet',
+          icon: PackageCheckIcon,
+          action: receiveButton,
+        }}
+        error={receiptsQuery.error}
+        loading={receiptsQuery.isPending}
+        onClearFilters={
+          isFiltered
+            ? () => {
+                setSearch('')
+                setPeriod(ALL_TIME)
+                setTab('all')
+              }
+            : undefined
+        }
+        onOpen={(row) => setViewId(row.id)}
+        onRetry={() => void receiptsQuery.refetch()}
+        rowKey={(row) => row.id}
+        rowLabel={(row) => row.grnNumber}
+        rows={rows}
+      />
+      <OrderViewSheet
+        onClose={() => setViewId(null)}
+        order={
+          viewed
+            ? {
+                number: viewed.grnNumber,
+                partyName: partyName(viewed.supplierId),
+                date: viewed.grnDate,
+                status: status(viewed),
+                narration: viewed.narration,
+                totalAmount: viewed.totalAmount,
+                lines: viewed.lines,
+                primary:
+                  viewed.status === 'open' ? (
+                    <Button onClick={() => makeBill(viewed)} type="button">
+                      <FileTextIcon data-icon="inline-start" />
+                      Make purchase bill
+                    </Button>
+                  ) : undefined,
+                menu: menu(viewed, true),
+              }
+            : null
+        }
+      />
+      {receiving ? (
+        <ReceiveGoodsDialog
+          onClose={() => setReceiving(false)}
+          orders={openOrders}
+          partyName={partyName}
+        />
+      ) : null}
     </WorkspacePage>
   )
 }

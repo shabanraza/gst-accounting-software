@@ -19,6 +19,7 @@ import { createMembershipRepository } from '#/features/companies/membership-stor
 import { createDashboardRouter } from '#/features/dashboard/dashboard-router.ts'
 import { dashboardSummaryRepository } from '#/features/dashboard/dashboard-store.ts'
 import { createDocumentsRouter } from '#/features/documents/documents-router.ts'
+import { createVoucherHistoryRouter } from '#/features/documents/voucher-history-router.ts'
 import { documentAttachmentRepository } from '#/features/documents/document-attachment-store.ts'
 import { documentSequenceRepository } from '#/features/documents/document-sequence-store.ts'
 import { createFixedWindowRateLimiter } from '#/features/documents/public-rate-limit.ts'
@@ -144,12 +145,16 @@ export const trpcRouter = createTRPCRouter({
     ledgerAccountRepository,
     grnRepository,
   ),
-  purchaseOrders: createPurchaseOrdersRouter(purchaseOrderRepository),
+  purchaseOrders: createPurchaseOrdersRouter(
+    purchaseOrderRepository,
+    documentSequenceRepository,
+  ),
   purchaseGrns: createGrnRouter(
     grnRepository,
     purchaseOrderRepository,
     stockStore,
     itemRepository,
+    documentSequenceRepository,
   ),
   sales: createSalesRouter(
     salesInvoiceRepository,
@@ -257,6 +262,12 @@ export const trpcRouter = createTRPCRouter({
     stockBalances: stockStore,
     notes: creditDebitNoteRepository,
     openingBalances: partyOpeningBalanceRepository,
+  }),
+  voucherHistory: createVoucherHistoryRouter({
+    invoices: salesInvoiceRepository,
+    bills: purchaseBillRepository,
+    vouchers: paymentVoucherRepository,
+    notes: creditDebitNoteRepository,
   }),
   documents: createDocumentsRouter(
     documentSequenceRepository,

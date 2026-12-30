@@ -32,6 +32,10 @@ import type {
 } from '#/features/inventory/stock-movement-service.ts'
 import type { ItemRepository } from '#/features/inventory/item-service.ts'
 import type { PartyRepository } from '#/features/parties/party-service.ts'
+import type {
+  VoucherListSummary,
+  VoucherSummaryOptions,
+} from '#/features/documents/voucher-list-summary.ts'
 import type { ListQueryOptions } from '#/lib/list-query.ts'
 
 export type PurchaseBillLineInput = {
@@ -162,6 +166,11 @@ export interface PurchaseBillRepository {
     companyId: string,
     options?: ListQueryOptions,
   ) => Promise<Array<PurchaseBillRecord>>
+  /** Totals of all live documents a list filter matches, paging aside. */
+  summarizeByCompanyId?: (
+    companyId: string,
+    options: VoucherSummaryOptions,
+  ) => Promise<VoucherListSummary>
   /** The newest prices of one item, cancelled documents left out. */
   listItemPrices?: (
     companyId: string,

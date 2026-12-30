@@ -6,6 +6,7 @@ import { VoucherEntryPage } from '#/features/accounting/components/voucher-entry
 const searchSchema = z.object({
   fromDocument: z.string().uuid().optional().catch(undefined),
   edit: z.string().uuid().optional().catch(undefined),
+  copy: z.string().uuid().optional().catch(undefined),
 })
 
 export const Route = createFileRoute('/app/sales/new')({
@@ -14,12 +15,13 @@ export const Route = createFileRoute('/app/sales/new')({
 })
 
 function NewSalesVoucherRoute() {
-  const { fromDocument, edit } = Route.useSearch()
+  const { fromDocument, edit, copy } = Route.useSearch()
 
   return (
     <VoucherEntryPage
+      copyId={copy}
       editInvoiceId={edit}
-      key={edit}
+      key={edit ?? copy ?? 'new'}
       mode="sales"
       sourceDocumentId={fromDocument}
     />

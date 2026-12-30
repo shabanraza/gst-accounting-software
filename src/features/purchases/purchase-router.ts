@@ -94,6 +94,7 @@ const listPurchasesInputSchema = z.object({
   endDate: z.string().optional(),
   partyId: z.string().uuid().optional(),
   paymentStatus: z.enum(['Paid', 'Part paid', 'Pending']).optional(),
+  dueBefore: z.string().optional(),
   includeCancelled: z.boolean().optional(),
   search: z.string().optional(),
   limit: z.number().int().min(1).max(500).optional(),
@@ -183,11 +184,21 @@ export const createPurchasesRouter = (
           endDate: input.endDate,
           partyId: input.partyId,
           paymentStatus: input.paymentStatus,
+          dueBefore: input.dueBefore,
           includeCancelled: input.includeCancelled,
           search: input.search,
           limit: input.limit,
           cursor: input.cursor,
         })
+      }),
+    /** Totals above the list: every live document the filter matches. */
+    summary: capabilityProcedure('view')
+      .input(listPurchasesInputSchema.extend({ asOf: z.string().date() }))
+      .query(({ input: { companyId, ...options } }) => {
+        if (!bills.summarizeByCompanyId) {
+          throw new TRPCError({ code: 'NOT_IMPLEMENTED' })
+        }
+        return bills.summarizeByCompanyId(companyId, options)
       }),
     getById: capabilityProcedure('view')
       .input(getPurchaseBillInputSchema)

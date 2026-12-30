@@ -78,10 +78,13 @@ export function PaymentVoucherSheet({
   kind,
   open,
   onOpenChange,
+  prefill,
 }: {
   kind: PaymentVoucherKind
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Starts with this bill filled in; mount with a `key` per bill. */
+  prefill?: { partyId: string; documentId: string; amount: string }
 }) {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
@@ -89,14 +92,16 @@ export function PaymentVoucherSheet({
   const { companyId, ledgerBySystemKey, isReady } = useWorkspace()
   const enabled = Boolean(companyId && isReady && open)
 
-  const [partyId, setPartyId] = React.useState('')
+  const [partyId, setPartyId] = React.useState(prefill?.partyId ?? '')
   const [voucherDate, setVoucherDate] = React.useState(today)
   const [mode, setMode] = React.useState<PaymentVoucherMode>('cash')
   const [accountId, setAccountId] = React.useState(ledgerBySystemKey.cash ?? '')
   const [reference, setReference] = React.useState('')
-  const [amount, setAmount] = React.useState('')
+  const [amount, setAmount] = React.useState(prefill?.amount ?? '')
   const [narration, setNarration] = React.useState('')
-  const [draft, setDraft] = React.useState<AllocationDraft>({})
+  const [draft, setDraft] = React.useState<AllocationDraft>(
+    prefill ? { [prefill.documentId]: prefill.amount } : {},
+  )
 
   const partiesQuery = useQuery(
     trpc.parties.list.queryOptions(

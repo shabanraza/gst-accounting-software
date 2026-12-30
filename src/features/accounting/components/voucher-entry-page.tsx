@@ -109,6 +109,7 @@ import { AmountField } from '#/features/accounting/components/amount-field.tsx'
 import { AMOUNT_MESSAGE, isValidAmount } from '#/lib/amount-schema.ts'
 import { toastActionError } from '#/features/app-shell/form-error.ts'
 import { requireVoucherLines } from '#/lib/form-validation.ts'
+import { localCalendarDate } from '#/lib/calendar-date.ts'
 import { cn } from '#/lib/utils.ts'
 import {
   useItemsList,
@@ -136,6 +137,8 @@ type SalesVoucherProps = {
   editInvoiceId?: string
   /** A purchase bill to replace with the changes made here. */
   editBillId?: string
+  /** A sale or purchase whose party and lines a new bill starts from. */
+  copyId?: string
   sourceGrnId?: string
   gstr2bPrefill?: {
     supplierGstin?: string
@@ -219,6 +222,7 @@ function VoucherEntryForm({
   sourceDocumentId,
   editInvoiceId,
   editBillId,
+  copyId,
   sourceGrnId,
   gstr2bPrefill,
   onCreateAnother,
@@ -281,7 +285,7 @@ function VoucherEntryForm({
   const [seriesDraft, setSeriesDraft] = React.useState('')
   const effectiveSeries = addingSeries ? seriesDraft.trim() : series
   const [voucherDate, setVoucherDate] = React.useState(
-    new Date().toISOString().slice(0, 10),
+    localCalendarDate(),
   )
   const [region, setRegion] = React.useState<SupplyRegion>(
     isSales ? 'local' : 'central',
@@ -431,13 +435,6 @@ function VoucherEntryForm({
   }, [lines])
 
   React.useEffect(() => {
-    if (!partyId && parties[0]) {
-      setPartyId(parties[0].id)
-      applyPartySupply(parties[0].stateCode)
-    }
-  }, [parties, partyId, companyState])
-
-  React.useEffect(() => {
     if (!isValidStateCode(placeOfSupply)) {
       syncPlaceOfSupplyForParty(party?.stateCode ?? '')
     }
@@ -472,23 +469,29 @@ function VoucherEntryForm({
   })
   const salesSeriesChoices = seriesQuery.data ?? [...salesSeriesOptions]
 
+  const loadedId = editInvoiceId ?? editBillId ?? copyId
   const editQuery = useQuery({
     ...trpc.sales.getById.queryOptions(
-      companyId && editInvoiceId ? { companyId, id: editInvoiceId } : skipToken,
+      companyId && isSales && loadedId
+        ? { companyId, id: loadedId }
+        : skipToken,
     ),
-    enabled: isSales && Boolean(editInvoiceId) && !prefillApplied,
+    enabled: isSales && Boolean(loadedId) && !prefillApplied,
   })
   const editBillQuery = useQuery({
     ...trpc.purchases.getById.queryOptions(
-      companyId && editBillId ? { companyId, id: editBillId } : skipToken,
+      companyId && !isSales && loadedId
+        ? { companyId, id: loadedId }
+        : skipToken,
     ),
-    enabled: !isSales && Boolean(editBillId),
+    enabled: !isSales && Boolean(loadedId),
   })
-  const replacedInvoice = editQuery.data
-  const replacedBill = editBillQuery.data
+  const loadedInvoice = editQuery.data
+  const loadedBill = editBillQuery.data
+  const replacedBill = editBillId ? loadedBill : undefined
 
   React.useEffect(() => {
-    const replaced = replacedInvoice ?? replacedBill
+    const replaced = loadedInvoice ?? loadedBill
     if (prefillApplied || !replaced || items.length === 0) return
 
     const itemById = new Map(items.map((item) => [item.id, item]))
@@ -501,18 +504,31 @@ function VoucherEntryForm({
       )
       if (invoiceSeries) setSeries(invoiceSeries)
       setPartyId(replaced.customerId)
-      setVoucherDate(replaced.invoiceDate)
+      if (!copyId) setVoucherDate(replaced.invoiceDate)
       setPaymentMode(replaced.paymentMode)
     } else {
       setPartyId(replaced.supplierId)
-      setVoucherDate(replaced.billDate)
-      setSupplierBillNo(replaced.supplierBillNumber)
+      if (!copyId) {
+        setVoucherDate(replaced.billDate)
+        setSupplierBillNo(replaced.supplierBillNumber)
+      }
       setReverseCharge(replaced.reverseCharge)
     }
     setRegion(replaced.placeOfSupply === companyState ? 'local' : 'central')
     setPlaceOfSupply(replaced.placeOfSupply)
     setTaxMode(replaced.taxMode)
-    setDueDate(replaced.dueDate)
+    if (copyId) {
+      const partyOfCopy = parties.find(
+        (entry) =>
+          entry.id ===
+          ('customerId' in replaced ? replaced.customerId : replaced.supplierId),
+      )
+      if (partyOfCopy?.paymentTermsDays) {
+        setDueDate(dueDateFromTerms(voucherDate, partyOfCopy.paymentTermsDays))
+      }
+    } else {
+      setDueDate(replaced.dueDate)
+    }
     setPoReference(replaced.poReference)
     setTransportMode(replaced.transportMode)
     setVehicleNo(replaced.vehicleNo)
@@ -543,15 +559,16 @@ function VoucherEntryForm({
           rate: line.rate,
           discountPercent: exactDiscountPercent(line),
           godownName: line.godownName ?? godown,
-          imeis: line.imeis ?? [],
+          // A handset is sold once, so a copy starts without its numbers.
+          imeis: copyId ? [] : (line.imeis ?? []),
         }
       }),
       emptyVoucherLine(godown),
     ])
     setPrefillApplied(true)
   }, [
-    replacedInvoice,
-    replacedBill,
+    loadedInvoice,
+    loadedBill,
     items,
     companyState,
     godown,
@@ -1981,9 +1998,9 @@ function VoucherEntryForm({
                 </Button>
               </div>
             </div>
-            {replacedInvoice ? (
+            {editId && loadedInvoice ? (
               <Badge className="w-fit" role="status" variant="info">
-                Replaces {replacedInvoice.invoiceNumber}
+                Replaces {loadedInvoice.invoiceNumber}
               </Badge>
             ) : null}
             {chargesGst ? null : (

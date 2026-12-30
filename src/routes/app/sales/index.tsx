@@ -5,6 +5,7 @@ import { SalesPanel } from '#/features/sales/components/sales-panel.tsx'
 
 const searchSchema = z.object({
   party: z.string().uuid().optional().catch(undefined),
+  view: z.string().uuid().optional().catch(undefined),
 })
 
 export const Route = createFileRoute('/app/sales/')({
@@ -13,13 +14,15 @@ export const Route = createFileRoute('/app/sales/')({
 })
 
 function SalesIndexRoute() {
-  const { party } = Route.useSearch()
+  const { party, view } = Route.useSearch()
   const navigate = Route.useNavigate()
 
   return (
     <SalesPanel
       onClearPartyFilter={() => void navigate({ search: {} })}
+      onViewChange={(id) => void navigate({ search: { party, view: id } })}
       partyId={party}
+      viewId={view}
     />
   )
 }
