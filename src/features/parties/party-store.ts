@@ -66,6 +66,7 @@ function mapRowToPartyRecord(row: PartyRow): PartyRecord {
     billingAddress: row.billingAddress,
     shippingAddress: row.shippingAddress,
     creditLimit: row.creditLimit,
+    isWalkIn: row.isWalkIn,
     paymentTermsDays: row.paymentTermsDays,
     priceListId: row.priceListId ?? null,
     receivableAccountId: row.receivableAccountId,
@@ -130,6 +131,7 @@ export class DrizzlePartyRepository implements PartyRepository {
         billingAddress: party.billingAddress ?? '',
         shippingAddress: party.shippingAddress ?? '',
         creditLimit: party.creditLimit,
+        isWalkIn: party.isWalkIn ?? false,
         paymentTermsDays: party.paymentTermsDays,
         priceListId: party.priceListId,
         receivableAccountId: party.receivableAccountId,
@@ -159,6 +161,7 @@ export class DrizzlePartyRepository implements PartyRepository {
         billingAddress: party.billingAddress ?? '',
         shippingAddress: party.shippingAddress ?? '',
         creditLimit: party.creditLimit,
+        isWalkIn: party.isWalkIn ?? false,
         paymentTermsDays: party.paymentTermsDays,
         priceListId: party.priceListId,
       })

@@ -82,6 +82,7 @@ const modeLabels: Record<PaymentVoucherMode, string> = {
   cash: 'Cash',
   bank: 'Bank',
   upi: 'UPI',
+  card: 'Card',
   cheque: 'Cheque',
 }
 

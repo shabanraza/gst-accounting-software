@@ -8,6 +8,7 @@ import {
 import { isExportSupply } from '#/features/gst/export-supply.ts'
 import {
   createParty,
+  ensureWalkInCustomer,
   listPartiesByCompany,
   updateParty,
 } from '#/features/parties/party-service.ts'
@@ -181,6 +182,41 @@ export const createPartiesRouter = (
           return record
         }),
       ),
+    // A cashier opens the counter, so this needs only the sales capability.
+    ensureWalkIn: capabilityProcedure('post_sales')
+      .input(
+        z.object({
+          companyId: z.string().uuid(),
+          stateCode: z.string().length(2),
+        }),
+      )
+      .mutation(async ({ ctx, input }) => {
+        const receivable = (
+          await opening.ledgers.listByCompanyId(input.companyId)
+        ).find((account) => account.systemKey === 'customer_receivable')
+        if (!receivable) {
+          throw new TRPCError({
+            code: 'BAD_REQUEST',
+            message: 'Customer receivable ledger is missing',
+          })
+        }
+        const { party, created } = await ensureWalkInCustomer(repository, {
+          companyId: input.companyId,
+          stateCode: input.stateCode,
+          receivableAccountId: receivable.id,
+        })
+        if (created) {
+          await recordMasterEvent(audit, {
+            companyId: party.companyId,
+            actorUserId: ctx.userId,
+            action: 'party.created',
+            entityType: 'party',
+            entityId: party.id,
+            label: party.name,
+          })
+        }
+        return party
+      }),
     create: capabilityProcedure('manage_masters')
       .input(createPartyInputSchema)
       .mutation(async ({ ctx, input }) => {

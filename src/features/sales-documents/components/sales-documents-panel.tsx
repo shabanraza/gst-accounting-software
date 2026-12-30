@@ -283,7 +283,7 @@ export function SalesDocumentsPanel() {
                 partyName: partyName(viewed.customerId),
                 date: viewed.documentDate,
                 status: status(viewed),
-                narration: viewed.narration ?? '',
+                narration: viewed.narration,
                 totalAmount: viewed.totalAmount,
                 lines: viewed.lines,
                 primary:

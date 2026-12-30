@@ -246,6 +246,7 @@ export async function allocateNoteNumber(
     voucherType: `${input.noteType}_note`,
     series: noteSeries[input.noteType],
     padLength: 4,
+    restartsYearly: true,
   })
 }
 

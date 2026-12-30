@@ -7,7 +7,9 @@ export type DocumentSequenceScope = {
 
 export interface DocumentSequenceRepository {
   /** Atomically reserves the next number in the scope and returns it. */
-  allocateNext: (scope: DocumentSequenceScope) => Promise<number>
+  allocateNext: (
+    scope: DocumentSequenceScope & { restartsYearly?: boolean },
+  ) => Promise<number>
   /** Series names the company has used for this voucher type. */
   listSeries?: (
     companyId: string,
@@ -17,6 +19,8 @@ export interface DocumentSequenceRepository {
 
 export type NextDocumentNumberInput = DocumentSequenceScope & {
   padLength?: number
+  /** Start at 1 each financial year; else numbers carry on across years. */
+  restartsYearly?: boolean
 }
 
 export async function nextDocumentNumber(

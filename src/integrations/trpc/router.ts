@@ -170,6 +170,7 @@ export const trpcRouter = createTRPCRouter({
       }),
     },
     eWayBillRepository,
+    { ledgers: ledgerAccountRepository, financialYears: financialYearRepository },
   ),
   recurringInvoices: createRecurringInvoicesRouter({
     transaction: postingTransaction,
