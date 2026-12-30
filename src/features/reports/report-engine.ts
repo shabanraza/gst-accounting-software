@@ -196,8 +196,8 @@ function byColumn(
   return (left, right) => {
     const a = left[column.id]
     const b = right[column.id]
-    const noA = a === null || a === undefined || a === ''
-    const noB = b === null || b === undefined || b === ''
+    const noA = !a
+    const noB = !b
     if (noA || noB) {
       if (noA !== noB) return noA ? 1 : -1
     } else {
@@ -223,7 +223,7 @@ export async function runReportInMemory(
   const scoped = (await read(spec.source, query)).filter((row) =>
     conditions.every((condition) => matches(row, condition)),
   )
-  const dated = (row: ReportRow) => row.date !== undefined && row.date !== null
+  const dated = (row: ReportRow) => Boolean(row.date)
   const inPeriod = scoped.filter(
     (row) =>
       !dated(row) ||
@@ -241,6 +241,7 @@ export async function runReportInMemory(
     .filter(
       (row) =>
         !term ||
+        spec.search.length === 0 ||
         spec.search.some((id) => row[id]?.toLowerCase().includes(term)),
     )
     .sort(byColumn(spec, query))

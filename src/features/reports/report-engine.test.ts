@@ -122,6 +122,7 @@ describe('registers', () => {
   test('sale register nets off returns and leaves out cancelled bills', async () => {
     const result = await run({ report: 'sale-register', ...MAY })
     expect(result.rows.map((row) => [row.number, row.kind])).toEqual([
+      ['INV-13', 'sale'],
       ['CN-0002', 'sale_return'],
       ['CN-0001', 'sale_return'],
       ['INV-12', 'sale'],
@@ -142,10 +143,11 @@ describe('registers', () => {
       'INV-9',
       'INV-10',
       'INV-12',
+      'INV-13',
     ])
     const page = await run({ ...query, limit: 1, offset: 1 })
     expect(page.rows.map((row) => row.number)).toEqual(['INV-10'])
-    expect(page).toMatchObject({ rowCount: 3, totals: all.totals })
+    expect(page).toMatchObject({ rowCount: 4, totals: all.totals })
     const found = await run({ report: 'sale-register', search: ' BHARAT ' })
     expect(found.rows.map((row) => row.number)).toEqual(['INV-10'])
   })
@@ -177,7 +179,9 @@ describe('cash flow', () => {
     const cash = world.account('cash')
     for (const accountId of [undefined, cash, world.bankAccountId]) {
       const report = await run({ report: 'cash-flow', accountId, ...MAY })
-      const accounts = accountId ? [accountId] : [cash, world.bankAccountId]
+      const accounts = accountId
+        ? [accountId]
+        : [cash, world.account('bank'), world.bankAccountId]
       expect(report.opening).toBe(await cashBalance(accounts, '2026-04-30'))
       expect(
         new Decimal(report.opening ?? 0)
@@ -207,6 +211,24 @@ describe('cash flow', () => {
     })
     expect(bank.rows.filter((row) => row.kind === 'transfer')).toMatchObject([
       { moneyIn: '60.00', partyName: 'Cash to Shop bank' },
+    ])
+  })
+})
+
+describe('payments by mode', () => {
+  test('counts money taken with a bill once, under how it was paid', async () => {
+    const { rows } = await run({
+      report: 'payment-modes',
+      from: '2026-05-25',
+      to: '2026-05-25',
+    })
+    expect(rows).toMatchObject([
+      { mode: 'upi', entries: '1', moneyIn: '40.00', moneyOut: '0.00' },
+      { mode: 'cash', entries: '1', moneyIn: '20.00', moneyOut: '0.00' },
+    ])
+    const register = await run({ report: 'sale-register', search: 'inv-13' })
+    expect(register.rows).toMatchObject([
+      { paidBy: 'UPI + Cash', total: '70.80', balance: '10.80' },
     ])
   })
 })

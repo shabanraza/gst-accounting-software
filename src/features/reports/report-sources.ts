@@ -3,6 +3,8 @@ import Decimal from 'decimal.js'
 import { isCashOrBankLedger } from '#/features/accounting/chart-of-accounts.ts'
 import { needsRestock } from '#/features/inventory/low-stock.ts'
 import { runReportInMemory } from '#/features/reports/report-engine.ts'
+import { KIND_LABELS } from '#/features/reports/report-specs.ts'
+import { activeSalePayments } from '#/features/sales/sale-payments.ts'
 
 import type { LedgerAccountRepository } from '#/features/accounting/chart-of-accounts.ts'
 import type { LedgerPostingRepository } from '#/features/accounting/posting-engine.ts'
@@ -266,6 +268,9 @@ class SourceRows {
         partyId: null,
         partyName: '',
         category: '',
+        // How the money itself moved; a credit sale's receipts carry theirs.
+        mode: '',
+        paidBy: KIND_LABELS[row.mode ?? ''] ?? '',
         ...row,
       }
       for (const field of [
@@ -298,6 +303,17 @@ class SourceRows {
           partyId: invoice.customerId,
           partyName: trade.partyName(invoice.customerId),
           entryId: invoice.ledgerEntryId,
+          ...(invoice.paymentMode === 'cash'
+            ? { mode: 'cash' }
+            : {
+                paidBy: [
+                  ...new Set(
+                    activeSalePayments(invoice.payments).map(
+                      (payment) => KIND_LABELS[payment.mode],
+                    ),
+                  ),
+                ].join(' + '),
+              }),
         },
         {
           net,
@@ -383,6 +399,7 @@ class SourceRows {
           number: voucher.voucherNumber,
           partyId: voucher.partyId,
           partyName: trade.partyName(voucher.partyId),
+          mode: voucher.mode,
           entryId: voucher.ledgerEntryId,
           otherEntryId: voucher.cheque?.ledgerEntryId ?? null,
         },
@@ -404,6 +421,10 @@ class SourceRows {
           partyName: expense.narration || expense.supplierName,
           category:
             accountById.get(expense.expenseAccountId)?.name ?? 'Expenses',
+          mode:
+            accountById.get(expense.paymentAccountId)?.systemKey === 'cash'
+              ? 'cash'
+              : 'bank',
           entryId: expense.ledgerEntryId,
         },
         {

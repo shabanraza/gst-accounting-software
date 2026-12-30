@@ -1,3 +1,4 @@
+import { InMemoryAuditLogRepository } from '#/features/audit/audit-store.ts'
 import { setupDefaultChartOfAccounts } from '#/features/accounting/chart-of-accounts.ts'
 import { InMemoryLedgerAccountRepository } from '#/features/accounting/ledger-account-store.ts'
 import { InMemoryLedgerPostingRepository } from '#/features/accounting/ledger-posting-store.ts'
@@ -34,6 +35,7 @@ import { cancelPurchaseBill } from '#/features/purchases/purchase-bill-cancel-se
 import { postPurchaseBill } from '#/features/purchases/purchase-bill-service.ts'
 import { InMemoryPurchaseBillRepository } from '#/features/purchases/purchase-bill-store.ts'
 import { createPurchaseOrder } from '#/features/purchases/purchase-order-service.ts'
+import { InMemoryRecurringInvoiceRepository } from '#/features/sales/recurring-invoice-store.ts'
 import { InMemoryPurchaseOrderRepository } from '#/features/purchases/purchase-order-store.ts'
 import { InMemoryCreditDebitNoteRepository } from '#/features/returns/credit-debit-note-store.ts'
 import { postPurchaseReturn } from '#/features/returns/purchase-return-service.ts'
@@ -44,6 +46,7 @@ import {
   cancelSalesInvoice,
   postSalesInvoice,
 } from '#/features/sales/sales-invoice-service.ts'
+import { postSalesInvoiceWithEffects } from '#/features/sales/sales-router.ts'
 import { InMemorySalesInvoiceRepository } from '#/features/sales/sales-invoice-store.ts'
 
 import type { PostPurchaseBillInput } from '#/features/purchases/purchase-bill-service.ts'
@@ -82,6 +85,8 @@ export async function createReportWorld() {
     creditDebitNotes: notes,
     notes,
     cashBank: new InMemoryCashBankRepository(),
+    recurringInvoices: new InMemoryRecurringInvoiceRepository(),
+    audit: new InMemoryAuditLogRepository(),
     ledgers,
     financialYears,
   }
@@ -196,14 +201,14 @@ export async function createReportWorld() {
     extra: Partial<PostSalesInvoiceInput> = {},
   ) => {
     await tick()
-    return postSalesInvoice(repositories, {
+    const request = {
       companyId,
       companyStateCode: '27',
       customerId: idOf(parties, customer),
       customerStateCode: '27',
       invoiceNumber: number,
       invoiceDate: date,
-      paymentMode: 'credit',
+      paymentMode: 'credit' as const,
       salesAccountId: account('sales'),
       outputGstAccountId: account('output_gst'),
       receivableAccountId: account('customer_receivable'),
@@ -212,7 +217,15 @@ export async function createReportWorld() {
       stockAccountId: account('stock_in_hand'),
       lines: toLines(lines),
       ...extra,
-    })
+    }
+    return extra.payments
+      ? postSalesInvoiceWithEffects(
+          repositories,
+          request,
+          crypto.randomUUID(),
+          { ledgers, financialYears },
+        )
+      : postSalesInvoice(repositories, request)
   }
   const returnSale = async (
     date: string,
@@ -485,6 +498,20 @@ export async function seedReportWorld() {
     companyId,
     entryId: wrongTransfer.id,
   })
+
+  // 70.80 with GST: part UPI, part cash, and 10.80 still due.
+  await world.sell(
+    '2026-05-25',
+    'Asha Stores',
+    'INV-13',
+    [{ item: 'Fitting', quantity: '1', rate: '60' }],
+    {
+      payments: [
+        { mode: 'upi', amount: '40.00' },
+        { mode: 'cash', amount: '20.00' },
+      ],
+    },
+  )
 
   const orderLines = [
     {

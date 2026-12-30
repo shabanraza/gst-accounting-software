@@ -92,6 +92,11 @@ export const KIND_LABELS: Record<string, string> = {
   get: "You'll get",
   give: "You'll give",
   settled: 'Settled',
+  cash: 'Cash',
+  upi: 'UPI',
+  card: 'Card',
+  bank: 'Bank transfer',
+  cheque: 'Cheque',
 }
 
 const SALES: ReportCondition = { field: 'kind', in: ['sale', 'sale_return'] }
@@ -114,6 +119,12 @@ const number: ReportColumn = {
   natural: true,
 }
 const kind: ReportColumn = { id: 'kind', label: 'Type', kind: 'kind' }
+const paidBy: ReportColumn = {
+  id: 'paidBy',
+  label: 'Paid by',
+  kind: 'text',
+  hideBelow: 'xl',
+}
 const party: ReportColumn = { id: 'partyName', label: 'Party', kind: 'text' }
 const item: ReportColumn = { id: 'itemName', label: 'Item', kind: 'text' }
 const category: ReportColumn = {
@@ -162,9 +173,10 @@ const register = (trade: ReportCondition, noun: string): ReportSpec => ({
   where: [trade],
   columns: [
     date,
-    number,
-    kind,
     party,
+    { ...number, label: 'Bill no.' },
+    { ...kind, hideBelow: 'lg' },
+    ...(noun === 'Sale' ? [paidBy] : []),
     money('net', 'Before GST', { hideBelow: 'lg' }),
     money('gst', 'GST', { hideBelow: 'lg' }),
     money('total', `${noun} total`),
@@ -184,9 +196,10 @@ export const REPORT_SPECS = {
     source: 'documents',
     columns: [
       date,
-      number,
+      { ...party, label: 'Party or details' },
       kind,
-      party,
+      number,
+      paidBy,
       money('amount', 'Amount', { total: false }),
       money('moneyIn', 'Money in', { tone: 'money-in' }),
       money('moneyOut', 'Money out', { tone: 'money-out' }),
@@ -201,9 +214,10 @@ export const REPORT_SPECS = {
     source: 'documents',
     columns: [
       date,
-      number,
+      { ...party, label: 'Party or details' },
       kind,
-      party,
+      number,
+      paidBy,
       money('amount', 'Amount', { total: false }),
       money('balance', 'Balance due', { total: false }),
     ],
@@ -227,9 +241,9 @@ export const REPORT_SPECS = {
     percent: { margin: ['profit', 'net'] },
     columns: [
       date,
-      number,
-      { ...kind, hideBelow: 'xl' },
       party,
+      { ...number, label: 'Bill no.' },
+      { ...kind, hideBelow: 'xl' },
       ...profitColumns,
     ],
     period: 'this_month',
@@ -316,6 +330,29 @@ export const REPORT_SPECS = {
     filters: ['account'],
     search: ['number', 'partyName'],
     sort: NEWEST,
+  },
+  'payment-modes': {
+    source: 'documents',
+    where: [{ field: 'mode', in: ['cash', 'upi', 'card', 'bank', 'cheque'] }],
+    group: {
+      by: 'mode',
+      measures: {
+        mode: { pick: 'mode' },
+        entries: { count: true },
+        moneyIn: { sum: 'moneyIn' },
+        moneyOut: { sum: 'moneyOut' },
+      },
+    },
+    columns: [
+      { id: 'mode', label: 'Paid by', kind: 'kind' },
+      { id: 'entries', label: 'Entries', kind: 'count', total: true },
+      money('moneyIn', 'Received', { tone: 'money-in' }),
+      money('moneyOut', 'Paid', { tone: 'money-out' }),
+    ],
+    period: 'this_month',
+    filters: ['party'],
+    search: [],
+    sort: { by: 'moneyIn', dir: 'desc' },
   },
   'party-balances': {
     source: 'balances',
