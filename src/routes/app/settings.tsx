@@ -15,6 +15,7 @@ import { AuditLogViewer } from '#/features/audit/components/audit-log-viewer.tsx
 import { CompanyProfilePanel } from '#/features/companies/components/company-profile-panel.tsx'
 import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
 import { ProductUpdatesCard } from '#/features/product-updates/components/product-updates-card.tsx'
+import { CompanySettingsPanel } from '#/features/settings/components/company-settings-panel.tsx'
 import { TeamMembersPanel } from '#/features/team/components/team-members-panel.tsx'
 import { useTRPC } from '#/integrations/trpc/react.ts'
 
@@ -50,9 +51,10 @@ function SettingsRoute() {
 
   return (
     <WorkspacePage
-      description="Company profile, backup, team and audit log."
+      description="Bills, stock, numbering, company profile and team."
       title="Settings"
     >
+      <CompanySettingsPanel />
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
           <CardHeader>
