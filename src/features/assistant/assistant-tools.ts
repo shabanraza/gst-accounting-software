@@ -1,10 +1,12 @@
 import Decimal from 'decimal.js'
+
 import { z } from 'zod'
 
 import {
   buildPayablesAgeing,
   buildReceivablesAgeing,
 } from '#/features/accounting/ageing-service.ts'
+import { isCashOrBankLedger } from '#/features/accounting/chart-of-accounts.ts'
 import { buildTrialBalance } from '#/features/accounting/financial-reports.ts'
 import { buildGstDocuments } from '#/features/gst/gst-report-documents.ts'
 import { buildGstr3bReport } from '#/features/gst/gstr3b-report-service.ts'
@@ -393,10 +395,7 @@ export function createAssistantTools(
       ])
       const cashBankIds = new Set(
         accounts
-          .filter(
-            (account) =>
-              account.systemKey === 'cash' || account.systemKey === 'bank',
-          )
+          .filter(isCashOrBankLedger)
           .map((account) => account.id),
       )
       return {
