@@ -85,6 +85,8 @@ describe('new entry shortcuts', () => {
       'New sales invoice',
       'New purchase bill',
       'New receipt',
+      'New bank account',
+      'New loan',
       'New expense',
       'New item',
       'New party',
