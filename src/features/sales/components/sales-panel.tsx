@@ -56,6 +56,7 @@ import { WorkspacePage } from '#/features/app-shell/components/workspace-page.ts
 import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
 import { resolveListFilter } from '#/features/app-shell/list-filter.ts'
 import { toastActionError } from '#/features/app-shell/form-error.ts'
+import { hasLaterSettlement } from '#/features/sales/sale-payments.ts'
 import { RepeatInvoiceDialog } from '#/features/sales/components/repeat-invoice-dialog.tsx'
 import { EWayBillDialog } from '#/features/eway-bill/components/eway-bill-dialog.tsx'
 import type { EWayBillTarget } from '#/features/eway-bill/components/eway-bill-dialog.tsx'
@@ -310,8 +311,7 @@ export function SalesPanel({
                           <TooltipContent>Print</TooltipContent>
                         </Tooltip>
                         {row.status === 'cancelled' ||
-                        (row.paymentMode === 'credit' &&
-                          row.outstandingAmount !== row.totalAmount) ? null : (
+                        hasLaterSettlement(row) ? null : (
                           <Tooltip>
                             <TooltipTrigger asChild>
                               <Button asChild size="icon-sm" variant="ghost">
@@ -447,7 +447,8 @@ export function SalesPanel({
               Cancel invoice {cancelTarget?.invoiceNumber}?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              Stock and account balances will be reversed. This can't be undone.
+              Stock, account balances and any payment taken with the bill will be
+              reversed. This can't be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

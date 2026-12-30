@@ -14,6 +14,8 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core'
 
+import type { SalePaymentRecord } from '#/features/sales/sale-payments.ts'
+
 export const todos = pgTable('todos', {
   id: serial().primaryKey(),
   title: text().notNull(),
@@ -210,6 +212,8 @@ export const parties = pgTable(
     billingAddress: text('billing_address').notNull().default(''),
     shippingAddress: text('shipping_address').notNull().default(''),
     creditLimit: text('credit_limit'),
+    /** The one party counter sales without a named customer go to. */
+    isWalkIn: boolean('is_walk_in').notNull().default(false),
     paymentTermsDays: integer('payment_terms_days').notNull(),
     priceListId: uuid('price_list_id').references(() => priceLists.id),
     receivableAccountId: uuid('receivable_account_id').references(
@@ -527,6 +531,8 @@ export const salesInvoices = pgTable(
     partyEmailSnapshot: text('party_email_snapshot').notNull().default(''),
     paymentMode: text('payment_mode').notNull(),
     paymentStatus: text('payment_status').notNull(),
+    /** Money taken with the bill; each has its own receipt voucher. */
+    payments: jsonb('payments').$type<Array<SalePaymentRecord>>(),
     taxMode: text('tax_mode').notNull().default('exclusive'),
     narration: text('narration').notNull().default(''),
     freight: text('freight').notNull().default('0.00'),

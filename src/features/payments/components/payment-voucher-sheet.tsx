@@ -63,6 +63,7 @@ export const MODE_LABELS: Record<PaymentVoucherMode, string> = {
   cash: 'Cash',
   bank: 'Bank transfer',
   upi: 'UPI',
+  card: 'Card',
   cheque: 'Cheque',
 }
 

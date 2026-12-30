@@ -56,7 +56,7 @@ const postVoucherInputSchema = z.object({
   kind: z.enum(['receipt', 'payment']),
   partyId: z.string().uuid(),
   voucherDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  mode: z.enum(['cash', 'bank', 'upi', 'cheque']),
+  mode: z.enum(['cash', 'bank', 'upi', 'card', 'cheque']),
   cashBankAccountId: z.string().uuid(),
   reference: z.string().trim().max(80).optional(),
   amount: amountSchema,
