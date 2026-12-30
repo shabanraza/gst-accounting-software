@@ -4,6 +4,9 @@
   "compatibility_date": "2025-09-02",
   "compatibility_flags": ["nodejs_compat"],
   "main": "src/server.ts",
+  // The database is in Ohio and one request asks it several questions in turn,
+  // so the Worker runs beside it instead of beside the visitor.
+  "placement": { "region": "aws:us-east-2" },
   // Non-secret settings live here because every deploy removes plain
   // variables added in the Cloudflare dashboard. Secrets (RESEND_API_KEY,
   // DATABASE_URL, BETTER_AUTH_SECRET) are set as Secrets and survive deploys.
