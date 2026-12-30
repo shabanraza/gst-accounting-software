@@ -82,7 +82,8 @@ function columnClass<T>(column: ListColumn<T>) {
   )
 }
 
-function ListMessage({
+/** The centred icon and line shown when a list has nothing to show. */
+export function ListMessage({
   icon: Icon,
   title,
   description,

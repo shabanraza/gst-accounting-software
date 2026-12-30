@@ -83,8 +83,8 @@ export function PaymentVoucherSheet({
   kind: PaymentVoucherKind
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** Starts with this bill filled in; mount with a `key` per bill. */
-  prefill?: { partyId: string; documentId: string; amount: string }
+  /** Starts with this party, and bill if given; mount with a `key` per one. */
+  prefill?: { partyId: string; documentId?: string; amount?: string }
 }) {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
@@ -100,7 +100,9 @@ export function PaymentVoucherSheet({
   const [amount, setAmount] = React.useState(prefill?.amount ?? '')
   const [narration, setNarration] = React.useState('')
   const [draft, setDraft] = React.useState<AllocationDraft>(
-    prefill ? { [prefill.documentId]: prefill.amount } : {},
+    prefill?.documentId
+      ? { [prefill.documentId]: prefill.amount ?? '' }
+      : {},
   )
 
   const partiesQuery = useQuery(

@@ -249,6 +249,7 @@ export function FormDialog({
   pending,
   dirty,
   onSubmit,
+  onSubmitAndNew,
   wide,
   children,
 }: {
@@ -259,7 +260,10 @@ export function FormDialog({
   pending: boolean
   dirty: boolean
   onSubmit: () => void
-  wide?: boolean
+  /** Adds "Save & new": saves and leaves a blank form open. */
+  onSubmitAndNew?: () => void
+  /** `xl` is for forms with two columns. */
+  wide?: boolean | 'xl'
   children: React.ReactNode
 }) {
   const [confirming, setConfirming] = React.useState(false)
@@ -275,8 +279,17 @@ export function FormDialog({
           aria-describedby={undefined}
           className={cn(
             'max-h-[calc(100dvh-2rem)] overflow-y-auto',
-            wide ? 'sm:max-w-lg' : 'sm:max-w-md',
+            wide === 'xl'
+              ? 'sm:max-w-2xl'
+              : wide
+                ? 'sm:max-w-lg'
+                : 'sm:max-w-md',
           )}
+          onEscapeKeyDown={(event) => {
+            // Escape leaves a name being added in place, not the whole form.
+            if ((event.target as Element | null)?.closest('[data-inline-add]'))
+              event.preventDefault()
+          }}
         >
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
@@ -301,6 +314,16 @@ export function FormDialog({
               >
                 Cancel
               </Button>
+              {onSubmitAndNew ? (
+                <Button
+                  disabled={pending}
+                  onClick={onSubmitAndNew}
+                  type="button"
+                  variant="outline"
+                >
+                  Save & new
+                </Button>
+              ) : null}
               <Button disabled={pending} type="submit">
                 {pending ? 'Saving…' : submitLabel}
               </Button>
