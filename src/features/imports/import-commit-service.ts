@@ -91,6 +91,7 @@ export async function commitImportParties(
       pan: row.pan,
       contactPhone: row.contactPhone,
       contactEmail: row.contactEmail,
+      whatsappNumber: row.whatsappNumber,
       addressLine1: row.addressLine1,
       addressLine2: row.addressLine2,
       city: row.city,

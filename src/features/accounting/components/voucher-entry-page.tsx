@@ -135,6 +135,8 @@ type SalesVoucherProps = {
   editBillId?: string
   /** A sale or purchase whose party and lines a new bill starts from. */
   copyId?: string
+  /** Starts the form with this party chosen. */
+  initialPartyId?: string
   sourceGrnId?: string
   gstr2bPrefill?: {
     supplierGstin?: string
@@ -227,6 +229,7 @@ function VoucherEntryForm({
   editInvoiceId,
   editBillId,
   copyId,
+  initialPartyId,
   sourceGrnId,
   gstr2bPrefill,
   onCreateAnother,
@@ -976,6 +979,17 @@ function VoucherEntryForm({
       }
     }
   }
+
+  const initialParty =
+    initialPartyId && !partyId
+      ? parties.find((entry) => entry.id === initialPartyId)
+      : undefined
+  const initialPartyApplied = React.useRef(false)
+  React.useEffect(() => {
+    if (!initialParty || initialPartyApplied.current) return
+    initialPartyApplied.current = true
+    selectParty(initialParty.id, initialParty)
+  }, [initialParty])
 
   function applyCreatedParty(createdParty: PartyRecord) {
     selectParty(createdParty.id, createdParty)

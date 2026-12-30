@@ -228,6 +228,9 @@ export const parties = pgTable(
     paymentTermsDays: integer('payment_terms_days').notNull(),
     priceListId: uuid('price_list_id').references(() => priceLists.id),
     partyGroup: text('party_group').notNull().default(''),
+    whatsappNumber: text('whatsapp_number').notNull().default(''),
+    /** 'regular' or 'composition'; empty when not known. */
+    gstType: text('gst_type').notNull().default(''),
     receivableAccountId: uuid('receivable_account_id').references(
       () => ledgerAccounts.id,
     ),

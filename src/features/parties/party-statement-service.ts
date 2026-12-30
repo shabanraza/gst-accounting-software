@@ -363,10 +363,12 @@ export async function buildPartyStatement(
   for (const note of notes) {
     if (note.partyId !== party.id) continue
     const amount = new Decimal(note.totalAmount)
-    returned.set(
-      note.referenceDocumentId,
-      (returned.get(note.referenceDocumentId) ?? ZERO).plus(amount),
-    )
+    if (note.referenceDocumentId) {
+      returned.set(
+        note.referenceDocumentId,
+        (returned.get(note.referenceDocumentId) ?? ZERO).plus(amount),
+      )
+    }
     const isCredit = note.noteType === 'credit'
     drafts.push({
       id: note.id,

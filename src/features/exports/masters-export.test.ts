@@ -100,6 +100,7 @@ describe('an exported file can be imported again', () => {
       stateCode: '27',
       contactPhone: '+91 98765 43210',
       contactEmail: 'asha@example.com',
+      whatsappNumber: '9876500000',
       addressLine1: '12, MG Road',
       city: 'Pune',
       pincode: '411001',

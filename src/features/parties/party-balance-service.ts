@@ -63,10 +63,12 @@ export async function buildPartyBalances(
   for (const note of notes) {
     const amount = new Decimal(note.totalAmount)
     add(note.partyId, note.noteType === 'credit' ? amount.negated() : amount)
-    returned.set(
-      note.referenceDocumentId,
-      (returned.get(note.referenceDocumentId) ?? new Decimal(0)).plus(amount),
-    )
+    if (note.referenceDocumentId) {
+      returned.set(
+        note.referenceDocumentId,
+        (returned.get(note.referenceDocumentId) ?? new Decimal(0)).plus(amount),
+      )
+    }
   }
 
   /** Total less what was paid without a voucher. */

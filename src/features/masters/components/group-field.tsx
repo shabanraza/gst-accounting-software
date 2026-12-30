@@ -36,8 +36,7 @@ export function GroupField({
   // The name being typed; null while picking from the list.
   const [typed, setTyped] = React.useState<string | null>(null)
   const inputRef = React.useRef<HTMLInputElement>(null)
-  const options =
-    value && !groups.includes(value) ? [...groups, value] : groups
+  const options = value && !groups.includes(value) ? [...groups, value] : groups
 
   function commit() {
     const group = findItemGroup(options, typed ?? '')

@@ -95,6 +95,8 @@ const fieldLabels: Record<string, string> = {
   paymentTermsDays: 'Payment terms (days)',
   priceListId: 'Price list',
   partyGroup: 'Group',
+  whatsappNumber: 'WhatsApp number',
+  gstType: 'GST type',
   saleRateInclusive: 'Sale rate includes GST',
   wholesaleRate: 'Wholesale rate',
   wholesaleMinQuantity: 'Wholesale minimum quantity',

@@ -79,6 +79,8 @@ const createPartyInputSchema = z.object({
   payableAccountId: z.string().uuid().nullable(),
   priceListId: z.string().uuid().nullable().optional(),
   partyGroup: z.string().max(60).optional(),
+  whatsappNumber: z.string().max(20).optional(),
+  gstType: z.enum(['', 'regular', 'composition']).optional(),
   ...partyContactFieldsSchema,
 })
 
@@ -93,6 +95,8 @@ const updatePartyInputSchema = z.object({
   paymentTermsDays: z.number().int().min(0),
   priceListId: z.string().uuid().nullable().optional(),
   partyGroup: z.string().max(60).optional(),
+  whatsappNumber: z.string().max(20).optional(),
+  gstType: z.enum(['', 'regular', 'composition']).optional(),
   ...partyContactFieldsSchema,
 })
 
@@ -125,6 +129,8 @@ const auditedPartyFields = [
   'paymentTermsDays',
   'priceListId',
   'partyGroup',
+  'whatsappNumber',
+  'gstType',
   'pan',
   'addressLine1',
   'addressLine2',

@@ -50,6 +50,7 @@ const PARTY_EXTRA_KEYS = {
     'contact',
     'contact no',
   ],
+  whatsappNumber: ['whatsapp number', 'whatsapp', 'whatsapp no'],
   contactEmail: ['email', 'e-mail', 'email id', 'email address'],
   addressLine1: ['address', 'address line 1', 'address 1', 'billing address'],
   addressLine2: ['address line 2', 'address 2'],

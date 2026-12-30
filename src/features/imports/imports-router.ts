@@ -31,6 +31,7 @@ const partyRowSchema = z.object({
   pan: z.string().optional(),
   contactPhone: z.string().optional(),
   contactEmail: z.string().optional(),
+  whatsappNumber: z.string().optional(),
   addressLine1: z.string().optional(),
   addressLine2: z.string().optional(),
   city: z.string().optional(),

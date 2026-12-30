@@ -5,738 +5,755 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
+import { TriangleAlertIcon } from 'lucide-react'
 import { toast } from 'sonner'
 
-import { Button } from '#/components/ui/button.tsx'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '#/components/ui/dialog.tsx'
 import { Checkbox } from '#/components/ui/checkbox.tsx'
+import { DatePicker } from '#/components/ui/date-picker.tsx'
 import { Input } from '#/components/ui/input.tsx'
 import { Label } from '#/components/ui/label.tsx'
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '#/components/ui/select.tsx'
 import { Textarea } from '#/components/ui/textarea.tsx'
+import { isValidStateCode } from '#/features/accounting/voucher-math.ts'
 import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
 import {
   indianStates,
-  supplyStates,
   paymentTermsOptions,
+  supplyStates,
 } from '#/features/app-shell/data/india-masters.ts'
 import { getFormErrorMessage } from '#/features/app-shell/form-error.ts'
-import { gstinError } from '#/features/tools/gstin-service.ts'
-import { failForm } from '#/lib/form-validation.ts'
-import { isValidStateCode } from '#/features/accounting/voucher-math.ts'
-import { isExportSupply } from '#/features/gst/export-supply.ts'
+import {
+  Field,
+  FormDialog,
+  MoneyField,
+  OptionSelect,
+  TextField,
+  amountProblem,
+  errorProps,
+  useFormProblems,
+} from '#/features/banking/components/cash-bank-form.tsx'
+import {
+  EXPORT_STATE_CODE,
+  isExportSupply,
+} from '#/features/gst/export-supply.ts'
+import { ChoiceToggle } from '#/features/masters/components/choice-toggle.tsx'
+import { FormSection } from '#/features/masters/components/form-section.tsx'
+import { GroupField } from '#/features/masters/components/group-field.tsx'
+import { usePartiesList } from '#/features/masters/use-master-data.ts'
+import {
+  emailProblem,
+  findPartyMatches,
+  listPartyGroups,
+  panProblem,
+  phoneProblem,
+  pincodeProblem,
+} from '#/features/parties/party-form-checks.ts'
+import { useCompanySettings } from '#/features/settings/use-company-settings.ts'
+import { gstinError, validateGstin } from '#/features/tools/gstin-service.ts'
 import { useTRPC } from '#/integrations/trpc/react.ts'
+import { formatMediumDate, localCalendarDate } from '#/lib/calendar-date.ts'
+import { currentFinancialYearStart } from '#/lib/gst-period.ts'
+
 import type { OpeningBalanceSide } from '#/features/parties/party-opening-balance-service.ts'
 import type {
+  PartyGstType,
   PartyRecord,
   PartyType,
 } from '#/features/parties/party-service.ts'
 
 type CreatePartyDialogProps = {
-  open?: boolean
-  onOpenChange?: (open: boolean) => void
-  trigger?: React.ReactNode
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** Called with the saved party; the form then closes. */
   onCreated?: (party: PartyRecord) => void
-  onUpdated?: (party: PartyRecord) => void
+  /** The party to edit; a new one when left out. */
   party?: PartyRecord | null
   defaultPartyType?: PartyType
   lockPartyType?: boolean
 }
 
-export function CreatePartyDialog({
-  open: controlledOpen,
-  onOpenChange: controlledOnOpenChange,
-  trigger,
+type Section = 'address' | 'credit' | 'more'
+
+/** Which folded section holds a field, so a problem there opens it. */
+const sectionOf: Partial<Record<string, Section>> = {
+  'party-addr1': 'address',
+  'party-city': 'address',
+  'party-pincode': 'address',
+  'party-credit': 'credit',
+  'party-whatsapp': 'more',
+  'party-email': 'more',
+  'party-pan': 'more',
+}
+
+const typeOptions = [
+  { value: 'customer', label: 'Customer' },
+  { value: 'supplier', label: 'Supplier' },
+  { value: 'both', label: 'Both' },
+] as const
+
+const openingSideOptions = [
+  { value: 'receivable', label: 'To receive' },
+  { value: 'payable', label: 'To pay' },
+] as const
+
+const countFilled = (...values: Array<string>) =>
+  values.filter((value) => value.trim()).length
+
+export function CreatePartyDialog(props: CreatePartyDialogProps) {
+  // A new form each time it opens, and after "Save & new".
+  const [round, setRound] = React.useState(0)
+  if (!props.open) return null
+  return (
+    <PartyForm
+      key={`${props.party?.id ?? 'new'}-${round}`}
+      {...props}
+      onSavedAndNew={() => setRound((current) => current + 1)}
+    />
+  )
+}
+
+function PartyForm({
+  open,
+  onOpenChange,
   onCreated,
-  onUpdated,
+  onSavedAndNew,
   party,
   defaultPartyType = 'customer',
   lockPartyType = false,
-}: CreatePartyDialogProps) {
+}: CreatePartyDialogProps & { onSavedAndNew: () => void }) {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
   const {
     companyId,
+    company,
+    capabilities,
     ledgerBySystemKey,
     isReady,
     error: workspaceError,
   } = useWorkspace()
-  const isEdit = Boolean(party)
-  const [internalOpen, setInternalOpen] = React.useState(false)
-  const open = controlledOpen ?? internalOpen
-  const setOpen = controlledOnOpenChange ?? setInternalOpen
+  const settings = useCompanySettings()
+  const parties = usePartiesList().data
+  const canSetOpening = capabilities.includes('post_voucher')
 
-  const [name, setName] = React.useState('')
-  const [partyType, setPartyType] = React.useState<PartyType>(defaultPartyType)
-  const [gstin, setGstin] = React.useState('')
-  const [pan, setPan] = React.useState('')
-  const [stateCode, setStateCode] = React.useState('27')
-  const [addressLine1, setAddressLine1] = React.useState('')
-  const [addressLine2, setAddressLine2] = React.useState('')
-  const [city, setCity] = React.useState('')
-  const [pincode, setPincode] = React.useState('')
-  const [contactPhone, setContactPhone] = React.useState('')
-  const [contactEmail, setContactEmail] = React.useState('')
-  const [shipSameAsBilling, setShipSameAsBilling] = React.useState(true)
-  const [shippingAddress, setShippingAddress] = React.useState('')
-  const [creditLimit, setCreditLimit] = React.useState('')
-  const [paymentTermsDays, setPaymentTermsDays] = React.useState('30')
-  const [priceListId, setPriceListId] = React.useState('')
-  const [openingAmount, setOpeningAmount] = React.useState('')
-  const [openingSide, setOpeningSide] =
-    React.useState<OpeningBalanceSide>('receivable')
+  const [initial] = React.useState(() => {
+    const billing = party?.billingAddress?.trim()
+    const shipping = party?.shippingAddress?.trim() ?? ''
+    return {
+      name: party?.name ?? '',
+      partyType: party?.partyType ?? defaultPartyType,
+      gstin: party?.gstin ?? '',
+      pan: party?.pan ?? '',
+      stateCode: party?.stateCode ?? company?.stateCode ?? '27',
+      addressLine1: party?.addressLine1 ?? '',
+      addressLine2: party?.addressLine2 ?? '',
+      city: party?.city ?? '',
+      pincode: party?.pincode ?? '',
+      contactPhone: party?.contactPhone ?? '',
+      contactEmail: party?.contactEmail ?? '',
+      shipSameAsBilling: !shipping || shipping === billing,
+      shippingAddress: shipping === billing ? '' : shipping,
+      creditLimit: party?.creditLimit ?? '',
+      // Empty means the company's usual terms.
+      paymentTermsDays: party ? String(party.paymentTermsDays) : '',
+      priceListId: party?.priceListId ?? '',
+      partyGroup: party?.partyGroup ?? '',
+      whatsappNumber: party?.whatsappNumber ?? '',
+      gstType: party?.gstType ?? '',
+    }
+  })
+  const [form, setForm] = React.useState(initial)
+  const [opening, setOpening] = React.useState<{
+    amount?: string
+    side?: OpeningBalanceSide
+    asOfDate?: string
+  }>({})
+  const [sections, setSections] = React.useState<Record<Section, boolean>>({
+    address: false,
+    credit: false,
+    more: false,
+  })
   const [formError, setFormError] = React.useState<string | null>(null)
-  // An error about one input, shown under it.
-  const [fieldError, setFieldError] = React.useState<{
-    id: string
-    message: string
-  } | null>(null)
+  // The party is saved but its opening balance is not: the next save only
+  // tries the balance again.
+  const [savedParty, setSavedParty] = React.useState<PartyRecord | null>(null)
+
+  const set = (values: Partial<typeof form>) =>
+    setForm((current) => ({ ...current, ...values }))
+  const toggleSection = (section: Section) => (next: boolean) =>
+    setSections((current) => ({ ...current, [section]: next }))
 
   const priceListsQuery = useQuery(
     trpc.inventory.listPriceLists.queryOptions(
       companyId && isReady ? { companyId } : skipToken,
     ),
   )
-
   const openingBalancesQuery = useQuery(
     trpc.parties.listOpeningBalances.queryOptions(
-      companyId && isReady && open ? { companyId } : skipToken,
+      companyId && isReady && party ? { companyId } : skipToken,
     ),
   )
-  const openingRecord = party
-    ? (openingBalancesQuery.data ?? []).find(
-        (record) => record.partyId === party.id,
-      )
-    : undefined
-  const openingLocked = Boolean(
-    openingRecord &&
-    Number(openingRecord.outstandingAmount) < Number(openingRecord.amount),
+  const openingRecord = openingBalancesQuery.data?.find(
+    (record) => record.partyId === party?.id,
   )
+  const openingLocked =
+    (Boolean(party) && !openingBalancesQuery.data) ||
+    Boolean(
+      openingRecord &&
+      Number(openingRecord.outstandingAmount) < Number(openingRecord.amount),
+    )
+  const openingAmount = opening.amount ?? openingRecord?.amount ?? ''
+  const openingSide =
+    opening.side ??
+    openingRecord?.side ??
+    (form.partyType === 'supplier' ? 'payable' : 'receivable')
+  const openingDate = opening.asOfDate ?? openingRecord?.asOfDate ?? ''
+
+  const createParty = useMutation(trpc.parties.create.mutationOptions())
+  const updateParty = useMutation(trpc.parties.update.mutationOptions())
   const setOpeningBalance = useMutation(
     trpc.parties.setOpeningBalance.mutationOptions(),
   )
-  const createParty = useMutation(trpc.parties.create.mutationOptions())
-  const updateParty = useMutation(trpc.parties.update.mutationOptions())
-
-  function loadPartyValues(entry: PartyRecord | null | undefined) {
-    if (!entry) {
-      resetForm()
-      return
-    }
-    setName(entry.name)
-    setPartyType(entry.partyType)
-    setGstin(entry.gstin ?? '')
-    setPan(entry.pan ?? '')
-    setStateCode(entry.stateCode)
-    setAddressLine1(entry.addressLine1 ?? '')
-    setAddressLine2(entry.addressLine2 ?? '')
-    setCity(entry.city ?? '')
-    setPincode(entry.pincode ?? '')
-    setContactPhone(entry.contactPhone ?? '')
-    setContactEmail(entry.contactEmail ?? '')
-    const hasDistinctShipping =
-      Boolean(entry.shippingAddress?.trim()) &&
-      entry.shippingAddress.trim() !== entry.billingAddress?.trim()
-    setShipSameAsBilling(!hasDistinctShipping)
-    setShippingAddress(hasDistinctShipping ? entry.shippingAddress : '')
-    setCreditLimit(entry.creditLimit ?? '')
-    setPaymentTermsDays(String(entry.paymentTermsDays))
-    setPriceListId(entry.priceListId ?? '')
-    setFormError(null)
-    setFieldError(null)
-  }
-
-  React.useEffect(() => {
-    if (!open) return
-    setOpeningAmount(openingRecord ? openingRecord.amount : '')
-    setOpeningSide(
-      openingRecord?.side ??
-        (party?.partyType === 'supplier' ? 'payable' : 'receivable'),
-    )
-  }, [
-    open,
-    party,
-    openingRecord?.id,
-    openingRecord?.amount,
-    openingRecord?.side,
-  ])
-
-  React.useEffect(() => {
-    if (open) {
-      loadPartyValues(party)
-      if (!party) {
-        setPartyType(defaultPartyType)
-      }
-    }
-  }, [open, party, defaultPartyType])
-
-  function resetForm() {
-    setName('')
-    setPartyType(defaultPartyType)
-    setGstin('')
-    setPan('')
-    setStateCode('27')
-    setAddressLine1('')
-    setAddressLine2('')
-    setCity('')
-    setPincode('')
-    setContactPhone('')
-    setContactEmail('')
-    setShipSameAsBilling(true)
-    setShippingAddress('')
-    setCreditLimit('')
-    setPaymentTermsDays('30')
-    setPriceListId('')
-    setOpeningAmount('')
-    setOpeningSide('receivable')
-    setFormError(null)
-    setFieldError(null)
-  }
-
-  function failField(id: string, message: string) {
-    document.getElementById(id)?.focus()
-    return failForm(
-      (value) => setFieldError(value ? { id, message: value } : null),
-      message,
-    )
-  }
-
-  function invalidProps(id: string) {
-    return fieldError?.id === id
-      ? { 'aria-invalid': true, 'aria-describedby': `${id}-error` }
-      : {}
-  }
-
-  function errorUnder(id: string) {
-    return fieldError?.id === id ? (
-      <p className="text-sm text-destructive" id={`${id}-error`} role="alert">
-        {fieldError.message}
-      </p>
-    ) : null
-  }
-
-  function handleOpenChange(next: boolean) {
-    setOpen(next)
-    if (!next) resetForm()
-  }
-
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setFormError(null)
-    setFieldError(null)
-    if (!companyId) {
-      setFormError(
-        isReady
-          ? (workspaceError ??
-              'No active company. Open Companies and create one.')
-          : 'Workspace is still loading. Try again in a moment.',
-      )
-      return
-    }
-    if (!name.trim()) {
-      return failField('party-name', 'Party name is required.')
-    }
-    if (!isValidStateCode(stateCode)) {
-      return failForm(setFormError, 'State must be a valid 2-digit state code.')
-    }
-
-    const gstinMessage =
-      gstin.trim().toUpperCase() === (party?.gstin ?? '')
-        ? null
-        : gstinError(gstin)
-    if (gstinMessage) {
-      return failField('party-gstin', gstinMessage)
-    }
-
-    const abroad = isExportSupply(stateCode)
-    if (abroad && partyType !== 'customer') {
-      return failForm(setFormError, 'Only customers can be outside India.')
-    }
-    if (abroad && gstin.trim()) {
-      return failField(
-        'party-gstin',
-        'A customer outside India cannot have a GSTIN.',
-      )
-    }
-    // An export invoice has to show the buyer's address and country.
-    if (abroad && !(addressLine1.trim() && city.trim())) {
-      return failField(
-        !addressLine1.trim() ? 'party-addr1' : 'party-city',
-        'Address, city and country are required outside India.',
-      )
-    }
-
-    const receivableAccountId = ledgerBySystemKey.customer_receivable ?? null
-    const payableAccountId = ledgerBySystemKey.supplier_payable ?? null
-
-    if (
-      !isEdit &&
-      (partyType === 'customer' || partyType === 'both') &&
-      !receivableAccountId
-    ) {
-      setFormError('Receivable ledger is missing for this company')
-      toast.error('Receivable ledger is missing for this company.')
-      return
-    }
-    if (
-      !isEdit &&
-      (partyType === 'supplier' || partyType === 'both') &&
-      !payableAccountId
-    ) {
-      setFormError('Payable ledger is missing for this company')
-      toast.error('Payable ledger is missing for this company.')
-      return
-    }
-
-    if (
-      gstin.trim() &&
-      !(addressLine1.trim() && city.trim() && pincode.trim())
-    ) {
-      return failField(
-        !addressLine1.trim()
-          ? 'party-addr1'
-          : !city.trim()
-            ? 'party-city'
-            : 'party-pincode',
-        'Billing address, city and PIN code are required for a GST-registered party',
-      )
-    }
-
-    const openingTrimmed = openingAmount.trim()
-    if (openingTrimmed && !/^\d+(\.\d{1,2})?$/.test(openingTrimmed)) {
-      return failField('party-opening', 'Opening balance must be a valid amount.')
-    }
-
-    const contactPayload = {
-      pan: pan.trim(),
-      addressLine1: addressLine1.trim(),
-      addressLine2: addressLine2.trim(),
-      city: city.trim(),
-      pincode: pincode.trim(),
-      contactPhone: contactPhone.trim(),
-      contactEmail: contactEmail.trim(),
-      billingAddress: '',
-      shippingAddress: shipSameAsBilling ? '' : shippingAddress.trim(),
-    }
-
-    // Saves the opening balance only when it changed, since it posts to the
-    // books.
-    async function saveOpeningBalance(partyId: string) {
-      if (!companyId) return
-      const next = openingTrimmed ? Number(openingTrimmed).toFixed(2) : ''
-      const current = openingRecord?.amount ?? ''
-      const sameSide = !openingRecord || openingRecord.side === openingSide
-      if (next === current && sameSide) return
-      if (!next && !openingRecord) return
-      await setOpeningBalance.mutateAsync({
-        companyId,
-        partyId,
-        side: openingSide,
-        amount: next,
-      })
-      await queryClient.invalidateQueries({
-        queryKey: trpc.parties.listOpeningBalances.queryKey({ companyId }),
-      })
-    }
-
-    setFormError(null)
-    try {
-      if (isEdit && party) {
-        const updated = await updateParty.mutateAsync({
-          id: party.id,
-          companyId,
-          name: name.trim(),
-          partyType,
-          gstin: gstin.trim() ? gstin.trim().toUpperCase() : null,
-          stateCode,
-          creditLimit: creditLimit.trim() || null,
-          paymentTermsDays: Number(paymentTermsDays) || 0,
-          priceListId: priceListId || null,
-          ...contactPayload,
-        })
-        await saveOpeningBalance(updated.id)
-        await queryClient.invalidateQueries({
-          queryKey: trpc.parties.list.queryKey({ companyId }),
-        })
-        resetForm()
-        setOpen(false)
-        toast.success('Party updated.')
-        onUpdated?.(updated)
-        return
-      }
-
-      const created = await createParty.mutateAsync({
-        companyId,
-        name: name.trim(),
-        partyType,
-        gstin: gstin.trim() ? gstin.trim().toUpperCase() : null,
-        stateCode,
-        creditLimit: creditLimit.trim() || null,
-        paymentTermsDays: Number(paymentTermsDays) || 0,
-        receivableAccountId:
-          partyType === 'supplier' ? null : receivableAccountId,
-        payableAccountId: partyType === 'customer' ? null : payableAccountId,
-        priceListId: priceListId || null,
-        ...contactPayload,
-      })
-      await queryClient.invalidateQueries({
-        queryKey: trpc.parties.list.queryKey({ companyId }),
-      })
-      try {
-        await saveOpeningBalance(created.id)
-      } catch (error) {
-        // The party is saved either way; the balance can be set again from Edit.
-        toast.error(
-          `Party created, but the opening balance was not saved: ${getFormErrorMessage(error)}`,
-        )
-      }
-      resetForm()
-      setOpen(false)
-      toast.success('Party created.')
-      onCreated?.(created)
-    } catch (error) {
-      setFormError(getFormErrorMessage(error))
-    }
-  }
-
-  const saving =
+  const pending =
     createParty.isPending ||
     updateParty.isPending ||
     setOpeningBalance.isPending
 
-  const dialog = (
-    <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-      <DialogHeader>
-        <DialogTitle>{isEdit ? 'Edit party' : 'New party'}</DialogTitle>
-        <DialogDescription>
-          Billing address, GST/PAN, and contact details print on tax invoices.
-        </DialogDescription>
-      </DialogHeader>
-      <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="flex flex-col gap-1.5 sm:col-span-2">
-            <Label className="text-sm" htmlFor="party-name">
-              Name
-            </Label>
-            <Input
-              {...invalidProps('party-name')}
-              id="party-name"
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Legal / trade name"
-              required
-              value={name}
-            />
-            {errorUnder('party-name')}
-          </div>
-          {!lockPartyType ? (
-            <div className="flex flex-col gap-1.5">
-              <span className="text-sm font-medium">Type</span>
-              <Select
-                onValueChange={(value) => setPartyType(value as PartyType)}
-                value={partyType}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Type" />
-                </SelectTrigger>
-                <SelectContent position="popper">
-                  <SelectGroup>
-                    <SelectItem value="customer">Customer</SelectItem>
-                    <SelectItem value="supplier">Supplier</SelectItem>
-                    <SelectItem value="both">Both</SelectItem>
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            </div>
-          ) : null}
-          <div className="flex flex-col gap-1.5">
-            <span className="text-sm font-medium">State / POS</span>
-            <Select onValueChange={setStateCode} value={stateCode}>
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper">
-                <SelectGroup>
-                  {(partyType === 'customer'
-                    ? supplyStates
-                    : indianStates
-                  ).map((state) => (
-                    <SelectItem key={state.code} value={state.code}>
-                      {state.name} ({state.code})
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label className="text-sm" htmlFor="party-gstin">
-              GSTIN
-            </Label>
-            <Input
-              {...invalidProps('party-gstin')}
-              id="party-gstin"
-              onChange={(event) => setGstin(event.target.value)}
-              placeholder="Optional · unregistered if blank"
-              value={gstin}
-            />
-            {errorUnder('party-gstin')}
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label className="text-sm" htmlFor="party-pan">
-              PAN
-            </Label>
-            <Input
-              id="party-pan"
-              onChange={(event) => setPan(event.target.value)}
-              placeholder="ABCDE1234F"
-              value={pan}
-            />
-          </div>
-        </div>
+  const abroad = isExportSupply(form.stateCode)
+  const registered = Boolean(form.gstin.trim())
+  const needsAddress = registered || abroad
+  const gstinResult = validateGstin(form.gstin)
+  const matches = findPartyMatches(parties, {
+    id: party?.id ?? savedParty?.id,
+    name: form.name,
+    gstin: form.gstin,
+    phone: form.contactPhone,
+  })
 
-        <div className="flex flex-col gap-3">
-          <p className="text-sm font-medium">Billing address</p>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5 sm:col-span-2">
-              <Label className="text-sm" htmlFor="party-addr1">
-                Address line 1
-              </Label>
-              <Input
-                {...invalidProps('party-addr1')}
-                id="party-addr1"
-                onChange={(event) => setAddressLine1(event.target.value)}
-                placeholder="Shop / building / street"
-                value={addressLine1}
-              />
-              {errorUnder('party-addr1')}
-            </div>
-            <div className="flex flex-col gap-1.5 sm:col-span-2">
-              <Label className="text-sm" htmlFor="party-addr2">
-                Address line 2
-              </Label>
-              <Input
-                id="party-addr2"
-                onChange={(event) => setAddressLine2(event.target.value)}
-                placeholder="Area, landmark"
-                value={addressLine2}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label className="text-sm" htmlFor="party-city">
-                {isExportSupply(stateCode) ? 'City and country' : 'City'}
-              </Label>
-              <Input
-                {...invalidProps('party-city')}
-                id="party-city"
-                onChange={(event) => setCity(event.target.value)}
-                value={city}
-              />
-              {errorUnder('party-city')}
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label className="text-sm" htmlFor="party-pincode">
-                PIN code
-              </Label>
-              <Input
-                {...invalidProps('party-pincode')}
-                id="party-pincode"
-                onChange={(event) => setPincode(event.target.value)}
-                value={pincode}
-              />
-              {errorUnder('party-pincode')}
-            </div>
-          </div>
-        </div>
+  const problems = {
+    'party-name': !form.name.trim()
+      ? 'Enter the party name'
+      : matches.name
+        ? 'A party with this name already exists'
+        : null,
+    'party-gstin':
+      abroad && registered
+        ? 'A customer outside India cannot have a GSTIN'
+        : // A GSTIN saved before this check is left as it is.
+          !registered
+          ? form.gstType
+            ? 'Enter the GSTIN'
+            : null
+          : form.gstin.trim().toUpperCase() === initial.gstin
+            ? null
+            : gstinError(form.gstin),
+    'party-phone': phoneProblem(form.contactPhone),
+    'party-state': !isValidStateCode(form.stateCode)
+      ? 'Choose a state'
+      : abroad && form.partyType !== 'customer'
+        ? 'Only customers can be outside India'
+        : null,
+    'party-opening': canSetOpening
+      ? amountProblem(openingAmount, 'an amount', false)
+      : null,
+    'party-addr1':
+      needsAddress && !form.addressLine1.trim() ? 'Enter the address' : null,
+    'party-city':
+      needsAddress && !form.city.trim()
+        ? abroad
+          ? 'Enter the city and country'
+          : 'Enter the city'
+        : null,
+    'party-pincode': abroad
+      ? null
+      : registered && !form.pincode.trim()
+        ? 'Enter the PIN code'
+        : form.pincode === initial.pincode
+          ? null
+          : pincodeProblem(form.pincode),
+    'party-credit': amountProblem(form.creditLimit, 'an amount', false),
+    'party-whatsapp': phoneProblem(form.whatsappNumber),
+    'party-email': emailProblem(form.contactEmail),
+    'party-pan': form.pan === initial.pan ? null : panProblem(form.pan),
+  }
+  const { error, validate } = useFormProblems(problems)
+  const dirty =
+    JSON.stringify(form) !== JSON.stringify(initial) ||
+    Object.keys(opening).length > 0
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="flex flex-col gap-1.5">
-            <Label className="text-sm" htmlFor="party-phone">
-              Phone
-            </Label>
-            <Input
-              id="party-phone"
-              onChange={(event) => setContactPhone(event.target.value)}
-              value={contactPhone}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label className="text-sm" htmlFor="party-email">
-              Email
-            </Label>
-            <Input
-              id="party-email"
-              onChange={(event) => setContactEmail(event.target.value)}
-              type="email"
-              value={contactEmail}
-            />
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-3">
-          <div className="flex items-center gap-2">
-            <Checkbox
-              checked={shipSameAsBilling}
-              id="party-ship-same"
-              onCheckedChange={(checked) =>
-                setShipSameAsBilling(checked === true)
-              }
-            />
-            <Label htmlFor="party-ship-same">Ship-to same as billing</Label>
-          </div>
-          {!shipSameAsBilling ? (
-            <div className="flex flex-col gap-1.5">
-              <Label className="text-sm" htmlFor="party-ship">
-                Shipping address
-              </Label>
-              <Textarea
-                id="party-ship"
-                onChange={(event) => setShippingAddress(event.target.value)}
-                placeholder="Full ship-to address if different"
-                rows={3}
-                value={shippingAddress}
-              />
-            </div>
-          ) : null}
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="flex flex-col gap-1.5">
-            <span className="text-sm font-medium">Payment terms</span>
-            <Select
-              onValueChange={setPaymentTermsDays}
-              value={paymentTermsDays}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper">
-                <SelectGroup>
-                  {paymentTermsOptions.map((term) => (
-                    <SelectItem key={term.days} value={String(term.days)}>
-                      {term.label}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label className="text-sm" htmlFor="party-credit">
-              Credit limit
-            </Label>
-            <Input
-              id="party-credit"
-              onChange={(event) => setCreditLimit(event.target.value)}
-              placeholder="e.g. 100000.00"
-              value={creditLimit}
-            />
-          </div>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="flex flex-col gap-1.5">
-            <Label className="text-sm" htmlFor="party-opening">
-              Opening balance
-            </Label>
-            <Input
-              disabled={openingLocked}
-              {...invalidProps('party-opening')}
-              id="party-opening"
-              inputMode="decimal"
-              onChange={(event) => setOpeningAmount(event.target.value)}
-              placeholder="0.00"
-              value={openingAmount}
-            />
-            {errorUnder('party-opening')}
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <span className="text-sm font-medium">Balance type</span>
-            <Select
-              disabled={openingLocked}
-              onValueChange={(value) =>
-                setOpeningSide(value as OpeningBalanceSide)
-              }
-              value={openingSide}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent position="popper">
-                <SelectGroup>
-                  <SelectItem value="receivable">To receive (Dr)</SelectItem>
-                  <SelectItem value="payable">To pay (Cr)</SelectItem>
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-
-        {(partyType === 'customer' || partyType === 'both') &&
-        (priceListsQuery.data ?? []).length > 0 ? (
-          <div className="flex flex-col gap-1.5">
-            <span className="text-sm font-medium">Price list</span>
-            <Select
-              onValueChange={(value) =>
-                setPriceListId(value === 'none' ? '' : value)
-              }
-              value={priceListId || 'none'}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Default item rates" />
-              </SelectTrigger>
-              <SelectContent position="popper">
-                <SelectGroup>
-                  <SelectItem value="none">Default item rates</SelectItem>
-                  {(priceListsQuery.data ?? []).map((list) => (
-                    <SelectItem key={list.id} value={list.id}>
-                      {list.name}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </div>
-        ) : null}
-
-        {formError ? (
-          <p className="text-sm text-destructive">{formError}</p>
-        ) : null}
-        <DialogFooter>
-          <Button disabled={saving} type="submit">
-            {saving ? 'Saving…' : isEdit ? 'Save changes' : 'Save'}
-          </Button>
-        </DialogFooter>
-      </form>
-    </DialogContent>
-  )
-
-  if (trigger) {
-    return (
-      <Dialog onOpenChange={handleOpenChange} open={open}>
-        <DialogTrigger asChild>{trigger}</DialogTrigger>
-        {dialog}
-      </Dialog>
-    )
+  function changeGstin(value: string) {
+    const next = value.toUpperCase()
+    const result = validateGstin(next)
+    if (!result.valid) {
+      set({ gstin: next })
+      return
+    }
+    set({
+      gstin: next,
+      stateCode: result.stateCode,
+      pan: result.pan,
+      gstType: form.gstType || 'regular',
+    })
+    if (!form.addressLine1.trim()) toggleSection('address')(true)
   }
 
+  const gstType = abroad
+    ? 'overseas'
+    : form.gstType || (registered ? 'regular' : 'unregistered')
+
+  function changeGstType(value: string) {
+    // Back from outside India, the party is taken to be in our own state.
+    const stateCode = abroad ? (company?.stateCode ?? '27') : form.stateCode
+    if (value === 'overseas') {
+      set({ gstin: '', gstType: '', stateCode: EXPORT_STATE_CODE })
+      toggleSection('address')(true)
+    } else if (value === 'unregistered') {
+      set({ gstin: '', gstType: '', stateCode })
+    } else {
+      set({ gstType: value as PartyGstType, stateCode })
+    }
+  }
+
+  // Saves the opening balance only when it changed, since it posts to the
+  // books.
+  async function saveOpeningBalance(partyId: string) {
+    if (!companyId || !canSetOpening || Object.keys(opening).length === 0) {
+      return
+    }
+    const next = Number(openingAmount) > 0 ? openingAmount.trim() : ''
+    if (!next && !openingRecord) return
+    await setOpeningBalance.mutateAsync({
+      companyId,
+      partyId,
+      side: openingSide,
+      amount: next,
+      ...(openingDate ? { asOfDate: openingDate } : {}),
+    })
+  }
+
+  async function submit(addAnother: boolean) {
+    setFormError(null)
+    if (!companyId) {
+      setFormError(
+        workspaceError ?? 'Workspace is still loading. Try again in a moment.',
+      )
+      return
+    }
+    if (!validate()) {
+      const wrong = Object.entries(problems).filter(([, problem]) => problem)
+      setSections((current) => {
+        const next = { ...current }
+        for (const [id] of wrong) {
+          const section = sectionOf[id]
+          if (section) next[section] = true
+        }
+        return next
+      })
+      // The field may be in a section that is only opening now.
+      const first = wrong.at(0)?.[0]
+      if (first) {
+        setTimeout(() => document.getElementById(first)?.focus(), 0)
+      }
+      return
+    }
+
+    const receivableAccountId = ledgerBySystemKey.customer_receivable ?? null
+    const payableAccountId = ledgerBySystemKey.supplier_payable ?? null
+    const values = {
+      companyId,
+      name: form.name.trim(),
+      partyType: form.partyType,
+      gstin: form.gstin.trim() || null,
+      stateCode: form.stateCode,
+      creditLimit: form.creditLimit.trim() || null,
+      paymentTermsDays: Number(
+        form.paymentTermsDays || settings.defaultPaymentTermsDays,
+      ),
+      priceListId: form.priceListId || null,
+      partyGroup: form.partyGroup,
+      whatsappNumber: form.whatsappNumber.trim(),
+      gstType: form.gstType,
+      pan: form.pan.trim().toUpperCase(),
+      addressLine1: form.addressLine1.trim(),
+      addressLine2: form.addressLine2.trim(),
+      city: form.city.trim(),
+      pincode: form.pincode.trim(),
+      contactPhone: form.contactPhone.trim(),
+      contactEmail: form.contactEmail.trim(),
+      billingAddress: '',
+      shippingAddress: form.shipSameAsBilling
+        ? ''
+        : form.shippingAddress.trim(),
+    }
+
+    const existing = party ?? savedParty
+    try {
+      const saved = existing
+        ? await updateParty.mutateAsync({ id: existing.id, ...values })
+        : await createParty.mutateAsync({
+            ...values,
+            receivableAccountId:
+              form.partyType === 'supplier' ? null : receivableAccountId,
+            payableAccountId:
+              form.partyType === 'customer' ? null : payableAccountId,
+          })
+      setSavedParty(saved)
+      await queryClient.invalidateQueries({
+        queryKey: trpc.parties.list.queryKey({ companyId }),
+      })
+      await saveOpeningBalance(saved.id)
+      void queryClient.invalidateQueries({ queryKey: trpc.parties.pathKey() })
+      toast.success(party ? 'Party updated.' : 'Party created.')
+      if (!party) onCreated?.(saved)
+      if (addAnother) onSavedAndNew()
+      else onOpenChange(false)
+    } catch (caught) {
+      setFormError(getFormErrorMessage(caught))
+    }
+  }
+
+  const termOptions: Array<{ value: string; label: string }> =
+    paymentTermsOptions.map((term) => ({
+      value: String(term.days),
+      label: term.label,
+    }))
+  const termsValue =
+    form.paymentTermsDays || String(settings.defaultPaymentTermsDays)
+  if (!termOptions.some((option) => option.value === termsValue)) {
+    termOptions.push({ value: termsValue, label: `${termsValue} days` })
+  }
+  const priceLists = priceListsQuery.data ?? []
+  const states = form.partyType === 'customer' ? supplyStates : indianStates
+
   return (
-    <Dialog onOpenChange={handleOpenChange} open={open}>
-      {dialog}
-    </Dialog>
+    <FormDialog
+      dirty={dirty}
+      onOpenChange={onOpenChange}
+      onSubmit={() => void submit(false)}
+      onSubmitAndNew={party || onCreated ? undefined : () => void submit(true)}
+      open={open}
+      pending={pending}
+      submitLabel="Save"
+      title={party ? 'Edit party' : 'New party'}
+      wide="xl"
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        {lockPartyType ? null : (
+          <ChoiceToggle
+            className="sm:col-span-2"
+            label="Party type"
+            onValueChange={(partyType) => set({ partyType })}
+            options={typeOptions}
+            value={form.partyType}
+          />
+        )}
+        <TextField
+          autoFocus
+          error={error('party-name')}
+          id="party-name"
+          label="Name"
+          maxLength={120}
+          onValueChange={(name) => set({ name })}
+          value={form.name}
+        />
+        <TextField
+          error={error('party-phone')}
+          hint={
+            matches.phone ? (
+              <AlreadyUsed>Phone also used by {matches.phone.name}</AlreadyUsed>
+            ) : undefined
+          }
+          id="party-phone"
+          inputMode="tel"
+          label="Phone"
+          onValueChange={(contactPhone) => set({ contactPhone })}
+          type="tel"
+          value={form.contactPhone}
+        />
+        <Field id="party-gst-type" label="GST registration">
+          <OptionSelect
+            id="party-gst-type"
+            onValueChange={changeGstType}
+            options={[
+              { value: 'unregistered', label: 'Not registered' },
+              { value: 'regular', label: 'Registered, regular' },
+              { value: 'composition', label: 'Registered, composition' },
+              ...(form.partyType === 'customer'
+                ? [{ value: 'overseas', label: 'Outside India' }]
+                : []),
+            ]}
+            value={gstType}
+          />
+        </Field>
+        <TextField
+          error={
+            error('party-gstin') ??
+            (form.gstin.trim().length >= 15
+              ? (problems['party-gstin'] ?? undefined)
+              : undefined)
+          }
+          hint={
+            matches.gstin ? (
+              <AlreadyUsed>GSTIN also used by {matches.gstin.name}</AlreadyUsed>
+            ) : gstinResult.valid &&
+              gstinResult.stateCode !== form.stateCode ? (
+              <AlreadyUsed>
+                This GSTIN is from {gstinResult.stateName}
+              </AlreadyUsed>
+            ) : undefined
+          }
+          id="party-gstin"
+          inputClassName="font-mono uppercase placeholder:normal-case"
+          label="GSTIN"
+          onValueChange={changeGstin}
+          placeholder={form.gstType ? undefined : 'Optional'}
+          spellCheck={false}
+          value={form.gstin}
+        />
+        <Field error={error('party-state')} id="party-state" label="State">
+          <OptionSelect
+            error={error('party-state')}
+            id="party-state"
+            onValueChange={(stateCode) => set({ stateCode })}
+            options={states.map((state) => ({
+              value: state.code,
+              label: `${state.name} (${state.code})`,
+            }))}
+            placeholder="Choose state"
+            value={form.stateCode}
+          />
+        </Field>
+        {canSetOpening ? (
+          <>
+            <Field
+              error={error('party-opening')}
+              hint={
+                openingRecord && openingLocked
+                  ? 'Part of it is already settled'
+                  : undefined
+              }
+              id="party-opening"
+              label="Opening balance"
+            >
+              <div className="flex gap-2">
+                <Input
+                  autoComplete="off"
+                  className="min-w-0 flex-1 font-mono tabular-nums"
+                  disabled={openingLocked}
+                  id="party-opening"
+                  inputMode="decimal"
+                  onChange={(event) =>
+                    setOpening((current) => ({
+                      ...current,
+                      amount: event.target.value,
+                    }))
+                  }
+                  placeholder="0.00"
+                  value={openingAmount}
+                  {...errorProps('party-opening', error('party-opening'))}
+                />
+                <ChoiceToggle
+                  disabled={openingLocked}
+                  label="Opening balance is"
+                  onValueChange={(side) =>
+                    setOpening((current) => ({ ...current, side }))
+                  }
+                  options={openingSideOptions}
+                  value={openingSide}
+                />
+              </div>
+            </Field>
+            {Number(openingAmount) > 0 ? (
+              <Field id="party-opening-date" label="As of">
+                <DatePicker
+                  disabled={openingLocked}
+                  formatValue={formatMediumDate}
+                  id="party-opening-date"
+                  max={localCalendarDate()}
+                  onChange={(asOfDate) =>
+                    setOpening((current) => ({ ...current, asOfDate }))
+                  }
+                  value={openingDate || currentFinancialYearStart()}
+                />
+              </Field>
+            ) : null}
+          </>
+        ) : null}
+      </div>
+
+      <FormSection
+        filled={countFilled(
+          form.addressLine1,
+          form.addressLine2,
+          form.city,
+          form.pincode,
+          form.shipSameAsBilling ? '' : form.shippingAddress,
+        )}
+        onOpenChange={toggleSection('address')}
+        open={sections.address}
+        title="Address"
+      >
+        <TextField
+          className="sm:col-span-2"
+          error={error('party-addr1')}
+          id="party-addr1"
+          label="Address line 1"
+          onValueChange={(addressLine1) => set({ addressLine1 })}
+          value={form.addressLine1}
+        />
+        <TextField
+          className="sm:col-span-2"
+          id="party-addr2"
+          label="Address line 2"
+          onValueChange={(addressLine2) => set({ addressLine2 })}
+          value={form.addressLine2}
+        />
+        <TextField
+          error={error('party-city')}
+          id="party-city"
+          label={abroad ? 'City and country' : 'City'}
+          onValueChange={(city) => set({ city })}
+          value={form.city}
+        />
+        <TextField
+          error={error('party-pincode')}
+          id="party-pincode"
+          inputMode={abroad ? 'text' : 'numeric'}
+          label={abroad ? 'Postal code' : 'PIN code'}
+          onValueChange={(pincode) => set({ pincode })}
+          value={form.pincode}
+        />
+        <div className="flex items-center gap-2 sm:col-span-2">
+          <Checkbox
+            checked={form.shipSameAsBilling}
+            id="party-ship-same"
+            onCheckedChange={(checked) =>
+              set({ shipSameAsBilling: checked === true })
+            }
+          />
+          <Label htmlFor="party-ship-same">Ship to the same address</Label>
+        </div>
+        {form.shipSameAsBilling ? null : (
+          <Field
+            className="sm:col-span-2"
+            id="party-ship"
+            label="Shipping address"
+          >
+            <Textarea
+              id="party-ship"
+              onChange={(event) => set({ shippingAddress: event.target.value })}
+              rows={3}
+              value={form.shippingAddress}
+            />
+          </Field>
+        )}
+      </FormSection>
+
+      <FormSection
+        filled={countFilled(form.creditLimit, form.paymentTermsDays)}
+        onOpenChange={toggleSection('credit')}
+        open={sections.credit}
+        title="Credit and payment terms"
+      >
+        <MoneyField
+          error={error('party-credit')}
+          id="party-credit"
+          label="Credit limit"
+          onValueChange={(creditLimit) => set({ creditLimit })}
+          placeholder="No limit"
+          value={form.creditLimit}
+        />
+        <Field id="party-terms" label="Payment terms">
+          <OptionSelect
+            id="party-terms"
+            onValueChange={(paymentTermsDays) => set({ paymentTermsDays })}
+            options={termOptions}
+            value={termsValue}
+          />
+        </Field>
+      </FormSection>
+
+      <FormSection
+        filled={countFilled(
+          form.whatsappNumber,
+          form.contactEmail,
+          form.pan,
+          form.partyGroup,
+          form.priceListId,
+        )}
+        onOpenChange={toggleSection('more')}
+        open={sections.more}
+        title="More details"
+      >
+        <TextField
+          error={error('party-whatsapp')}
+          id="party-whatsapp"
+          inputMode="tel"
+          label="WhatsApp number"
+          onValueChange={(whatsappNumber) => set({ whatsappNumber })}
+          placeholder={form.contactPhone.trim() || 'Same as phone'}
+          type="tel"
+          value={form.whatsappNumber}
+        />
+        <TextField
+          error={error('party-email')}
+          id="party-email"
+          label="Email"
+          onValueChange={(contactEmail) => set({ contactEmail })}
+          type="email"
+          value={form.contactEmail}
+        />
+        <TextField
+          error={error('party-pan')}
+          id="party-pan"
+          inputClassName="font-mono uppercase placeholder:normal-case"
+          label="PAN"
+          onValueChange={(pan) => set({ pan })}
+          spellCheck={false}
+          value={form.pan}
+        />
+        <GroupField
+          allowNone
+          groups={listPartyGroups(parties)}
+          id="party-group"
+          label="Party group"
+          onValueChange={(partyGroup) => set({ partyGroup })}
+          value={form.partyGroup}
+        />
+        {form.partyType !== 'supplier' && priceLists.length > 0 ? (
+          <Field id="party-price-list" label="Price list">
+            <OptionSelect
+              id="party-price-list"
+              onValueChange={(value) =>
+                set({ priceListId: value === 'none' ? '' : value })
+              }
+              options={[
+                { value: 'none', label: 'Item prices' },
+                ...priceLists.map((list) => ({
+                  value: list.id,
+                  label: list.name,
+                })),
+              ]}
+              value={form.priceListId || 'none'}
+            />
+          </Field>
+        ) : null}
+      </FormSection>
+
+      {formError ? (
+        <p className="text-sm text-destructive" role="alert">
+          {savedParty && !party ? 'The party is saved. ' : ''}
+          {formError}
+        </p>
+      ) : null}
+    </FormDialog>
+  )
+}
+
+/** Worth a look, but does not stop the save. */
+function AlreadyUsed({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="flex items-center gap-1.5 text-foreground">
+      <TriangleAlertIcon className="size-3.5 shrink-0 text-warning" />
+      {children}
+    </span>
   )
 }

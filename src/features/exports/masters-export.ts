@@ -38,6 +38,7 @@ export function partiesToCsv(
       ['GSTIN', (party) => party.gstin ?? ''],
       ['PAN', (party) => party.pan ?? ''],
       ['Phone', (party) => party.contactPhone ?? ''],
+      ['WhatsApp number', (party) => party.whatsappNumber ?? ''],
       ['Email', (party) => party.contactEmail ?? ''],
       ['Address line 1', (party) => party.addressLine1 ?? ''],
       ['Address line 2', (party) => party.addressLine2 ?? ''],

@@ -8,6 +8,7 @@ export type ImportPartyRow = {
   pan?: string
   contactPhone?: string
   contactEmail?: string
+  whatsappNumber?: string
   addressLine1?: string
   addressLine2?: string
   city?: string

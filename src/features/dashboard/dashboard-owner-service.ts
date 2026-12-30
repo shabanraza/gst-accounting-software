@@ -655,7 +655,10 @@ export async function getOwnerDashboardSnapshot(
   ])
 
   const phoneByParty = new Map(
-    parties.map((party) => [party.id, party.contactPhone?.trim() ?? '']),
+    parties.map((party) => [
+      party.id,
+      (party.whatsappNumber || party.contactPhone)?.trim() ?? '',
+    ]),
   )
   const withPhone = (signals: Array<OverduePartySignal>) =>
     signals.map((signal) => {

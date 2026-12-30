@@ -6,6 +6,9 @@ import {
 
 export type PartyType = 'customer' | 'supplier' | 'both'
 
+/** How a registered party pays GST; a composition dealer charges none. */
+export type PartyGstType = '' | 'regular' | 'composition'
+
 export type PartyContactFields = {
   pan?: string
   addressLine1?: string
@@ -28,6 +31,9 @@ export type CreatePartyInput = PartyContactFields & {
   paymentTermsDays: number
   priceListId?: string | null
   partyGroup?: string
+  /** Where reminders go, when it is not the phone number. */
+  whatsappNumber?: string
+  gstType?: PartyGstType
   receivableAccountId: string | null
   payableAccountId: string | null
   /** Counter sales without a named customer; always paid in full. */
@@ -45,6 +51,9 @@ export type UpdatePartyInput = PartyContactFields & {
   paymentTermsDays: number
   priceListId?: string | null
   partyGroup?: string
+  /** Where reminders go, when it is not the phone number. */
+  whatsappNumber?: string
+  gstType?: PartyGstType
 }
 
 export type PartyRecord = CreatePartyInput & {
@@ -155,6 +164,8 @@ export async function createParty(
     gstin: normalizeGstin(input.gstin),
     priceListId: input.priceListId ?? null,
     partyGroup: normalizeName(input.partyGroup ?? ''),
+    whatsappNumber: input.whatsappNumber?.trim() ?? '',
+    gstType: input.gstin ? (input.gstType ?? '') : '',
     id: crypto.randomUUID(),
     createdAt: new Date(),
   })
@@ -240,6 +251,12 @@ export async function updateParty(
     gstin: normalizeGstin(input.gstin),
     priceListId: input.priceListId ?? null,
     partyGroup: normalizeName(input.partyGroup ?? existing.partyGroup ?? ''),
+    whatsappNumber: (
+      input.whatsappNumber ??
+      existing.whatsappNumber ??
+      ''
+    ).trim(),
+    gstType: input.gstin ? (input.gstType ?? existing.gstType ?? '') : '',
     receivableAccountId: existing.receivableAccountId,
     payableAccountId: existing.payableAccountId,
   })

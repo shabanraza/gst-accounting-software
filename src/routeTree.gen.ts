@@ -84,6 +84,7 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as AppSalesInvoiceIdPrintRouteImport } from './routes/app/sales/$invoiceId.print'
 import { Route as AppPurchasesBillIdPrintRouteImport } from './routes/app/purchases/$billId.print'
 import { Route as AppPaymentsVoucherIdPrintRouteImport } from './routes/app/payments_.$voucherId.print'
+import { Route as AppMastersPartiesPartyIdRouteImport } from './routes/app/masters/parties.$partyId'
 
 const SignupRoute = SignupRouteImport.update({
   id: '/signup',
@@ -469,6 +470,12 @@ const AppPaymentsVoucherIdPrintRoute =
     path: '/payments/$voucherId/print',
     getParentRoute: () => AppRoute,
   } as any)
+const AppMastersPartiesPartyIdRoute =
+  AppMastersPartiesPartyIdRouteImport.update({
+    id: '/$partyId',
+    path: '/$partyId',
+    getParentRoute: () => AppMastersPartiesRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -528,7 +535,7 @@ export interface FileRoutesByFullPath {
   '/app/masters/godowns': typeof AppMastersGodownsRoute
   '/app/masters/item-labels': typeof AppMastersItemLabelsRoute
   '/app/masters/items': typeof AppMastersItemsRoute
-  '/app/masters/parties': typeof AppMastersPartiesRoute
+  '/app/masters/parties': typeof AppMastersPartiesRouteWithChildren
   '/app/purchases/new': typeof AppPurchasesNewRoute
   '/app/sales/counter': typeof AppSalesCounterRoute
   '/app/sales/documents': typeof AppSalesDocumentsRoute
@@ -543,6 +550,7 @@ export interface FileRoutesByFullPath {
   '/app/sales/': typeof AppSalesIndexRoute
   '/tools/gst-calculator/': typeof ToolsGstCalculatorIndexRoute
   '/tools/hsn-code-finder/': typeof ToolsHsnCodeFinderIndexRoute
+  '/app/masters/parties/$partyId': typeof AppMastersPartiesPartyIdRoute
   '/app/payments/$voucherId/print': typeof AppPaymentsVoucherIdPrintRoute
   '/app/purchases/$billId/print': typeof AppPurchasesBillIdPrintRoute
   '/app/sales/$invoiceId/print': typeof AppSalesInvoiceIdPrintRoute
@@ -603,7 +611,7 @@ export interface FileRoutesByTo {
   '/app/masters/godowns': typeof AppMastersGodownsRoute
   '/app/masters/item-labels': typeof AppMastersItemLabelsRoute
   '/app/masters/items': typeof AppMastersItemsRoute
-  '/app/masters/parties': typeof AppMastersPartiesRoute
+  '/app/masters/parties': typeof AppMastersPartiesRouteWithChildren
   '/app/purchases/new': typeof AppPurchasesNewRoute
   '/app/sales/counter': typeof AppSalesCounterRoute
   '/app/sales/documents': typeof AppSalesDocumentsRoute
@@ -618,6 +626,7 @@ export interface FileRoutesByTo {
   '/app/sales': typeof AppSalesIndexRoute
   '/tools/gst-calculator': typeof ToolsGstCalculatorIndexRoute
   '/tools/hsn-code-finder': typeof ToolsHsnCodeFinderIndexRoute
+  '/app/masters/parties/$partyId': typeof AppMastersPartiesPartyIdRoute
   '/app/payments/$voucherId/print': typeof AppPaymentsVoucherIdPrintRoute
   '/app/purchases/$billId/print': typeof AppPurchasesBillIdPrintRoute
   '/app/sales/$invoiceId/print': typeof AppSalesInvoiceIdPrintRoute
@@ -681,7 +690,7 @@ export interface FileRoutesById {
   '/app/masters/godowns': typeof AppMastersGodownsRoute
   '/app/masters/item-labels': typeof AppMastersItemLabelsRoute
   '/app/masters/items': typeof AppMastersItemsRoute
-  '/app/masters/parties': typeof AppMastersPartiesRoute
+  '/app/masters/parties': typeof AppMastersPartiesRouteWithChildren
   '/app/purchases/new': typeof AppPurchasesNewRoute
   '/app/sales/counter': typeof AppSalesCounterRoute
   '/app/sales/documents': typeof AppSalesDocumentsRoute
@@ -696,6 +705,7 @@ export interface FileRoutesById {
   '/app/sales/': typeof AppSalesIndexRoute
   '/tools/gst-calculator/': typeof ToolsGstCalculatorIndexRoute
   '/tools/hsn-code-finder/': typeof ToolsHsnCodeFinderIndexRoute
+  '/app/masters/parties/$partyId': typeof AppMastersPartiesPartyIdRoute
   '/app/payments_/$voucherId/print': typeof AppPaymentsVoucherIdPrintRoute
   '/app/purchases/$billId/print': typeof AppPurchasesBillIdPrintRoute
   '/app/sales/$invoiceId/print': typeof AppSalesInvoiceIdPrintRoute
@@ -775,6 +785,7 @@ export interface FileRouteTypes {
     | '/app/sales/'
     | '/tools/gst-calculator/'
     | '/tools/hsn-code-finder/'
+    | '/app/masters/parties/$partyId'
     | '/app/payments/$voucherId/print'
     | '/app/purchases/$billId/print'
     | '/app/sales/$invoiceId/print'
@@ -850,6 +861,7 @@ export interface FileRouteTypes {
     | '/app/sales'
     | '/tools/gst-calculator'
     | '/tools/hsn-code-finder'
+    | '/app/masters/parties/$partyId'
     | '/app/payments/$voucherId/print'
     | '/app/purchases/$billId/print'
     | '/app/sales/$invoiceId/print'
@@ -927,6 +939,7 @@ export interface FileRouteTypes {
     | '/app/sales/'
     | '/tools/gst-calculator/'
     | '/tools/hsn-code-finder/'
+    | '/app/masters/parties/$partyId'
     | '/app/payments_/$voucherId/print'
     | '/app/purchases/$billId/print'
     | '/app/sales/$invoiceId/print'
@@ -1497,6 +1510,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppPaymentsVoucherIdPrintRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/masters/parties/$partyId': {
+      id: '/app/masters/parties/$partyId'
+      path: '/$partyId'
+      fullPath: '/app/masters/parties/$partyId'
+      preLoaderRoute: typeof AppMastersPartiesPartyIdRouteImport
+      parentRoute: typeof AppMastersPartiesRoute
+    }
   }
 }
 
@@ -1538,6 +1558,17 @@ const AppSalesRouteWithChildren = AppSalesRoute._addFileChildren(
   AppSalesRouteChildren,
 )
 
+interface AppMastersPartiesRouteChildren {
+  AppMastersPartiesPartyIdRoute: typeof AppMastersPartiesPartyIdRoute
+}
+
+const AppMastersPartiesRouteChildren: AppMastersPartiesRouteChildren = {
+  AppMastersPartiesPartyIdRoute: AppMastersPartiesPartyIdRoute,
+}
+
+const AppMastersPartiesRouteWithChildren =
+  AppMastersPartiesRoute._addFileChildren(AppMastersPartiesRouteChildren)
+
 interface AppRouteChildren {
   AppAssistantRoute: typeof AppAssistantRoute
   AppBankReconciliationRoute: typeof AppBankReconciliationRoute
@@ -1565,7 +1596,7 @@ interface AppRouteChildren {
   AppMastersGodownsRoute: typeof AppMastersGodownsRoute
   AppMastersItemLabelsRoute: typeof AppMastersItemLabelsRoute
   AppMastersItemsRoute: typeof AppMastersItemsRoute
-  AppMastersPartiesRoute: typeof AppMastersPartiesRoute
+  AppMastersPartiesRoute: typeof AppMastersPartiesRouteWithChildren
   AppBankAccountsIndexRoute: typeof AppBankAccountsIndexRoute
   AppLoansIndexRoute: typeof AppLoansIndexRoute
   AppPaymentsVoucherIdPrintRoute: typeof AppPaymentsVoucherIdPrintRoute
@@ -1598,7 +1629,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppMastersGodownsRoute: AppMastersGodownsRoute,
   AppMastersItemLabelsRoute: AppMastersItemLabelsRoute,
   AppMastersItemsRoute: AppMastersItemsRoute,
-  AppMastersPartiesRoute: AppMastersPartiesRoute,
+  AppMastersPartiesRoute: AppMastersPartiesRouteWithChildren,
   AppBankAccountsIndexRoute: AppBankAccountsIndexRoute,
   AppLoansIndexRoute: AppLoansIndexRoute,
   AppPaymentsVoucherIdPrintRoute: AppPaymentsVoucherIdPrintRoute,

@@ -7,6 +7,7 @@ import type { AppDatabase } from '#/db/client.ts'
 import type {
   PartyRecord,
   PartyRepository,
+  PartyGstType,
   PartyType,
 } from '#/features/parties/party-service.ts'
 
@@ -70,6 +71,8 @@ function mapRowToPartyRecord(row: PartyRow): PartyRecord {
     paymentTermsDays: row.paymentTermsDays,
     priceListId: row.priceListId ?? null,
     partyGroup: row.partyGroup,
+    whatsappNumber: row.whatsappNumber,
+    gstType: row.gstType as PartyGstType,
     receivableAccountId: row.receivableAccountId,
     payableAccountId: row.payableAccountId,
     createdAt: row.createdAt,
@@ -136,6 +139,8 @@ export class DrizzlePartyRepository implements PartyRepository {
         paymentTermsDays: party.paymentTermsDays,
         priceListId: party.priceListId,
         partyGroup: party.partyGroup ?? '',
+        whatsappNumber: party.whatsappNumber ?? '',
+        gstType: party.gstType ?? '',
         receivableAccountId: party.receivableAccountId,
         payableAccountId: party.payableAccountId,
         createdAt: party.createdAt,
@@ -167,6 +172,8 @@ export class DrizzlePartyRepository implements PartyRepository {
         paymentTermsDays: party.paymentTermsDays,
         priceListId: party.priceListId,
         partyGroup: party.partyGroup ?? '',
+        whatsappNumber: party.whatsappNumber ?? '',
+        gstType: party.gstType ?? '',
       })
       .where(eq(schema.parties.id, party.id))
       .returning()

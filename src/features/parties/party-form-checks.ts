@@ -67,8 +67,6 @@ export function findPartyMatches(
 /** The groups in use, each once, in order. */
 export function listPartyGroups(parties: Array<PartyRecord>): Array<string> {
   return [
-    ...new Set(
-      parties.map((party) => party.partyGroup ?? '').filter(Boolean),
-    ),
+    ...new Set(parties.map((party) => party.partyGroup ?? '').filter(Boolean)),
   ].sort((left, right) => left.localeCompare(right))
 }
