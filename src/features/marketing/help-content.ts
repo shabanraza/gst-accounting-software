@@ -106,7 +106,7 @@ export const HELP_GUIDES: ReadonlyArray<HelpGuide> = [
     seoTitle: `How to Record Payments and Receipts Against Invoices | ${SITE.name}`,
     seoDescription: `Record a customer receipt or supplier payment in ${SITE.name} by cash, UPI, bank transfer or cheque, and adjust it against open invoices and bills.`,
     steps: [
-      'Open **Payments & banking → Receipts & payments**, or press **Alt+R** for a receipt or **Alt+Y** for a payment.',
+      'Open **Cash & bank → Receipts & payments**, or press **Alt+R** for a receipt or **Alt+Y** for a payment.',
       'Pick the **Receipts** or **Payments** tab and choose **New receipt** or **New payment**.',
       'Pick the **Customer** or **Supplier**, and enter the **Date** and **Amount**.',
       'Set the **Mode** to **Cash**, **UPI**, **Bank transfer** or **Cheque**.',

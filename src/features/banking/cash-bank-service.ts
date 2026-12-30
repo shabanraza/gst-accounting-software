@@ -1075,7 +1075,7 @@ export async function buildLoanStatement(
         return {
           id: entry.id,
           entryNumber: entry.entryNumber,
-          kind: entry.kind as LoanStatementRow['kind'],
+          kind: entry.kind,
           entryDate: entry.entryDate,
           amount: entry.amount,
           interestAmount: entry.interestAmount,
