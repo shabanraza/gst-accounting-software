@@ -10,11 +10,7 @@ import { DownloadIcon, FileBarChartIcon } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Badge } from '#/components/ui/badge.tsx'
-import {
-  ageingBucketBadgeIntent,
-  gstReconciliationBadgeIntent,
-} from '#/lib/badge-intent.ts'
-import { AGEING_BUCKET_DISPLAY_LABEL } from '#/features/accounting/ageing-service.ts'
+import { gstReconciliationBadgeIntent } from '#/lib/badge-intent.ts'
 import { Button } from '#/components/ui/button.tsx'
 import {
   Card,
@@ -33,9 +29,6 @@ import {
   TableHeader,
   TableRow,
 } from '#/components/ui/table.tsx'
-import { ScrollableTabsList } from '#/components/ui/scrollable-tabs-list.tsx'
-import { Tabs, TabsContent, TabsTrigger } from '#/components/ui/tabs.tsx'
-import { WorkspacePage } from '#/features/app-shell/components/workspace-page.tsx'
 import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
 import { toastActionError } from '#/features/app-shell/form-error.ts'
 import { requireTrimmed, requireWorkspace } from '#/lib/form-validation.ts'
@@ -45,7 +38,6 @@ import { currentGstMonthPeriod } from '#/lib/gst-period.ts'
 import { Gstr1Sections } from '#/features/gst/components/gstr1-sections.tsx'
 import { Gstr3bSections } from '#/features/gst/components/gstr3b-sections.tsx'
 import { ReturnPeriodFields } from '#/features/gst/components/return-period-fields.tsx'
-import { SalesAnalysisPanel } from '#/features/reports-analysis/components/sales-analysis-panel.tsx'
 import { parseGstr1PortalJson } from '#/features/gst/gstr1-portal-parser.ts'
 import type { Gstr1ReconciliationReport } from '#/features/gst/gstr1-reconciliation-service.ts'
 import { parseGstr2bPortalJson } from '#/features/gst/gstr2b-portal-parser.ts'
@@ -56,15 +48,16 @@ import type {
   Gstr2bRow,
 } from '#/features/gst/gstr2b-reconciliation-service.ts'
 import type { Gstr3bWorkingReport } from '#/features/gst/gstr3b-working-service.ts'
+import type { FilingReportId } from '#/features/reports/report-catalog.ts'
 import { useTRPC } from '#/integrations/trpc/react.ts'
 import { TallyExportButton } from '#/features/exports/components/tally-export-button.tsx'
 
-export function ReportsPanel({ initialTab }: { initialTab?: string }) {
+/** GST returns and the files an accountant asks for. */
+export function ReportsPanel({ report }: { report: FilingReportId }) {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const { companyId, company, isReady } = useWorkspace()
-  const [tab, setTab] = React.useState(initialTab ?? 'gstr1')
   const defaultReconPeriod = React.useMemo(() => currentGstMonthPeriod(), [])
   const [reconPeriodStart, setReconPeriodStart] = React.useState(
     defaultReconPeriod.periodStart,
@@ -83,8 +76,6 @@ export function ReportsPanel({ initialTab }: { initialTab?: string }) {
   const [gstr1ReconText, setGstr1ReconText] = React.useState('')
   const [gstr1ReconReport, setGstr1ReconReport] =
     React.useState<Gstr1ReconciliationReport | null>(null)
-  const periodStart = '2026-04-01'
-  const periodEnd = '2027-03-31'
   // Businesses without a GSTIN issue bills of supply and file no GSTR-1.
   const hasGstin = Boolean(company?.gstin)
 
@@ -99,7 +90,7 @@ export function ReportsPanel({ initialTab }: { initialTab?: string }) {
           }
         : skipToken,
     ),
-    enabled: tab === 'gstr1' && hasGstin,
+    enabled: report === 'gstr-1' && hasGstin,
   })
   const gstr3bQuery = useQuery({
     ...trpc.reports.gstr3b.queryOptions(
@@ -112,94 +103,13 @@ export function ReportsPanel({ initialTab }: { initialTab?: string }) {
           }
         : skipToken,
     ),
-    enabled: tab === 'gstr3b',
-  })
-  const trialQuery = useQuery({
-    ...trpc.reports.trialBalance.queryOptions(
-      companyId && isReady ? { companyId } : skipToken,
-    ),
-    enabled: tab === 'trial',
-  })
-  const profitAndLossQuery = useQuery({
-    ...trpc.reports.profitAndLoss.queryOptions(
-      companyId && isReady ? { companyId } : skipToken,
-    ),
-    enabled: tab === 'pl',
-  })
-  const balanceSheetQuery = useQuery({
-    ...trpc.reports.balanceSheet.queryOptions(
-      companyId && isReady ? { companyId } : skipToken,
-    ),
-    enabled: tab === 'bs',
-  })
-  const receivablesAgeingQuery = useQuery({
-    ...trpc.reports.receivablesAgeing.queryOptions(
-      companyId && isReady ? { companyId } : skipToken,
-    ),
-    enabled: tab === 'ageing',
-  })
-  const payablesAgeingQuery = useQuery({
-    ...trpc.reports.payablesAgeing.queryOptions(
-      companyId && isReady ? { companyId } : skipToken,
-    ),
-    enabled: tab === 'ageing',
-  })
-  const stockSummaryQuery = useQuery({
-    ...trpc.reports.stockSummary.queryOptions(
-      companyId && isReady ? { companyId } : skipToken,
-    ),
-    enabled: tab === 'stock',
-  })
-  const stockValuationQuery = useQuery({
-    ...trpc.reports.stockValuation.queryOptions(
-      companyId && isReady ? { companyId } : skipToken,
-    ),
-    enabled: tab === 'valuation',
-  })
-  const dayBookQuery = useQuery({
-    ...trpc.reports.dayBook.queryOptions(
-      companyId && isReady
-        ? {
-            companyId,
-            companyStateCode: company?.stateCode ?? '27',
-            periodStart,
-            periodEnd,
-          }
-        : skipToken,
-    ),
-    enabled: tab === 'daybook',
-  })
-  const cashBookQuery = useQuery({
-    ...trpc.reports.cashBook.queryOptions(
-      companyId && isReady
-        ? {
-            companyId,
-            companyStateCode: company?.stateCode ?? '27',
-            periodStart,
-            periodEnd,
-          }
-        : skipToken,
-    ),
-    enabled: tab === 'cashbook',
-  })
-  const hsnSummaryQuery = useQuery({
-    ...trpc.reports.hsnSummary.queryOptions(
-      companyId && isReady
-        ? {
-            companyId,
-            companyStateCode: company?.stateCode ?? '27',
-            periodStart,
-            periodEnd,
-          }
-        : skipToken,
-    ),
-    enabled: tab === 'hsn',
+    enabled: report === 'gstr-3b',
   })
   const exportQuery = useQuery({
     ...trpc.reports.accountantExport.queryOptions(
       companyId && isReady ? { companyId } : skipToken,
     ),
-    enabled: tab === 'export',
+    enabled: report === 'accountant-files',
   })
 
   const [gstr2bLoading, setGstr2bLoading] = React.useState(false)
@@ -217,7 +127,7 @@ export function ReportsPanel({ initialTab }: { initialTab?: string }) {
     if (!companyId) return null
     setGstr2bLoading(true)
     try {
-      const report = await queryClient.fetchQuery(
+      const matched = await queryClient.fetchQuery(
         trpc.reports.gstr2bReconciliation.queryOptions({
           companyId,
           companyStateCode: company?.stateCode ?? '27',
@@ -226,7 +136,7 @@ export function ReportsPanel({ initialTab }: { initialTab?: string }) {
           portalRows,
         }),
       )
-      setGstr2bReport(report)
+      setGstr2bReport(matched)
       const working = await gstr3bWorkingMutation.mutateAsync({
         companyId,
         companyStateCode: company?.stateCode ?? '27',
@@ -235,7 +145,7 @@ export function ReportsPanel({ initialTab }: { initialTab?: string }) {
         portalRows,
       })
       setGstr3bWorking(working)
-      return report
+      return matched
     } finally {
       setGstr2bLoading(false)
     }
@@ -291,13 +201,13 @@ export function ReportsPanel({ initialTab }: { initialTab?: string }) {
     if (!requireTrimmed(gstr1ReconText, 'GSTR-1 file')) return
     try {
       const portalRows = parseGstr1PortalJson(gstr1ReconText)
-      const report = await gstr1ReconMutation.mutateAsync({
+      const matched = await gstr1ReconMutation.mutateAsync({
         companyId,
         periodStart: reconPeriodStart,
         periodEnd: reconPeriodEnd,
         portalRows,
       })
-      setGstr1ReconReport(report)
+      setGstr1ReconReport(matched)
     } catch (err) {
       toastActionError(err, 'Could not compare GSTR-1')
     }
@@ -341,29 +251,9 @@ export function ReportsPanel({ initialTab }: { initialTab?: string }) {
   }
 
   return (
-    <WorkspacePage
-      description="GST returns, trial balance and other reports from your invoices and bills."
-      title="Reports"
-    >
-      <Tabs onValueChange={setTab} value={tab}>
-        <ScrollableTabsList>
-          <TabsTrigger value="gstr1">GSTR-1</TabsTrigger>
-          <TabsTrigger value="gstr3b">GSTR-3B</TabsTrigger>
-          <TabsTrigger value="trial">Trial balance</TabsTrigger>
-          <TabsTrigger value="pl">Profit &amp; loss</TabsTrigger>
-          <TabsTrigger value="sales">Sales &amp; profit</TabsTrigger>
-          <TabsTrigger value="bs">Balance sheet</TabsTrigger>
-          <TabsTrigger value="ageing">Ageing</TabsTrigger>
-          <TabsTrigger value="stock">Stock summary</TabsTrigger>
-          <TabsTrigger value="valuation">Stock valuation</TabsTrigger>
-          <TabsTrigger value="daybook">Day book</TabsTrigger>
-          <TabsTrigger value="cashbook">Cash book</TabsTrigger>
-          <TabsTrigger value="hsn">HSN summary</TabsTrigger>
-          <TabsTrigger value="gstr2b">GSTR-2B</TabsTrigger>
-          <TabsTrigger value="export">Export</TabsTrigger>
-        </ScrollableTabsList>
-
-        <TabsContent className="mt-4 flex flex-col gap-4" value="gstr1">
+    <>
+      {report === 'gstr-1' ? (
+        <div className="flex flex-col gap-4">
           {company && !hasGstin ? (
             <Card>
               <CardHeader>
@@ -531,9 +421,11 @@ export function ReportsPanel({ initialTab }: { initialTab?: string }) {
               </Card>
             </>
           )}
-        </TabsContent>
+        </div>
+      ) : null}
 
-        <TabsContent className="mt-4 flex flex-col gap-4" value="gstr3b">
+      {report === 'gstr-3b' ? (
+        <div className="flex flex-col gap-4">
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
@@ -582,7 +474,9 @@ export function ReportsPanel({ initialTab }: { initialTab?: string }) {
             {Number(gstr3bQuery.data?.reverseChargeTax ?? 0) > 0 ? (
               <Card>
                 <CardHeader className="pb-2">
-                  <CardDescription>Reverse charge (pay in cash)</CardDescription>
+                  <CardDescription>
+                    Reverse charge (pay in cash)
+                  </CardDescription>
                   <CardTitle className="text-2xl">
                     {formatInr(gstr3bQuery.data?.reverseChargeTax ?? 0)}
                   </CardTitle>
@@ -628,562 +522,11 @@ export function ReportsPanel({ initialTab }: { initialTab?: string }) {
               </Card>
             </div>
           ) : null}
-        </TabsContent>
+        </div>
+      ) : null}
 
-        <TabsContent className="mt-4" value="trial">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Trial balance</CardTitle>
-            </CardHeader>
-            <CardContent className="px-0">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Code</TableHead>
-                    <TableHead>Account</TableHead>
-                    <TableHead>Type</TableHead>
-                    <TableHead className="text-right">Debit</TableHead>
-                    <TableHead className="text-right">Credit</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(trialQuery.data ?? []).map((row) => (
-                    <TableRow key={row.id}>
-                      <TableCell className="font-mono text-xs">
-                        {row.code}
-                      </TableCell>
-                      <TableCell className="font-medium">{row.name}</TableCell>
-                      <TableCell>
-                        <Badge variant="secondary">{row.accountType}</Badge>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {formatInr(row.debit)}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {formatInr(row.credit)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent className="mt-4" value="pl">
-          <div className="grid gap-4 md:grid-cols-3">
-            <Card>
-              <CardHeader className="pb-2">
-                <CardDescription>Total income</CardDescription>
-                <CardTitle className="text-2xl">
-                  {formatInr(profitAndLossQuery.data?.totalIncome ?? 0)}
-                </CardTitle>
-              </CardHeader>
-            </Card>
-            <Card>
-              <CardHeader className="pb-2">
-                <CardDescription>Total expense</CardDescription>
-                <CardTitle className="text-2xl">
-                  {formatInr(profitAndLossQuery.data?.totalExpense ?? 0)}
-                </CardTitle>
-              </CardHeader>
-            </Card>
-            <Card>
-              <CardHeader className="pb-2">
-                <CardDescription>Net profit</CardDescription>
-                <CardTitle className="text-2xl">
-                  {formatInr(profitAndLossQuery.data?.netProfit ?? 0)}
-                </CardTitle>
-              </CardHeader>
-            </Card>
-          </div>
-          <div className="mt-4 grid gap-4 md:grid-cols-2">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Income</CardTitle>
-              </CardHeader>
-              <CardContent className="px-0">
-                <Table>
-                  <TableBody>
-                    {(profitAndLossQuery.data?.incomeRows ?? []).map((row) => (
-                      <TableRow key={row.accountId}>
-                        <TableCell>{row.name}</TableCell>
-                        <TableCell className="text-right">
-                          {formatInr(row.amount)}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Expenses</CardTitle>
-              </CardHeader>
-              <CardContent className="px-0">
-                <Table>
-                  <TableBody>
-                    {(profitAndLossQuery.data?.expenseRows ?? []).map((row) => (
-                      <TableRow key={row.accountId}>
-                        <TableCell>{row.name}</TableCell>
-                        <TableCell className="text-right">
-                          {formatInr(row.amount)}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
-          </div>
-        </TabsContent>
-
-        <TabsContent className="mt-4" value="bs">
-          <div className="grid gap-4 md:grid-cols-3">
-            <Card>
-              <CardHeader className="pb-2">
-                <CardDescription>Total assets</CardDescription>
-                <CardTitle className="text-2xl">
-                  {formatInr(balanceSheetQuery.data?.totalAssets ?? 0)}
-                </CardTitle>
-              </CardHeader>
-            </Card>
-            <Card>
-              <CardHeader className="pb-2">
-                <CardDescription>Total liabilities</CardDescription>
-                <CardTitle className="text-2xl">
-                  {formatInr(balanceSheetQuery.data?.totalLiabilities ?? 0)}
-                </CardTitle>
-              </CardHeader>
-            </Card>
-            <Card>
-              <CardHeader className="pb-2">
-                <CardDescription>Equity + net profit</CardDescription>
-                <CardTitle className="text-2xl">
-                  {formatInr(
-                    Number(balanceSheetQuery.data?.totalEquity ?? 0) +
-                      Number(balanceSheetQuery.data?.netProfit ?? 0),
-                  )}
-                </CardTitle>
-              </CardHeader>
-            </Card>
-          </div>
-          <div className="mt-4 grid gap-4 md:grid-cols-2">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Assets</CardTitle>
-              </CardHeader>
-              <CardContent className="px-0">
-                <Table>
-                  <TableBody>
-                    {(balanceSheetQuery.data?.assetRows ?? []).map((row) => (
-                      <TableRow key={row.accountId}>
-                        <TableCell>{row.name}</TableCell>
-                        <TableCell className="text-right">
-                          {formatInr(row.amount)}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">
-                  Liabilities &amp; equity
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="px-0">
-                <Table>
-                  <TableBody>
-                    {[
-                      ...(balanceSheetQuery.data?.liabilityRows ?? []),
-                      ...(balanceSheetQuery.data?.equityRows ?? []),
-                    ].map((row) => (
-                      <TableRow key={row.accountId}>
-                        <TableCell>{row.name}</TableCell>
-                        <TableCell className="text-right">
-                          {formatInr(row.amount)}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
-          </div>
-        </TabsContent>
-
-        <TabsContent className="mt-4" value="ageing">
-          <div className="grid gap-4 md:grid-cols-2">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Receivables ageing</CardTitle>
-                <CardDescription>Outstanding customer invoices</CardDescription>
-              </CardHeader>
-              <CardContent className="px-0">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Party</TableHead>
-                      <TableHead>Invoice</TableHead>
-                      <TableHead>Days past due</TableHead>
-                      <TableHead>Age</TableHead>
-                      <TableHead className="text-right">Outstanding</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {(receivablesAgeingQuery.data?.rows ?? []).length === 0 ? (
-                      <TableRow>
-                        <TableCell
-                          className="py-10 text-center text-muted-foreground"
-                          colSpan={5}
-                        >
-                          No outstanding receivables.
-                        </TableCell>
-                      </TableRow>
-                    ) : (
-                      (receivablesAgeingQuery.data?.rows ?? []).map((row) => (
-                        <TableRow key={row.documentNumber}>
-                          <TableCell>{row.partyName}</TableCell>
-                          <TableCell>{row.documentNumber}</TableCell>
-                          <TableCell>{row.daysPastDue}</TableCell>
-                          <TableCell>
-                            <Badge
-                              variant={ageingBucketBadgeIntent(row.bucket)}
-                            >
-                              {AGEING_BUCKET_DISPLAY_LABEL[row.bucket]}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="text-right">
-                            {formatInr(row.outstandingAmount)}
-                          </TableCell>
-                        </TableRow>
-                      ))
-                    )}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Payables ageing</CardTitle>
-                <CardDescription>Outstanding supplier bills</CardDescription>
-              </CardHeader>
-              <CardContent className="px-0">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Party</TableHead>
-                      <TableHead>Bill</TableHead>
-                      <TableHead>Days past due</TableHead>
-                      <TableHead>Age</TableHead>
-                      <TableHead className="text-right">Outstanding</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {(payablesAgeingQuery.data?.rows ?? []).length === 0 ? (
-                      <TableRow>
-                        <TableCell
-                          className="py-10 text-center text-muted-foreground"
-                          colSpan={5}
-                        >
-                          No outstanding payables.
-                        </TableCell>
-                      </TableRow>
-                    ) : (
-                      (payablesAgeingQuery.data?.rows ?? []).map((row) => (
-                        <TableRow key={row.documentNumber}>
-                          <TableCell>{row.partyName}</TableCell>
-                          <TableCell>{row.documentNumber}</TableCell>
-                          <TableCell>{row.daysPastDue}</TableCell>
-                          <TableCell>
-                            <Badge
-                              variant={ageingBucketBadgeIntent(row.bucket)}
-                            >
-                              {AGEING_BUCKET_DISPLAY_LABEL[row.bucket]}
-                            </Badge>
-                          </TableCell>
-                          <TableCell className="text-right">
-                            {formatInr(row.outstandingAmount)}
-                          </TableCell>
-                        </TableRow>
-                      ))
-                    )}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
-          </div>
-        </TabsContent>
-
-        <TabsContent className="mt-4" value="stock">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Stock summary</CardTitle>
-              <CardDescription>
-                Current quantity on hand by item
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="px-0">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Item</TableHead>
-                    <TableHead>Unit</TableHead>
-                    <TableHead className="text-right">Closing qty</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(stockSummaryQuery.data ?? []).length === 0 ? (
-                    <TableRow>
-                      <TableCell
-                        className="py-10 text-center text-muted-foreground"
-                        colSpan={3}
-                      >
-                        No stock movements recorded yet.
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    (stockSummaryQuery.data ?? []).map((row) => (
-                      <TableRow key={row.itemId}>
-                        <TableCell className="font-medium">
-                          {row.itemName}
-                        </TableCell>
-                        <TableCell>{row.baseUnit}</TableCell>
-                        <TableCell className="text-right">
-                          {row.quantityOnHand}
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent className="mt-4" value="valuation">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Stock valuation</CardTitle>
-              <CardDescription>
-                Quantity on hand valued at item purchase rate (weighted average
-                placeholder)
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="px-0">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Item</TableHead>
-                    <TableHead>Unit</TableHead>
-                    <TableHead className="text-right">Qty</TableHead>
-                    <TableHead className="text-right">Avg rate</TableHead>
-                    <TableHead className="text-right">Value</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(stockValuationQuery.data ?? []).length === 0 ? (
-                    <TableRow>
-                      <TableCell
-                        className="py-10 text-center text-muted-foreground"
-                        colSpan={5}
-                      >
-                        No inventory to value.
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    (stockValuationQuery.data ?? []).map((row) => (
-                      <TableRow key={row.itemId}>
-                        <TableCell className="font-medium">
-                          {row.itemName}
-                        </TableCell>
-                        <TableCell>{row.unit}</TableCell>
-                        <TableCell className="text-right">
-                          {row.quantity}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {formatInr(row.avgRate)}
-                        </TableCell>
-                        <TableCell className="text-right font-medium">
-                          {formatInr(row.stockValue)}
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent className="mt-4" value="daybook">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Day book</CardTitle>
-              <CardDescription>
-                All ledger vouchers between {periodStart} and {periodEnd}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="px-0">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Type</TableHead>
-                    <TableHead>Narration</TableHead>
-                    <TableHead className="text-right">Debit</TableHead>
-                    <TableHead className="text-right">Credit</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(dayBookQuery.data?.entries ?? []).length === 0 ? (
-                    <TableRow>
-                      <TableCell
-                        className="py-10 text-center text-muted-foreground"
-                        colSpan={5}
-                      >
-                        No ledger entries in this period.
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    (dayBookQuery.data?.entries ?? []).map((entry) => (
-                      <TableRow key={entry.entryId}>
-                        <TableCell>{entry.entryDate}</TableCell>
-                        <TableCell>
-                          <Badge variant="neutral">{entry.voucherType}</Badge>
-                        </TableCell>
-                        <TableCell className="max-w-64 truncate">
-                          {entry.narration}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {formatInr(entry.totalDebit)}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {formatInr(entry.totalCredit)}
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent className="mt-4" value="cashbook">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Cash book</CardTitle>
-              <CardDescription>
-                Cash and bank movements · closing{' '}
-                {formatInr(cashBookQuery.data?.closingBalance ?? 0)}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="px-0">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Date</TableHead>
-                    <TableHead>Account</TableHead>
-                    <TableHead>Narration</TableHead>
-                    <TableHead className="text-right">Debit</TableHead>
-                    <TableHead className="text-right">Credit</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(cashBookQuery.data?.lines ?? []).length === 0 ? (
-                    <TableRow>
-                      <TableCell
-                        className="py-10 text-center text-muted-foreground"
-                        colSpan={5}
-                      >
-                        No cash or bank movements in this period.
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    (cashBookQuery.data?.lines ?? []).map((line, index) => (
-                      <TableRow key={`${line.entryId}-${index}`}>
-                        <TableCell>{line.entryDate}</TableCell>
-                        <TableCell>{line.ledgerName}</TableCell>
-                        <TableCell className="max-w-64 truncate">
-                          {line.narration}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {formatInr(line.debit)}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {formatInr(line.credit)}
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent className="mt-4" value="sales">
-          {tab === 'sales' ? <SalesAnalysisPanel /> : null}
-        </TabsContent>
-
-        <TabsContent className="mt-4" value="hsn">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">HSN summary</CardTitle>
-              <CardDescription>
-                Sales taxable value and GST grouped by HSN code
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="px-0">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>HSN</TableHead>
-                    <TableHead className="text-right">Quantity</TableHead>
-                    <TableHead className="text-right">Taxable</TableHead>
-                    <TableHead className="text-right">GST</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(hsnSummaryQuery.data?.rows ?? []).length === 0 ? (
-                    <TableRow>
-                      <TableCell
-                        className="py-10 text-center text-muted-foreground"
-                        colSpan={4}
-                      >
-                        No taxable sales in this period.
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    (hsnSummaryQuery.data?.rows ?? []).map((row) => (
-                      <TableRow key={row.hsnCode}>
-                        <TableCell className="font-medium">
-                          {row.hsnCode}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {row.quantity}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {formatInr(row.taxableAmount)}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {formatInr(row.gstAmount)}
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent className="mt-4" value="gstr2b">
+      {report === 'gstr-2b' ? (
+        <div className="flex flex-col gap-4">
           <Card>
             <CardHeader>
               <CardTitle className="text-base">
@@ -1401,9 +744,11 @@ export function ReportsPanel({ initialTab }: { initialTab?: string }) {
               ) : null}
             </CardContent>
           </Card>
-        </TabsContent>
+        </div>
+      ) : null}
 
-        <TabsContent className="mt-4" value="export">
+      {report === 'accountant-files' ? (
+        <div className="flex flex-col gap-4">
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Accountant export</CardTitle>
@@ -1449,8 +794,8 @@ export function ReportsPanel({ initialTab }: { initialTab?: string }) {
             </CardContent>
           </Card>
           <TallyExportButton />
-        </TabsContent>
-      </Tabs>
-    </WorkspacePage>
+        </div>
+      ) : null}
+    </>
   )
 }

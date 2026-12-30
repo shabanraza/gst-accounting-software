@@ -40,7 +40,6 @@ import { Route as CompareSlugRouteImport } from './routes/compare/$slug'
 import { Route as AppSettingsRouteImport } from './routes/app/settings'
 import { Route as AppSalesRouteImport } from './routes/app/sales'
 import { Route as AppReturnsRouteImport } from './routes/app/returns'
-import { Route as AppReportsRouteImport } from './routes/app/reports'
 import { Route as AppPurchasesRouteImport } from './routes/app/purchases'
 import { Route as AppPurchaseOrdersRouteImport } from './routes/app/purchase-orders'
 import { Route as AppPurchaseGrnsRouteImport } from './routes/app/purchase-grns'
@@ -58,6 +57,7 @@ import { Route as AlternativesCompetitorRouteImport } from './routes/alternative
 import { Route as ToolsHsnCodeFinderIndexRouteImport } from './routes/tools/hsn-code-finder.index'
 import { Route as ToolsGstCalculatorIndexRouteImport } from './routes/tools/gst-calculator.index'
 import { Route as AppSalesIndexRouteImport } from './routes/app/sales/index'
+import { Route as AppReportsIndexRouteImport } from './routes/app/reports/index'
 import { Route as AppPurchasesIndexRouteImport } from './routes/app/purchases/index'
 import { Route as AppLoansIndexRouteImport } from './routes/app/loans/index'
 import { Route as AppBankAccountsIndexRouteImport } from './routes/app/bank-accounts/index'
@@ -68,6 +68,7 @@ import { Route as AppSalesRecurringRouteImport } from './routes/app/sales/recurr
 import { Route as AppSalesNewRouteImport } from './routes/app/sales/new'
 import { Route as AppSalesDocumentsRouteImport } from './routes/app/sales/documents'
 import { Route as AppSalesCounterRouteImport } from './routes/app/sales/counter'
+import { Route as AppReportsReportRouteImport } from './routes/app/reports/$report'
 import { Route as AppPurchasesNewRouteImport } from './routes/app/purchases/new'
 import { Route as AppMastersPartiesRouteImport } from './routes/app/masters/parties'
 import { Route as AppMastersItemsRouteImport } from './routes/app/masters/items'
@@ -244,11 +245,6 @@ const AppReturnsRoute = AppReturnsRouteImport.update({
   path: '/returns',
   getParentRoute: () => AppRoute,
 } as any)
-const AppReportsRoute = AppReportsRouteImport.update({
-  id: '/reports',
-  path: '/reports',
-  getParentRoute: () => AppRoute,
-} as any)
 const AppPurchasesRoute = AppPurchasesRouteImport.update({
   id: '/purchases',
   path: '/purchases',
@@ -334,6 +330,11 @@ const AppSalesIndexRoute = AppSalesIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppSalesRoute,
 } as any)
+const AppReportsIndexRoute = AppReportsIndexRouteImport.update({
+  id: '/reports/',
+  path: '/reports/',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppPurchasesIndexRoute = AppPurchasesIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -384,6 +385,11 @@ const AppSalesCounterRoute = AppSalesCounterRouteImport.update({
   id: '/counter',
   path: '/counter',
   getParentRoute: () => AppSalesRoute,
+} as any)
+const AppReportsReportRoute = AppReportsReportRouteImport.update({
+  id: '/reports/$report',
+  path: '/reports/$report',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppPurchasesNewRoute = AppPurchasesNewRouteImport.update({
   id: '/new',
@@ -497,7 +503,6 @@ export interface FileRoutesByFullPath {
   '/app/purchase-grns': typeof AppPurchaseGrnsRoute
   '/app/purchase-orders': typeof AppPurchaseOrdersRoute
   '/app/purchases': typeof AppPurchasesRouteWithChildren
-  '/app/reports': typeof AppReportsRoute
   '/app/returns': typeof AppReturnsRoute
   '/app/sales': typeof AppSalesRouteWithChildren
   '/app/settings': typeof AppSettingsRoute
@@ -530,6 +535,7 @@ export interface FileRoutesByFullPath {
   '/app/masters/items': typeof AppMastersItemsRoute
   '/app/masters/parties': typeof AppMastersPartiesRoute
   '/app/purchases/new': typeof AppPurchasesNewRoute
+  '/app/reports/$report': typeof AppReportsReportRoute
   '/app/sales/counter': typeof AppSalesCounterRoute
   '/app/sales/documents': typeof AppSalesDocumentsRoute
   '/app/sales/new': typeof AppSalesNewRoute
@@ -540,6 +546,7 @@ export interface FileRoutesByFullPath {
   '/app/bank-accounts/': typeof AppBankAccountsIndexRoute
   '/app/loans/': typeof AppLoansIndexRoute
   '/app/purchases/': typeof AppPurchasesIndexRoute
+  '/app/reports/': typeof AppReportsIndexRoute
   '/app/sales/': typeof AppSalesIndexRoute
   '/tools/gst-calculator/': typeof ToolsGstCalculatorIndexRoute
   '/tools/hsn-code-finder/': typeof ToolsHsnCodeFinderIndexRoute
@@ -573,7 +580,6 @@ export interface FileRoutesByTo {
   '/app/payments': typeof AppPaymentsRoute
   '/app/purchase-grns': typeof AppPurchaseGrnsRoute
   '/app/purchase-orders': typeof AppPurchaseOrdersRoute
-  '/app/reports': typeof AppReportsRoute
   '/app/returns': typeof AppReturnsRoute
   '/app/settings': typeof AppSettingsRoute
   '/compare/$slug': typeof CompareSlugRoute
@@ -605,6 +611,7 @@ export interface FileRoutesByTo {
   '/app/masters/items': typeof AppMastersItemsRoute
   '/app/masters/parties': typeof AppMastersPartiesRoute
   '/app/purchases/new': typeof AppPurchasesNewRoute
+  '/app/reports/$report': typeof AppReportsReportRoute
   '/app/sales/counter': typeof AppSalesCounterRoute
   '/app/sales/documents': typeof AppSalesDocumentsRoute
   '/app/sales/new': typeof AppSalesNewRoute
@@ -615,6 +622,7 @@ export interface FileRoutesByTo {
   '/app/bank-accounts': typeof AppBankAccountsIndexRoute
   '/app/loans': typeof AppLoansIndexRoute
   '/app/purchases': typeof AppPurchasesIndexRoute
+  '/app/reports': typeof AppReportsIndexRoute
   '/app/sales': typeof AppSalesIndexRoute
   '/tools/gst-calculator': typeof ToolsGstCalculatorIndexRoute
   '/tools/hsn-code-finder': typeof ToolsHsnCodeFinderIndexRoute
@@ -650,7 +658,6 @@ export interface FileRoutesById {
   '/app/purchase-grns': typeof AppPurchaseGrnsRoute
   '/app/purchase-orders': typeof AppPurchaseOrdersRoute
   '/app/purchases': typeof AppPurchasesRouteWithChildren
-  '/app/reports': typeof AppReportsRoute
   '/app/returns': typeof AppReturnsRoute
   '/app/sales': typeof AppSalesRouteWithChildren
   '/app/settings': typeof AppSettingsRoute
@@ -683,6 +690,7 @@ export interface FileRoutesById {
   '/app/masters/items': typeof AppMastersItemsRoute
   '/app/masters/parties': typeof AppMastersPartiesRoute
   '/app/purchases/new': typeof AppPurchasesNewRoute
+  '/app/reports/$report': typeof AppReportsReportRoute
   '/app/sales/counter': typeof AppSalesCounterRoute
   '/app/sales/documents': typeof AppSalesDocumentsRoute
   '/app/sales/new': typeof AppSalesNewRoute
@@ -693,6 +701,7 @@ export interface FileRoutesById {
   '/app/bank-accounts/': typeof AppBankAccountsIndexRoute
   '/app/loans/': typeof AppLoansIndexRoute
   '/app/purchases/': typeof AppPurchasesIndexRoute
+  '/app/reports/': typeof AppReportsIndexRoute
   '/app/sales/': typeof AppSalesIndexRoute
   '/tools/gst-calculator/': typeof ToolsGstCalculatorIndexRoute
   '/tools/hsn-code-finder/': typeof ToolsHsnCodeFinderIndexRoute
@@ -729,7 +738,6 @@ export interface FileRouteTypes {
     | '/app/purchase-grns'
     | '/app/purchase-orders'
     | '/app/purchases'
-    | '/app/reports'
     | '/app/returns'
     | '/app/sales'
     | '/app/settings'
@@ -762,6 +770,7 @@ export interface FileRouteTypes {
     | '/app/masters/items'
     | '/app/masters/parties'
     | '/app/purchases/new'
+    | '/app/reports/$report'
     | '/app/sales/counter'
     | '/app/sales/documents'
     | '/app/sales/new'
@@ -772,6 +781,7 @@ export interface FileRouteTypes {
     | '/app/bank-accounts/'
     | '/app/loans/'
     | '/app/purchases/'
+    | '/app/reports/'
     | '/app/sales/'
     | '/tools/gst-calculator/'
     | '/tools/hsn-code-finder/'
@@ -805,7 +815,6 @@ export interface FileRouteTypes {
     | '/app/payments'
     | '/app/purchase-grns'
     | '/app/purchase-orders'
-    | '/app/reports'
     | '/app/returns'
     | '/app/settings'
     | '/compare/$slug'
@@ -837,6 +846,7 @@ export interface FileRouteTypes {
     | '/app/masters/items'
     | '/app/masters/parties'
     | '/app/purchases/new'
+    | '/app/reports/$report'
     | '/app/sales/counter'
     | '/app/sales/documents'
     | '/app/sales/new'
@@ -847,6 +857,7 @@ export interface FileRouteTypes {
     | '/app/bank-accounts'
     | '/app/loans'
     | '/app/purchases'
+    | '/app/reports'
     | '/app/sales'
     | '/tools/gst-calculator'
     | '/tools/hsn-code-finder'
@@ -881,7 +892,6 @@ export interface FileRouteTypes {
     | '/app/purchase-grns'
     | '/app/purchase-orders'
     | '/app/purchases'
-    | '/app/reports'
     | '/app/returns'
     | '/app/sales'
     | '/app/settings'
@@ -914,6 +924,7 @@ export interface FileRouteTypes {
     | '/app/masters/items'
     | '/app/masters/parties'
     | '/app/purchases/new'
+    | '/app/reports/$report'
     | '/app/sales/counter'
     | '/app/sales/documents'
     | '/app/sales/new'
@@ -924,6 +935,7 @@ export interface FileRouteTypes {
     | '/app/bank-accounts/'
     | '/app/loans/'
     | '/app/purchases/'
+    | '/app/reports/'
     | '/app/sales/'
     | '/tools/gst-calculator/'
     | '/tools/hsn-code-finder/'
@@ -1189,13 +1201,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppReturnsRouteImport
       parentRoute: typeof AppRoute
     }
-    '/app/reports': {
-      id: '/app/reports'
-      path: '/reports'
-      fullPath: '/app/reports'
-      preLoaderRoute: typeof AppReportsRouteImport
-      parentRoute: typeof AppRoute
-    }
     '/app/purchases': {
       id: '/app/purchases'
       path: '/purchases'
@@ -1315,6 +1320,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSalesIndexRouteImport
       parentRoute: typeof AppSalesRoute
     }
+    '/app/reports/': {
+      id: '/app/reports/'
+      path: '/reports'
+      fullPath: '/app/reports/'
+      preLoaderRoute: typeof AppReportsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/purchases/': {
       id: '/app/purchases/'
       path: '/'
@@ -1384,6 +1396,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/app/sales/counter'
       preLoaderRoute: typeof AppSalesCounterRouteImport
       parentRoute: typeof AppSalesRoute
+    }
+    '/app/reports/$report': {
+      id: '/app/reports/$report'
+      path: '/reports/$report'
+      fullPath: '/app/reports/$report'
+      preLoaderRoute: typeof AppReportsReportRouteImport
+      parentRoute: typeof AppRoute
     }
     '/app/purchases/new': {
       id: '/app/purchases/new'
@@ -1552,7 +1571,6 @@ interface AppRouteChildren {
   AppPurchaseGrnsRoute: typeof AppPurchaseGrnsRoute
   AppPurchaseOrdersRoute: typeof AppPurchaseOrdersRoute
   AppPurchasesRoute: typeof AppPurchasesRouteWithChildren
-  AppReportsRoute: typeof AppReportsRoute
   AppReturnsRoute: typeof AppReturnsRoute
   AppSalesRoute: typeof AppSalesRouteWithChildren
   AppSettingsRoute: typeof AppSettingsRoute
@@ -1566,8 +1584,10 @@ interface AppRouteChildren {
   AppMastersItemLabelsRoute: typeof AppMastersItemLabelsRoute
   AppMastersItemsRoute: typeof AppMastersItemsRoute
   AppMastersPartiesRoute: typeof AppMastersPartiesRoute
+  AppReportsReportRoute: typeof AppReportsReportRoute
   AppBankAccountsIndexRoute: typeof AppBankAccountsIndexRoute
   AppLoansIndexRoute: typeof AppLoansIndexRoute
+  AppReportsIndexRoute: typeof AppReportsIndexRoute
   AppPaymentsVoucherIdPrintRoute: typeof AppPaymentsVoucherIdPrintRoute
 }
 
@@ -1585,7 +1605,6 @@ const AppRouteChildren: AppRouteChildren = {
   AppPurchaseGrnsRoute: AppPurchaseGrnsRoute,
   AppPurchaseOrdersRoute: AppPurchaseOrdersRoute,
   AppPurchasesRoute: AppPurchasesRouteWithChildren,
-  AppReportsRoute: AppReportsRoute,
   AppReturnsRoute: AppReturnsRoute,
   AppSalesRoute: AppSalesRouteWithChildren,
   AppSettingsRoute: AppSettingsRoute,
@@ -1599,8 +1618,10 @@ const AppRouteChildren: AppRouteChildren = {
   AppMastersItemLabelsRoute: AppMastersItemLabelsRoute,
   AppMastersItemsRoute: AppMastersItemsRoute,
   AppMastersPartiesRoute: AppMastersPartiesRoute,
+  AppReportsReportRoute: AppReportsReportRoute,
   AppBankAccountsIndexRoute: AppBankAccountsIndexRoute,
   AppLoansIndexRoute: AppLoansIndexRoute,
+  AppReportsIndexRoute: AppReportsIndexRoute,
   AppPaymentsVoucherIdPrintRoute: AppPaymentsVoucherIdPrintRoute,
 }
 
