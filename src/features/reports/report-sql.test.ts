@@ -4,6 +4,7 @@ import { Client } from 'pg'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 
 import * as schema from '#/db/schema.ts'
+import { buildProfitAndLoss } from '#/features/accounting/financial-reports.ts'
 import { DrizzleLedgerAccountRepository } from '#/features/accounting/ledger-account-store.ts'
 import { DrizzleLedgerPostingRepository } from '#/features/accounting/ledger-posting-store.ts'
 import { DrizzleCashBankRepository } from '#/features/banking/cash-bank-store.ts'
@@ -26,6 +27,7 @@ import { DrizzleSalesDocumentRepository } from '#/features/sales-documents/sales
 import { DrizzleSalesInvoiceRepository } from '#/features/sales/sales-invoice-store.ts'
 
 import type { AppDatabase } from '#/db/client.ts'
+import type { LedgerPostingRepository } from '#/features/accounting/posting-engine.ts'
 import type { ReportQuery } from '#/features/reports/report-engine.ts'
 
 /**
@@ -133,6 +135,27 @@ describe.skipIf(!url)('SQL reports', () => {
     for (const world of worlds) await copyToPostgres(world, database)
   })
   afterAll(() => client.end())
+
+  test('ledger totals for a period match the in-memory ones', async () => {
+    for (const { companyId, repositories } of worlds) {
+      for (const period of [
+        {},
+        { endDate: '2026-04-30' },
+        { startDate: '2026-05-01', endDate: '2026-05-31' },
+        { startDate: '2030-01-01' },
+      ]) {
+        const profit = (postings: LedgerPostingRepository) =>
+          buildProfitAndLoss(
+            { ledgers: repositories.ledgers, postings },
+            companyId,
+            period,
+          )
+        expect(
+          await profit(new DrizzleLedgerPostingRepository(database)),
+        ).toEqual(await profit(repositories.posting))
+      }
+    }
+  })
 
   test.each(REPORT_IDS)('%s gives the in-memory answer', async (report) => {
     const spec = reportSpec(report)
