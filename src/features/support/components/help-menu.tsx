@@ -19,6 +19,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '#/components/ui/dropdown-menu.tsx'
+import { isBusyTarget } from '#/features/app-shell/components/quick-actions.tsx'
 import {
   WhatsNewSheet,
   useWhatsNew,
@@ -41,6 +42,28 @@ export function HelpMenu() {
     markSeen()
     setPanel('whats-new')
   }
+
+  // "?" lists the shortcuts and "/" goes to the search box of a list.
+  React.useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.ctrlKey || event.metaKey || event.altKey) return
+      if (event.key !== '?' && event.key !== '/') return
+      if (isBusyTarget(event.target)) return
+      if (event.key === '?') {
+        event.preventDefault()
+        setPanel('shortcuts')
+        return
+      }
+      const search = document.querySelector<HTMLInputElement>(
+        '[data-list-search]',
+      )
+      if (!search) return
+      event.preventDefault()
+      search.focus()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   const closePanel = (open: boolean) => {
     if (!open) setPanel(null)

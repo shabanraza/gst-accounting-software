@@ -1852,9 +1852,7 @@ function VoucherEntryForm({
             </Collapsible>
           ) : null}
 
-          <Collapsible className="group/collapsible" defaultOpen={false}>
-            <CollapsibleTrigger asChild>
-              <section className="flex flex-col gap-2">
+          <section className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-sm font-medium">Items</h2>
               <div className="flex flex-1 items-center justify-end gap-2">
@@ -1926,131 +1924,135 @@ function VoucherEntryForm({
           </section>
 
           <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
-<div className="flex min-w-0 flex-col gap-2">
-            <Collapsible
-              className="group/collapsible min-w-0"
-              onOpenChange={setChargesOpen}
-              open={
-                chargesOpen ||
-                !isValidAmount(freight) ||
-                !isValidAmount(packing)
-              }
-            >
-              <CollapsibleTrigger asChild>
-                <CollapsibleSectionTrigger
-                  filledCount={chargesFilledCount}
-                  title="Charges & notes"
-                />
-              </CollapsibleTrigger>
-              <CollapsibleContent>
-                <section className="grid gap-3 pt-2 sm:grid-cols-2 lg:grid-cols-3">
-                  <AmountField
-                    id="freight"
-                    label="Freight"
-                    onValueChange={setFreight}
-                    value={freight}
+            <div className="flex min-w-0 flex-col gap-2">
+              <Collapsible
+                className="group/collapsible min-w-0"
+                onOpenChange={setChargesOpen}
+                open={
+                  chargesOpen ||
+                  !isValidAmount(freight) ||
+                  !isValidAmount(packing)
+                }
+              >
+                <CollapsibleTrigger asChild>
+                  <CollapsibleSectionTrigger
+                    filledCount={chargesFilledCount}
+                    title="Charges & notes"
                   />
-                  <AmountField
-                    id="packing"
-                    label="Packing"
-                    onValueChange={setPacking}
-                    value={packing}
-                  />
-                  <div className="flex flex-col gap-1.5 sm:col-span-2">
-                    <Label
-                      className="text-xs font-normal text-muted-foreground"
-                      htmlFor="narration"
-                    >
-                      Narration
-                    </Label>
-                    <Textarea
-                      id="narration"
-                      onChange={(event) => setNarration(event.target.value)}
-                      placeholder="Optional notes"
-                      rows={2}
-                      value={narration}
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                  <section className="grid gap-3 pt-2 sm:grid-cols-2 lg:grid-cols-3">
+                    <AmountField
+                      id="freight"
+                      label="Freight"
+                      onValueChange={setFreight}
+                      value={freight}
                     />
-                  </div>
-                </section>
-              </CollapsibleContent>
-            </Collapsible>
-          <CollapsibleSectionTrigger
-                filledCount={transportFilledCount}
-                title="Transport & references"
-              />
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <section className="grid gap-3 pt-2 sm:grid-cols-2 lg:grid-cols-3">
-                <div className="flex flex-col gap-1.5">
-                  <Label
-                    className="text-xs font-normal text-muted-foreground"
-                    htmlFor="po-ref"
-                  >
-                    PO / order ref
-                  </Label>
-                  <Input
-                    id="po-ref"
-                    onChange={(event) => setPoReference(event.target.value)}
-                    value={poReference}
+                    <AmountField
+                      id="packing"
+                      label="Packing"
+                      onValueChange={setPacking}
+                      value={packing}
+                    />
+                    <div className="flex flex-col gap-1.5 sm:col-span-2">
+                      <Label
+                        className="text-xs font-normal text-muted-foreground"
+                        htmlFor="narration"
+                      >
+                        Narration
+                      </Label>
+                      <Textarea
+                        id="narration"
+                        onChange={(event) => setNarration(event.target.value)}
+                        placeholder="Optional notes"
+                        rows={2}
+                        value={narration}
+                      />
+                    </div>
+                  </section>
+                </CollapsibleContent>
+              </Collapsible>
+              <Collapsible className="group/collapsible" defaultOpen={false}>
+                <CollapsibleTrigger asChild>
+                  <CollapsibleSectionTrigger
+                    filledCount={transportFilledCount}
+                    title="Transport & references"
                   />
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label
-                    className="text-xs font-normal text-muted-foreground"
-                    htmlFor="challan-ref"
-                  >
-                    Challan ref
-                  </Label>
-                  <Input
-                    id="challan-ref"
-                    onChange={(event) => setChallanRef(event.target.value)}
-                    value={challanRef}
-                  />
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label
-                    className="text-xs font-normal text-muted-foreground"
-                    htmlFor="transport-mode"
-                  >
-                    Transport
-                  </Label>
-                  <Input
-                    id="transport-mode"
-                    onChange={(event) => setTransportMode(event.target.value)}
-                    placeholder="Road / Rail"
-                    value={transportMode}
-                  />
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label
-                    className="text-xs font-normal text-muted-foreground"
-                    htmlFor="vehicle-no"
-                  >
-                    Vehicle no.
-                  </Label>
-                  <Input
-                    id="vehicle-no"
-                    onChange={(event) => setVehicleNo(event.target.value)}
-                    value={vehicleNo}
-                  />
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label
-                    className="text-xs font-normal text-muted-foreground"
-                    htmlFor="lr-number"
-                  >
-                    LR / AWB
-                  </Label>
-                  <Input
-                    id="lr-number"
-                    onChange={(event) => setLrNumber(event.target.value)}
-                    value={lrNumber}
-                  />
-                </div>
-              </section>
-            </CollapsibleContent>
-          </Collapsible>
-</div>
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                  <section className="grid gap-3 pt-2 sm:grid-cols-2 lg:grid-cols-3">
+                    <div className="flex flex-col gap-1.5">
+                      <Label
+                        className="text-xs font-normal text-muted-foreground"
+                        htmlFor="po-ref"
+                      >
+                        PO / order ref
+                      </Label>
+                      <Input
+                        id="po-ref"
+                        onChange={(event) => setPoReference(event.target.value)}
+                        value={poReference}
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <Label
+                        className="text-xs font-normal text-muted-foreground"
+                        htmlFor="challan-ref"
+                      >
+                        Challan ref
+                      </Label>
+                      <Input
+                        id="challan-ref"
+                        onChange={(event) => setChallanRef(event.target.value)}
+                        value={challanRef}
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <Label
+                        className="text-xs font-normal text-muted-foreground"
+                        htmlFor="transport-mode"
+                      >
+                        Transport
+                      </Label>
+                      <Input
+                        id="transport-mode"
+                        onChange={(event) =>
+                          setTransportMode(event.target.value)
+                        }
+                        placeholder="Road / Rail"
+                        value={transportMode}
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <Label
+                        className="text-xs font-normal text-muted-foreground"
+                        htmlFor="vehicle-no"
+                      >
+                        Vehicle no.
+                      </Label>
+                      <Input
+                        id="vehicle-no"
+                        onChange={(event) => setVehicleNo(event.target.value)}
+                        value={vehicleNo}
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <Label
+                        className="text-xs font-normal text-muted-foreground"
+                        htmlFor="lr-number"
+                      >
+                        LR / AWB
+                      </Label>
+                      <Input
+                        id="lr-number"
+                        onChange={(event) => setLrNumber(event.target.value)}
+                        value={lrNumber}
+                      />
+                    </div>
+                  </section>
+                </CollapsibleContent>
+              </Collapsible>
+            </div>
 
             <VoucherTotals
               grandTotal={totals.grandTotal}

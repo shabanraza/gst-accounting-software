@@ -159,14 +159,14 @@ describe('AttentionQueueCard actions', () => {
 
     expect(actions.Remind).toMatch(/^https:\/\/wa\.me\/919876543210\?text=/)
     expect(actions.Remind).toContain(encodeURIComponent('Test Company'))
-    expect(actions.Receipt).toBe('/app/payments?mode=receipts')
+    expect(actions.Receive).toBe('/app/payments?mode=receipts')
   })
 
   test('skips the reminder when the customer has no mobile number', async () => {
     const actions = await rowActions(receivable)
 
     expect(actions.Remind).toBeUndefined()
-    expect(actions.Receipt).toBe('/app/payments?mode=receipts')
+    expect(actions.Receive).toBe('/app/payments?mode=receipts')
   })
 
   test('opens the right screen for payables, low stock and GST', async () => {

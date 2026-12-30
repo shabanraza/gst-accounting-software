@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import { periodLabel, resolvePeriod } from '#/lib/list-period.ts'
+import {
+  financialYearLabel,
+  periodLabel,
+  resolvePeriod,
+} from '#/lib/list-period.ts'
 
 describe('resolvePeriod', () => {
   it('has no bounds for all time', () => {
@@ -62,5 +66,12 @@ describe('periodLabel', () => {
     expect(periodLabel({ preset: 'last_fy' }, '2026-12-30')).toBe(
       'Last year (2025-26)',
     )
+  })
+})
+
+describe('financialYearLabel', () => {
+  it('names both years, across a century too', () => {
+    expect(financialYearLabel('2026-04-01')).toBe('FY 2026-27')
+    expect(financialYearLabel('2099-04-01')).toBe('FY 2099-00')
   })
 })
