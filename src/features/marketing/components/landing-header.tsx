@@ -31,7 +31,7 @@ export function LandingHeader() {
 
   return (
     <header
-      className="sticky top-0 z-40 bg-shell-canvas/90 backdrop-blur-md"
+      className="sticky top-0 z-40 bg-hero-canvas/90 backdrop-blur-md"
       data-app-header=""
     >
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-4">

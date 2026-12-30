@@ -84,7 +84,7 @@ export function gstReconciliationBadgeIntent(status: string): BadgeIntent {
 
 /**
  * Receivables/payables ageing risk scale used across accounting UIs:
- * current → amber → deeper amber → money-out → overdue red. Never GST purple.
+ * current → amber → deeper amber → overdue red. Never GST purple, never navy.
  */
 export function ageingBucketBadgeIntent(
   bucket: AgeingBucketLabel,
@@ -92,7 +92,7 @@ export function ageingBucketBadgeIntent(
   if (bucket === 'not-due') return 'success'
   if (bucket === '1-30') return 'warning'
   if (bucket === '31-60') return 'inventory'
-  if (bucket === '61-90') return 'money-out'
+  if (bucket === '61-90') return 'destructive'
   return 'destructive'
 }
 
@@ -101,7 +101,8 @@ export function ageingBucketChartColor(bucket: AgeingBucketLabel): string {
   if (bucket === 'not-due') return 'var(--success)'
   if (bucket === '1-30') return 'var(--warning)'
   if (bucket === '31-60') return 'var(--inventory)'
-  if (bucket === '61-90') return 'var(--money-out)'
+  if (bucket === '61-90')
+    return 'color-mix(in oklch, var(--inventory), var(--destructive))'
   return 'var(--destructive)'
 }
 

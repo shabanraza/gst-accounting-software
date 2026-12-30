@@ -297,7 +297,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <DropdownMenuTrigger asChild>
                     <SidebarMenuButton size="lg" tooltip="User menu">
                       <Avatar className="size-8 rounded-lg">
-                        <AvatarFallback className="rounded-lg">
+                        <AvatarFallback className="rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
                           {userInitials}
                         </AvatarFallback>
                       </Avatar>

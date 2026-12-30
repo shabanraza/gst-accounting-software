@@ -40,7 +40,7 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
       },
       {
         name: 'theme-color',
-        content: '#2A2722',
+        content: '#17305F',
       },
       ...(env.VITE_GOOGLE_SITE_VERIFICATION
         ? [

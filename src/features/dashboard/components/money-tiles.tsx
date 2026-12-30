@@ -1,5 +1,11 @@
 import { Link } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
+import {
+  HandCoinsIcon,
+  LandmarkIcon,
+  ReceiptIndianRupeeIcon,
+  TrendingUpIcon,
+} from 'lucide-react'
+import type { CSSProperties, ReactNode } from 'react'
 
 import { Badge } from '#/components/ui/badge.tsx'
 import { Card, CardContent } from '#/components/ui/card.tsx'
@@ -17,6 +23,9 @@ import type { MonthFigure } from '#/features/dashboard/dashboard-view.ts'
 type Tile = {
   key: string
   label: string
+  icon: typeof TrendingUpIcon
+  /** Colour of the icon, from the semantic palette. */
+  iconTone: string
   value: string
   toneClassName: string
   footer: ReactNode
@@ -27,6 +36,7 @@ type Tile = {
 const footerClassName = 'truncate text-xs text-muted-foreground'
 
 function TileCard({ tile }: { tile: Tile }) {
+  const Icon = tile.icon
   return (
     <Link
       className="group/tile rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
@@ -35,8 +45,16 @@ function TileCard({ tile }: { tile: Tile }) {
     >
       <Card className="h-full transition-shadow duration-(--duration-fast) group-hover/tile:shadow-(--elevation-2)">
         <CardContent className="flex min-w-0 flex-col gap-1.5">
-          <span className="truncate text-xs font-medium text-muted-foreground">
-            {tile.label}
+          <span className="flex items-center justify-between gap-2">
+            <span className="truncate text-xs font-medium text-muted-foreground">
+              {tile.label}
+            </span>
+            <span
+              className="icon-duotone grid size-7 shrink-0 place-items-center rounded-lg bg-[color-mix(in_oklch,var(--icon-tone)_14%,transparent)]"
+              style={{ '--icon-tone': tile.iconTone } as CSSProperties}
+            >
+              <Icon className="size-4" />
+            </span>
           </span>
           <span
             className={cn(
@@ -88,14 +106,14 @@ export function MoneyTiles({
     {
       key: 'sales',
       label: 'Sales this month',
+      icon: TrendingUpIcon,
+      iconTone: 'var(--money-in)',
       value: snapshot.monthCompare.current.salesTotal,
       toneClassName: 'text-foreground',
       to: '/app/sales',
       footer: sales?.change ? (
         <span className="flex min-w-0 items-center gap-1.5">
-          <Badge
-            variant={periodChangeBadgeIntent(sales.change)}
-          >
+          <Badge variant={periodChangeBadgeIntent(sales.change)}>
             {sales.change.label}
           </Badge>
           <span className={footerClassName}>vs last month</span>
@@ -109,6 +127,8 @@ export function MoneyTiles({
     {
       key: 'receivable',
       label: 'To collect',
+      icon: HandCoinsIcon,
+      iconTone: 'var(--money-in)',
       value: balances.receivableTotal,
       toneClassName: 'text-money-in',
       to: '/app/reports',
@@ -125,6 +145,8 @@ export function MoneyTiles({
     {
       key: 'payable',
       label: 'To pay',
+      icon: ReceiptIndianRupeeIcon,
+      iconTone: 'var(--money-out)',
       value: balances.payableTotal,
       toneClassName: 'text-money-out',
       to: '/app/reports',
@@ -141,6 +163,8 @@ export function MoneyTiles({
     {
       key: 'cash',
       label: 'Cash and bank',
+      icon: LandmarkIcon,
+      iconTone: 'var(--banking)',
       value: balances.cashBankBalance,
       toneClassName: 'text-foreground',
       to: '/app/reports',

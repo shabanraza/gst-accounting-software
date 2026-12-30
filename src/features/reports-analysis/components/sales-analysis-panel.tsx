@@ -481,7 +481,7 @@ function ReportCell({
         kind === 'text'
           ? 'max-w-56 truncate'
           : 'text-right font-mono tabular-nums',
-        isLoss && 'text-money-out',
+        isLoss && 'text-destructive',
         className,
       )}
     >

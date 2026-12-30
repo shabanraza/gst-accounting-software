@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="HisaabKro">
-  <!-- Warm paper canvas -->
-  <rect width="32" height="32" rx="8" fill="#F5F1E8"/>
-  <!-- Near-black tile -->
-  <rect x="3.5" y="3.5" width="25" height="25" rx="6.5" fill="#2A2722"/>
+  <!-- Light canvas -->
+  <rect width="32" height="32" rx="8" fill="#F6F8FC"/>
+  <!-- Navy tile -->
+  <rect x="3.5" y="3.5" width="25" height="25" rx="6.5" fill="#17305F"/>
   <!-- HK monogram -->
-  <g fill="#F7F4ED">
+  <g fill="#FFFFFF">
     <!-- H -->
     <rect x="8" y="9" width="2.4" height="11"/>
     <rect x="13.2" y="9" width="2.4" height="11"/>

@@ -23,6 +23,13 @@ const ICONS: Record<QuickActionKey, typeof FilePlusIcon> = {
   payment: BanknoteArrowUpIcon,
 }
 
+const TONES: Record<QuickActionKey, string> = {
+  sale: 'var(--money-in)',
+  purchase: 'var(--money-out)',
+  receipt: 'var(--money-in)',
+  payment: 'var(--money-out)',
+}
+
 /** Typing in a field or working in a dialog must never navigate away. */
 function isBusyTarget(target: EventTarget | null) {
   const element = target as HTMLElement | null
@@ -68,19 +75,26 @@ export function QuickActionsBar({
   return (
     <nav
       aria-label="Quick actions"
-      className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+      className="grid grid-cols-2 gap-3 lg:grid-cols-4"
     >
       {actions.map((action) => {
         const Icon = ICONS[action.key]
         return (
           <Button
             asChild
-            className="justify-start"
+            className="h-14! justify-start gap-3 bg-card px-3 text-sm shadow-(--elevation-1) hover:shadow-(--elevation-2)"
             key={action.key}
-            variant="outline"
+            variant="ghost"
           >
             <Link search={action.search} to={action.to}>
-              <Icon data-icon="inline-start" />
+              <span
+                className="icon-duotone grid size-8 shrink-0 place-items-center rounded-lg bg-[color-mix(in_oklch,var(--icon-tone)_14%,transparent)]"
+                style={
+                  { '--icon-tone': TONES[action.key] } as React.CSSProperties
+                }
+              >
+                <Icon className="size-4" />
+              </span>
               <span className="truncate">{action.label}</span>
               <Kbd className="ml-auto hidden sm:inline-flex">
                 {action.shortcut}

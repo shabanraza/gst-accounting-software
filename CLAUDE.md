@@ -92,12 +92,12 @@ This summarises `DESIGN.md` and `src/styles.css`.
 
 - shadcn style `radix-mira` (`components.json`), lucide icons, IBM Plex Sans
   plus Inter with tabular digits (numbers and codes; plain zero).
-- **Palette:** chrome is a neutral near-black on a warm paper canvas (hue 95,
-  explicit `oklch` values). There is no brand hue and no teal. `--primary` is
-  near-black in light mode and near-white in dark mode.
-- **Colour means something.** There are five semantic tokens, and they are the
-  only colour on screen:
-  `money-in` (emerald, sales and receipts), `money-out` (rose, purchases and
+- **Palette:** navy blue chrome (hue 262, explicit `oklch` values) on a cool
+  light canvas, with a navy sidebar. There is no teal. `--primary` is navy in
+  light mode and a pale navy tint in dark mode. Red is only for losses,
+  overdue, deletes and errors.
+- **Colour means something.** Besides navy there are five semantic tokens:
+  `money-in` (emerald, sales and receipts), `money-out` (blue, purchases and
   expenses), `gst` (violet), `inventory` (amber), `banking` (sky, alias of
   `info`). Charts map `--chart-1..5` onto these 1:1. Never use one as a
   decorative accent or as primary.
@@ -123,7 +123,7 @@ This summarises `DESIGN.md` and `src/styles.css`.
   destructive | neutral | money-in | money-out | gst | inventory | banking`.
   Pick intents through `src/lib/badge-intent.ts` and don't inline the choice.
 - **Shell:** `Sidebar variant="inset"` on `--shell-canvas`; the active nav item
-  uses `--sidebar-active` (a soft tint, never saturated).
+  uses `--sidebar-active` (a lighter navy).
 - **Theme:** light/dark only, via the `.dark` class
   (`src/features/app-shell/use-theme.ts`). Light is the default. There is no
   palette switcher.

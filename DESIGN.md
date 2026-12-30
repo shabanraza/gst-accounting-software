@@ -4,50 +4,46 @@ This is the single source of truth for where color, depth, motion, and glass
 are allowed in the web app. Read it before making any UI change.
 
 The system is a disciplined hybrid: expressive on hero/summary surfaces,
-strictly restrained on dense data surfaces. The chrome is **neutral near-black
-on a warm paper canvas** (hue 95), carrying no accent hue of its own.
+strictly restrained on dense data surfaces. The chrome is **navy blue on a
+cool light canvas** (hue 262).
 
 ## Brand palette
 
-Chrome carries no accent hue of its own: `--primary` is a near-black warm
-neutral (`oklch(0.24 0.012 95)` in light mode, chroma ~0.012 at hue 95).
-That leaves the five-color semantic system as the only color on screen, used
-consistently for meaning and never decoration:
+Navy is the brand colour: `--primary` is `oklch(0.32 0.105 262)` in light mode
+and a pale navy tint (`oklch(0.8 0.09 262)`) in dark mode. The semantic system
+is used consistently for meaning and never decoration. Red (`--destructive`) is
+reserved for losses, overdue amounts, deletes and errors:
 
 | Token         | Meaning                         | Hue family    |
 | ------------- | ------------------------------- | ------------- |
 | `--money-in`  | Sales, receipts, income         | Emerald green |
-| `--money-out` | Purchases, payments, expenses   | Rose red      |
+| `--money-out` | Purchases, payments, expenses   | Blue          |
 | `--gst`       | Tax / GST postings              | Violet        |
 | `--inventory` | Stock / inventory               | Amber         |
 | `--banking`   | Cash & bank (alias of `--info`) | Sky blue      |
 
-Light-mode `--money-out` is deliberately darker than its dark-mode counterpart
-(`oklch(0.54 0.24 17.585)`, down from `L=0.586`): the lighter rose cleared
-4.5:1 on white but only reached 3.98:1 as `text-money-out` on a
-`bg-money-out/15` badge, which is where the token is most often read.
+`--money-out` is lighter and brighter than `--primary`, so an amount never reads
+as a button.
 
 Chart series (`--chart-1` … `--chart-5`) map 1:1 onto this palette, so a line
 in a trend chart always carries the same meaning as the badge/icon used for it
-elsewhere (e.g. sales is always emerald, purchases always rose).
+elsewhere (e.g. sales is always emerald, purchases always blue).
 
 ## App shell
 
-The shell is a **light inset canvas**: the sidebar sits flat on a shell tint
+The shell is a **navy inset canvas**: the sidebar sits flat on the navy shell
 (`--shell-canvas`, equal to `--sidebar`) and the workspace floats above it as a
-rounded, hairline-ringed card (`variant="inset"` on `<Sidebar>`). The chrome is
-deliberately low-contrast so dense ledger data is the loudest thing on screen —
-the sidebar is navigation, not decoration.
+rounded, hairline-ringed card (`variant="inset"` on `<Sidebar>`). Public
+pages use the light `--hero-canvas` instead, never `--shell-canvas`.
 
-Nav active state uses `--sidebar-active` (a soft tint pill) with
-`--sidebar-active-foreground`, never a saturated fill. A saturated nav pill
-would read as one of the semantic colors below.
+Nav active state uses `--sidebar-active` (a lighter navy pill) with
+`--sidebar-active-foreground`, never a semantic colour.
 
 ## One palette
 
 There is a single palette — no brand-variant mechanism, no palette switcher.
 Chrome values in `:root` and `.dark` are written as explicit `oklch(...)` at
-hue 95; there is deliberately no brand-hue variable, so no token can silently
+hue 262; there is deliberately no brand-hue variable, so no token can silently
 resolve against a hue nobody chose. The only theming axis is light/dark, driven
 by the `.dark` class (see `src/features/app-shell/use-theme.ts`).
 
@@ -107,8 +103,8 @@ cast), and `--elevation-edge` (a 1px spread ring, transparent in light mode).
 Because a shadow does almost nothing on a dark surface, the two modes reach
 separation differently:
 
-- **Light**: the canvas (`--workspace` / `--background`) is a warm paper tone
-  (`oklch(0.968 0.009 95)`) while `--card` stays pure white, so the card is
+- **Light**: the canvas (`--workspace` / `--background`) is a cool light tone
+  (`oklch(0.977 0.006 262)`) while `--card` stays pure white, so the card is
   already a distinct plane before the shadow is drawn; the shadow adds the lift.
   Hairlines (`--border`, `--input`) sit at `L=0.89` to stay visible on that
   canvas, and `--muted-foreground` at `L=0.5` keeps muted text above 4.5:1 on

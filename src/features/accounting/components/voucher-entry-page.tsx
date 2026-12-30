@@ -1331,7 +1331,7 @@ function VoucherEntryForm({
         ref={formRef}
       >
         <div className="flex flex-col gap-4">
-          <section className="flex flex-col gap-4">
+          <section className="flex flex-col gap-4 rounded-lg bg-card p-4 shadow-(--elevation-1)">
             {isSales ? (
               <div className="grid gap-4 lg:grid-cols-[minmax(0,16rem)_1fr] lg:items-start">
                 <div className="flex min-w-0 flex-col gap-1.5 self-start">
@@ -1954,7 +1954,7 @@ function VoucherEntryForm({
               </Badge>
             ) : null}
             <div
-              className="overflow-x-auto rounded-md border border-border"
+              className="overflow-x-auto rounded-md border border-border bg-card"
               data-voucher-grid
             >
               <Table
@@ -2164,7 +2164,7 @@ function VoucherEntryForm({
             </div>
           </section>
 
-          <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_17rem] lg:items-start">
+          <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start">
             <Collapsible
               className="group/collapsible min-w-0"
               defaultOpen={false}
@@ -2208,7 +2208,7 @@ function VoucherEntryForm({
               </CollapsibleContent>
             </Collapsible>
 
-            <div className="flex flex-col gap-2 text-sm sm:ml-auto sm:max-w-sm sm:w-full">
+            <div className="flex flex-col gap-2 rounded-lg bg-card p-4 text-sm shadow-(--elevation-1) sm:ml-auto sm:w-full sm:max-w-sm">
               <div className="flex flex-col gap-0.5">
                 <h2 className="text-sm font-medium">
                   {showsGst ? 'GST summary' : 'Bill summary'}
@@ -2378,7 +2378,7 @@ function VoucherEntryForm({
         </div>
 
         <div
-          className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] backdrop-blur supports-[backdrop-filter]:bg-background/80 print:hidden md:left-[var(--sidebar-width)] md:transition-[left] md:duration-200 md:ease-linear group-has-data-[state=collapsed]/sidebar-wrapper:md:left-[var(--sidebar-width-icon)]"
+          className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] backdrop-blur supports-[backdrop-filter]:bg-background/80 print:hidden md:right-2 md:left-[var(--sidebar-width)] md:transition-[left] md:duration-200 md:ease-linear group-has-data-[state=collapsed]/sidebar-wrapper:md:left-[var(--sidebar-width-icon)]"
           data-ui="chrome"
         >
           <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-end sm:gap-4">

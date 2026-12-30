@@ -40,7 +40,7 @@ describe('ageingBucketBadgeIntent', () => {
     expect(ageingBucketBadgeIntent('not-due')).toBe('success')
     expect(ageingBucketBadgeIntent('1-30')).toBe('warning')
     expect(ageingBucketBadgeIntent('31-60')).toBe('inventory')
-    expect(ageingBucketBadgeIntent('61-90')).toBe('money-out')
+    expect(ageingBucketBadgeIntent('61-90')).toBe('destructive')
     expect(ageingBucketBadgeIntent('90+')).toBe('destructive')
   })
 })
@@ -50,7 +50,9 @@ describe('ageingBucketChartColor', () => {
     expect(ageingBucketChartColor('not-due')).toBe('var(--success)')
     expect(ageingBucketChartColor('1-30')).toBe('var(--warning)')
     expect(ageingBucketChartColor('31-60')).toBe('var(--inventory)')
-    expect(ageingBucketChartColor('61-90')).toBe('var(--money-out)')
+    expect(ageingBucketChartColor('61-90')).toBe(
+      'color-mix(in oklch, var(--inventory), var(--destructive))',
+    )
     expect(ageingBucketChartColor('90+')).toBe('var(--destructive)')
 
     for (const bucket of [
