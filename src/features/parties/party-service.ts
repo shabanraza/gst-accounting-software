@@ -30,6 +30,8 @@ export type CreatePartyInput = PartyContactFields & {
   partyGroup?: string
   receivableAccountId: string | null
   payableAccountId: string | null
+  /** Counter sales without a named customer; always paid in full. */
+  isWalkIn?: boolean
 }
 
 export type UpdatePartyInput = PartyContactFields & {
@@ -156,6 +158,54 @@ export async function createParty(
     id: crypto.randomUUID(),
     createdAt: new Date(),
   })
+}
+
+export const WALK_IN_CUSTOMER_NAME = 'Walk-in customer'
+
+/** The company's walk-in customer, added the first time the counter needs it. */
+export async function ensureWalkInCustomer(
+  repository: PartyRepository,
+  input: {
+    companyId: string
+    stateCode: string
+    receivableAccountId: string
+  },
+): Promise<{ party: PartyRecord; created: boolean }> {
+  const find = async () =>
+    (await repository.listByCompanyId(input.companyId)).find(
+      (party) => party.isWalkIn,
+    )
+  const existing = await find()
+  if (existing) return { party: existing, created: false }
+
+  const named = await repository.findByCompanyAndName(
+    input.companyId,
+    WALK_IN_CUSTOMER_NAME,
+  )
+  if (named && named.partyType !== 'supplier') {
+    const party = await repository.update({ ...named, isWalkIn: true })
+    return { party, created: false }
+  }
+  try {
+    const party = await createParty(repository, {
+      companyId: input.companyId,
+      name: named ? `${WALK_IN_CUSTOMER_NAME} (counter)` : WALK_IN_CUSTOMER_NAME,
+      partyType: 'customer',
+      gstin: null,
+      stateCode: input.stateCode,
+      creditLimit: null,
+      paymentTermsDays: 0,
+      receivableAccountId: input.receivableAccountId,
+      payableAccountId: null,
+      isWalkIn: true,
+    })
+    return { party, created: true }
+  } catch (error) {
+    // Two counters opened at once: the other one has just added it.
+    const added = await find()
+    if (added) return { party: added, created: false }
+    throw error
+  }
 }
 
 export async function updateParty(

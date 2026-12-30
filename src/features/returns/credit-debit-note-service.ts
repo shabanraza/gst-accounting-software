@@ -248,6 +248,7 @@ export async function allocateNoteNumber(
       `${input.noteType}_note`,
     ),
     padLength: 4,
+    restartsYearly: true,
   })
 }
 
