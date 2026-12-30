@@ -393,7 +393,7 @@ export function ReturnFormSheet({
                             variant="outline"
                           >
                             {handsets[itemId]?.length
-                              ? `${handsets[itemId]?.length} chosen`
+                              ? `${typed[itemId]} chosen`
                               : 'Choose IMEI'}
                           </Button>
                         ) : (

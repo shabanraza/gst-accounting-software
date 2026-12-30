@@ -197,7 +197,7 @@ export function RecurringInvoicesPanel() {
     {
       id: 'last',
       header: 'Last sale',
-      cell: (record) => record.lastInvoiceNumber ?? '—',
+      cell: (record) => record.lastInvoiceNumber || '—',
     },
     { id: 'status', header: 'Status', cell: status },
     {
