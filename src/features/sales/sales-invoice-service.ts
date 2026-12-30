@@ -39,6 +39,10 @@ import type { ItemRepository } from '#/features/inventory/item-service.ts'
 import type { PartyRepository } from '#/features/parties/party-service.ts'
 import type { InvoicePartySnapshot } from '#/features/gst/tax-invoice-compliance.ts'
 
+import type {
+  VoucherListSummary,
+  VoucherSummaryOptions,
+} from '#/features/documents/voucher-list-summary.ts'
 import type { ListQueryOptions } from '#/lib/list-query.ts'
 import type { CreditDebitNoteRepository } from '#/features/returns/credit-debit-note-service.ts'
 import type { EWayBillRepository } from '#/features/eway-bill/eway-bill-service.ts'
@@ -155,6 +159,11 @@ export interface SalesInvoiceRepository {
     companyId: string,
     options?: ListQueryOptions,
   ) => Promise<Array<SalesInvoiceRecord>>
+  /** Totals of all live documents a list filter matches, paging aside. */
+  summarizeByCompanyId?: (
+    companyId: string,
+    options: VoucherSummaryOptions,
+  ) => Promise<VoucherListSummary>
   /** Invoices of the company with these ids, with their lines. */
   listByIds?: (
     companyId: string,

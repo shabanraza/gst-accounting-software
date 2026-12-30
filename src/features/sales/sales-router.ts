@@ -136,6 +136,7 @@ const listSalesInputSchema = z.object({
   endDate: z.string().optional(),
   partyId: z.string().uuid().optional(),
   paymentStatus: z.enum(['Paid', 'Part paid', 'Pending']).optional(),
+  dueBefore: z.string().optional(),
   search: z.string().optional(),
   limit: z.number().int().min(1).max(500).optional(),
   cursor: z.string().optional(),
@@ -376,10 +377,20 @@ export const createSalesRouter = (
           endDate: input.endDate,
           partyId: input.partyId,
           paymentStatus: input.paymentStatus,
+          dueBefore: input.dueBefore,
           search: input.search,
           limit: input.limit,
           cursor: input.cursor,
         })
+      }),
+    /** Totals above the list: every live document the filter matches. */
+    summary: capabilityProcedure('view')
+      .input(listSalesInputSchema.extend({ asOf: z.string().date() }))
+      .query(({ input: { companyId, ...options } }) => {
+        if (!invoices.summarizeByCompanyId) {
+          throw new TRPCError({ code: 'NOT_IMPLEMENTED' })
+        }
+        return invoices.summarizeByCompanyId(companyId, options)
       }),
     getById: capabilityProcedure('view')
       .input(getSalesInvoiceInputSchema)

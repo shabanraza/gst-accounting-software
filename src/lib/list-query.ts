@@ -10,6 +10,8 @@ export type ListQueryOptions = {
   endDate?: string
   partyId?: string
   paymentStatus?: string
+  /** Only live documents with money still due, due before this date. */
+  dueBefore?: string
   /** Purchase bills only: also return cancelled ones. */
   includeCancelled?: boolean
   /** Case-insensitive match on document number and party name snapshot. */
