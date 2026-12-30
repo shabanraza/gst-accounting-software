@@ -19,6 +19,7 @@ const lineSchema = z.object({
   unit: z.string().min(1),
   rate: z.string().min(1),
   gstRate: z.string().min(1),
+  note: z.string().max(500).optional(),
 })
 
 const createInputSchema = z.object({
@@ -28,6 +29,7 @@ const createInputSchema = z.object({
   orderNumber: z.string().optional(),
   financialYearId: z.string().min(1).optional(),
   orderDate: z.string().min(1),
+  dueDate: z.union([z.string().date(), z.literal('')]).optional(),
   narration: z.string().optional(),
   lines: z.array(lineSchema).min(1),
 })

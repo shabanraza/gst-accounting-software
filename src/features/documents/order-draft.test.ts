@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
-import { orderTotal, validateOrder } from '#/features/documents/order-draft.ts'
+import { validateOrder } from '#/features/documents/order-draft.ts'
 
 const line = (overrides = {}) => ({
   key: 'a',
   itemId: 'item',
   quantity: '2',
   rate: '10.50',
+  discountPercent: '',
+  note: '',
   ...overrides,
 })
 
@@ -54,14 +56,19 @@ describe('validateOrder', () => {
   })
 })
 
-describe('orderTotal', () => {
-  it('adds up without rounding errors and skips unusable rows', () => {
-    expect(
-      orderTotal([
-        line({ quantity: '3', rate: '0.10' }),
-        line({ quantity: 'x' }),
-        line({ itemId: '' }),
-      ]),
-    ).toBe('0.30')
+it('refuses a discount above 100% and a due date before the paper', () => {
+  expect(
+    validateOrder(
+      {
+        partyId: 'p',
+        date: '2026-12-30',
+        dueDate: '2026-12-29',
+        lines: [line({ discountPercent: '101' })],
+      },
+      'customer',
+    ),
+  ).toEqual({
+    dueDate: 'This is before the date of the paper.',
+    lines: { a: { discountPercent: 'Discount must be 0 to 100%.' } },
   })
 })

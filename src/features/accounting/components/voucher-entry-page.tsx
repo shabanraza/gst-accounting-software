@@ -709,7 +709,8 @@ function VoucherEntryForm({
           uqc: uqcForUnit(line.unit),
           quantity: line.quantity,
           rate: line.rate,
-          discountPercent: '0',
+          discountPercent: line.discountPercent,
+          note: line.note,
           godownName: godown,
         })),
       )

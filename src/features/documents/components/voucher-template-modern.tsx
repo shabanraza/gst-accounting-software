@@ -9,7 +9,9 @@ import {
   PartyAddressBlock,
   companyAddressLines,
   companyContactLine,
+  dueDateLine,
   invoiceTermsText,
+  numberLabel,
   paymentModeLabel,
   referencesLine,
 } from '#/features/documents/components/voucher-template-shared.tsx'
@@ -99,18 +101,15 @@ export function ModernVoucher({
             {contact ? <p>{contact}</p> : null}
           </div>
           <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-            <Meta label="Invoice No." value={document.documentNumber} />
+            <Meta label={numberLabel(document)} value={document.documentNumber} />
             <Meta
               label="Dated"
               value={formatIndianDate(document.documentDate)}
             />
-            <Meta
-              label="Due Date"
-              value={formatIndianDate(
-                document.dueDate || document.documentDate,
-              )}
-            />
-            <Meta label="Payment" value={paymentModeLabel(document)} />
+            <Meta {...dueDateLine(document)} />
+            {document.order ? null : (
+              <Meta label="Payment" value={paymentModeLabel(document)} />
+            )}
             <Meta
               label="Place of Supply"
               value={document.placeOfSupplyLabel || '—'}
@@ -370,12 +369,14 @@ export function ModernVoucher({
                   </td>
                 </tr>
               ) : null}
-              <tr>
-                <td className="py-0.5 pr-6">Outstanding</td>
-                <td className={cn('py-0.5', num)}>
-                  {formatInr(document.outstandingAmount)}
-                </td>
-              </tr>
+              {document.order ? null : (
+                <tr>
+                  <td className="py-0.5 pr-6">Outstanding</td>
+                  <td className={cn('py-0.5', num)}>
+                    {formatInr(document.outstandingAmount)}
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

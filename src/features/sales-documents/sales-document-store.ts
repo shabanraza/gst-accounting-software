@@ -59,6 +59,9 @@ function mapLineRow(row: LineRow): SalesDocumentLineInput {
     quantity: row.quantity,
     unit: row.unit,
     rate: row.rate,
+    discountPercent: row.discountPercent,
+    gstRate: row.gstRate,
+    note: row.note,
   }
 }
 
@@ -74,6 +77,7 @@ function mapDocumentRow(
     documentDate: row.documentDate,
     customerId: row.customerId,
     narration: row.narration,
+    dueDate: row.dueDate,
     totalAmount: row.totalAmount,
     status: row.status as SalesDocumentRecord['status'],
     convertedToInvoiceId: row.convertedToInvoiceId ?? null,
@@ -94,6 +98,7 @@ export class DrizzleSalesDocumentRepository implements SalesDocumentRepository {
       documentDate: document.documentDate,
       customerId: document.customerId,
       narration: document.narration,
+      dueDate: document.dueDate ?? '',
       totalAmount: document.totalAmount,
       status: document.status,
       convertedToInvoiceId: document.convertedToInvoiceId,
@@ -110,6 +115,9 @@ export class DrizzleSalesDocumentRepository implements SalesDocumentRepository {
           quantity: line.quantity,
           unit: line.unit,
           rate: line.rate,
+          discountPercent: line.discountPercent ?? '0',
+          gstRate: line.gstRate ?? '',
+          note: line.note ?? '',
         })),
       )
     }

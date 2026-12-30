@@ -61,7 +61,7 @@ describe('createPurchaseOrder', () => {
     })
 
     expect(order.status).toBe('open')
-    expect(order.totalAmount).toBe('8000.00')
+    expect(order.totalAmount).toBe('8960.00')
     expect(order.lines[0]?.lineTotal).toBe('8000.00')
   })
 })

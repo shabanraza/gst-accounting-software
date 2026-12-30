@@ -1,5 +1,10 @@
 import type { ReactNode } from 'react'
 
+import { PrinterIcon } from 'lucide-react'
+
+import { Button } from '#/components/ui/button.tsx'
+import { VoucherDocumentPaper } from '#/features/documents/components/voucher-document-paper.tsx'
+import type { VoucherPrintDocument } from '#/features/documents/voucher-print-types.ts'
 import { RowMenu } from '#/components/list-page/row-menu.tsx'
 import type { RowActions } from '#/components/list-page/row-menu.tsx'
 import {
@@ -18,6 +23,7 @@ import {
   TableHeader,
   TableRow,
 } from '#/components/ui/table.tsx'
+import { printPaper } from '#/features/documents/print-paper.ts'
 import { formatMediumDate } from '#/lib/calendar-date.ts'
 import { formatInr } from '#/lib/format-inr.ts'
 
@@ -34,6 +40,8 @@ export type OrderView = {
     unit: string
     rate: string
   }>
+  /** The paper to print; without one the lines are listed. */
+  document?: VoucherPrintDocument
   primary?: ReactNode
   menu?: RowActions
 }
@@ -53,7 +61,7 @@ export function OrderViewSheet({
       }}
       open={order !== null}
     >
-      <SheetContent className="w-full gap-0 overflow-y-auto p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-2xl">
+      <SheetContent className="w-full gap-0 overflow-y-auto p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-3xl">
         {order ? (
           <>
             <SheetHeader className="border-b px-4 py-4 sm:px-6">
@@ -66,9 +74,19 @@ export function OrderViewSheet({
               </SheetDescription>
             </SheetHeader>
             <div className="flex flex-col gap-5 px-4 py-5 sm:px-6">
-              {order.primary || order.menu ? (
+              {order.primary || order.menu || order.document ? (
                 <div className="flex flex-wrap items-center gap-2">
                   {order.primary}
+                  {order.document ? (
+                    <Button
+                      onClick={() => printPaper()}
+                      type="button"
+                      variant="outline"
+                    >
+                      <PrinterIcon data-icon="inline-start" />
+                      Print or save PDF
+                    </Button>
+                  ) : null}
                   <RowMenu
                     actions={order.menu ?? []}
                     label={`More actions for ${order.number}`}
@@ -76,41 +94,51 @@ export function OrderViewSheet({
                   />
                 </div>
               ) : null}
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Item</TableHead>
-                    <TableHead className="text-right">Qty</TableHead>
-                    <TableHead className="text-right">Rate</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {order.lines.map((line, index) => (
-                    <TableRow key={index}>
-                      <TableCell className="text-sm whitespace-normal">
-                        {line.description}
+              {order.document ? (
+                <div className="overflow-x-auto">
+                  <VoucherDocumentPaper
+                    className="w-full shadow-(--elevation-1)"
+                    document={order.document}
+                    template={order.document.invoiceTemplate}
+                  />
+                </div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Item</TableHead>
+                      <TableHead className="text-right">Qty</TableHead>
+                      <TableHead className="text-right">Rate</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {order.lines.map((line, index) => (
+                      <TableRow key={index}>
+                        <TableCell className="text-sm whitespace-normal">
+                          {line.description}
+                        </TableCell>
+                        <TableCell className="text-right text-sm">
+                          {line.quantity} {line.unit}
+                        </TableCell>
+                        <TableCell className="text-right text-sm">
+                          {formatInr(line.rate)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                  <TableFooter>
+                    <TableRow>
+                      <TableCell className="text-sm" colSpan={2}>
+                        Total
                       </TableCell>
                       <TableCell className="text-right text-sm">
-                        {line.quantity} {line.unit}
-                      </TableCell>
-                      <TableCell className="text-right text-sm">
-                        {formatInr(line.rate)}
+                        {formatInr(order.totalAmount)}
                       </TableCell>
                     </TableRow>
-                  ))}
-                </TableBody>
-                <TableFooter>
-                  <TableRow>
-                    <TableCell className="text-sm" colSpan={2}>
-                      Total
-                    </TableCell>
-                    <TableCell className="text-right text-sm">
-                      {formatInr(order.totalAmount)}
-                    </TableCell>
-                  </TableRow>
-                </TableFooter>
-              </Table>
-              {order.narration ? (
+                  </TableFooter>
+                </Table>
+              )}
+              {order.narration && !order.document ? (
                 <p className="text-sm text-muted-foreground">
                   {order.narration}
                 </p>
