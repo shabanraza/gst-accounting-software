@@ -3,11 +3,16 @@ import {
   gstMonthEnd,
   gstMonthStart,
 } from '#/lib/gst-period.ts'
-import { formatMediumDate, parseCalendarDate } from '#/lib/calendar-date.ts'
+import {
+  formatMediumDate,
+  localCalendarDate,
+  parseCalendarDate,
+} from '#/lib/calendar-date.ts'
 
 export const PERIOD_PRESETS = [
   'all',
   'today',
+  'this_week',
   'this_month',
   'last_month',
   'this_quarter',
@@ -54,6 +59,15 @@ export function resolvePeriod(period: ListPeriod, today: string): PeriodRange {
       return {}
     case 'today':
       return { startDate: today, endDate: today }
+    case 'this_week': {
+      // Monday to Sunday.
+      const day = parseCalendarDate(today)
+      const monday = day.getDate() - ((day.getDay() + 6) % 7)
+      return {
+        startDate: localCalendarDate(new Date(year, month - 1, monday)),
+        endDate: localCalendarDate(new Date(year, month - 1, monday + 6)),
+      }
+    }
     case 'this_month':
       return months(year, month, 1)
     case 'last_month':
@@ -83,6 +97,8 @@ export function periodLabel(period: ListPeriod, today: string): string {
       return 'All time'
     case 'today':
       return 'Today'
+    case 'this_week':
+      return 'This week'
     case 'this_month':
       return 'This month'
     case 'last_month':

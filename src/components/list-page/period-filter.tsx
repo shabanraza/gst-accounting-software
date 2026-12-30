@@ -17,12 +17,12 @@ import type { ListPeriod, PeriodPreset } from '#/lib/list-period.ts'
 export function PeriodFilter({
   value,
   onChange,
+  today = localCalendarDate(),
 }: {
   value: ListPeriod
+  today?: string
   onChange: (period: ListPeriod) => void
 }) {
-  const today = localCalendarDate()
-
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Select

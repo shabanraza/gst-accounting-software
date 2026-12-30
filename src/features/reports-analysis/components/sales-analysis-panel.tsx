@@ -30,8 +30,8 @@ import { ReturnPeriodFields } from '#/features/gst/components/return-period-fiel
 import {
   sortReportRows,
   toCsv,
-} from '#/features/reports-analysis/report-table.ts'
-import type { SortDirection } from '#/features/reports-analysis/report-table.ts'
+} from '#/features/reports/report-csv.ts'
+import type { SortDirection } from '#/features/reports/report-csv.ts'
 import type {
   InvoiceProfitRow,
   ItemSalesRow,

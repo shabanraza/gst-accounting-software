@@ -16,6 +16,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableFooter,
   TableHead,
   TableHeader,
   TableRow,
@@ -33,6 +34,10 @@ export type ListColumn<T> = {
   /** Drops the column on narrower desktops, so the table never scrolls. */
   hideBelow?: 'lg' | 'xl'
   className?: string
+  /** Total under the column, over the whole filter and not only these rows. */
+  footer?: ReactNode
+  /** Set on a column that sorts the list, for screen readers. */
+  sorted?: 'ascending' | 'descending'
 }
 
 /** One row as a card on a phone. */
@@ -264,6 +269,7 @@ export function DataList<T>(props: DataListProps<T>) {
           <TableRow className="hover:bg-transparent">
             {columns.map((column) => (
               <TableHead
+                aria-sort={column.sorted}
                 className={cn(
                   columnClass(column),
                   'h-9 text-muted-foreground',
@@ -335,6 +341,24 @@ export function DataList<T>(props: DataListProps<T>) {
             </TableRow>
           ))}
         </TableBody>
+        {columns.some((column) => column.footer) ? (
+          <TableFooter>
+            <TableRow className="hover:bg-transparent">
+              {columns.map((column) => (
+                <TableCell
+                  className={cn(
+                    columnClass(column),
+                    'py-2.5 text-sm font-semibold',
+                  )}
+                  key={column.id}
+                >
+                  {column.footer}
+                </TableCell>
+              ))}
+              {actions || quickAction ? <TableCell /> : null}
+            </TableRow>
+          </TableFooter>
+        ) : null}
       </Table>
     )
   }
