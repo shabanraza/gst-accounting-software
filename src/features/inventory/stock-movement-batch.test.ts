@@ -141,4 +141,32 @@ describe('recordStockMovements', () => {
     expect(await store.listBalancesByCompany('company-1')).toEqual(before)
     expect((await store.listByCompanyId('company-1')).length).toBe(2)
   })
+
+  test('a sale past zero costs the shortage at the given rate and later purchases settle it', async () => {
+    const store = await stockedStore()
+    const [sold] = await recordStockMovements(store, store, [
+      line({ itemId: 'item-a', quantity: '15', shortageRate: '90' }),
+    ])
+    // 10 on hand at 800, 5 short at 90.
+    expect(sold.value).toBe('1250.00')
+    expect(sold).not.toHaveProperty('shortageRate')
+    expect(await store.getBalance('company-1', 'item-a')).toBe('-5')
+    expect(await store.getValue('company-1', 'item-a')).toBe('-450.00')
+
+    // Sold back while oversold: comes in at the same 90.
+    const back = await recordStockMovement(
+      store,
+      store,
+      line({ movementType: 'sales_return_in', quantity: '2' }),
+    )
+    expect(back.value).toBe('180.00')
+
+    await recordStockMovement(
+      store,
+      store,
+      line({ movementType: 'purchase_in', quantity: '10', value: '1000.00' }),
+    )
+    expect(await store.getBalance('company-1', 'item-a')).toBe('7')
+    expect(await store.getValue('company-1', 'item-a')).toBe('730.00')
+  })
 })

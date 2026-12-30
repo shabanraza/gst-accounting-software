@@ -68,6 +68,7 @@ function mapRowToPartyRecord(row: PartyRow): PartyRecord {
     creditLimit: row.creditLimit,
     paymentTermsDays: row.paymentTermsDays,
     priceListId: row.priceListId ?? null,
+    partyGroup: row.partyGroup,
     receivableAccountId: row.receivableAccountId,
     payableAccountId: row.payableAccountId,
     createdAt: row.createdAt,
@@ -132,6 +133,7 @@ export class DrizzlePartyRepository implements PartyRepository {
         creditLimit: party.creditLimit,
         paymentTermsDays: party.paymentTermsDays,
         priceListId: party.priceListId,
+        partyGroup: party.partyGroup ?? '',
         receivableAccountId: party.receivableAccountId,
         payableAccountId: party.payableAccountId,
         createdAt: party.createdAt,
@@ -161,6 +163,7 @@ export class DrizzlePartyRepository implements PartyRepository {
         creditLimit: party.creditLimit,
         paymentTermsDays: party.paymentTermsDays,
         priceListId: party.priceListId,
+        partyGroup: party.partyGroup ?? '',
       })
       .where(eq(schema.parties.id, party.id))
       .returning()

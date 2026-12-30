@@ -27,6 +27,7 @@ export type CreatePartyInput = PartyContactFields & {
   creditLimit: string | null
   paymentTermsDays: number
   priceListId?: string | null
+  partyGroup?: string
   receivableAccountId: string | null
   payableAccountId: string | null
 }
@@ -41,6 +42,7 @@ export type UpdatePartyInput = PartyContactFields & {
   creditLimit: string | null
   paymentTermsDays: number
   priceListId?: string | null
+  partyGroup?: string
 }
 
 export type PartyRecord = CreatePartyInput & {
@@ -150,6 +152,7 @@ export async function createParty(
     name,
     gstin: normalizeGstin(input.gstin),
     priceListId: input.priceListId ?? null,
+    partyGroup: normalizeName(input.partyGroup ?? ''),
     id: crypto.randomUUID(),
     createdAt: new Date(),
   })
@@ -186,6 +189,7 @@ export async function updateParty(
     name,
     gstin: normalizeGstin(input.gstin),
     priceListId: input.priceListId ?? null,
+    partyGroup: normalizeName(input.partyGroup ?? existing.partyGroup ?? ''),
     receivableAccountId: existing.receivableAccountId,
     payableAccountId: existing.payableAccountId,
   })

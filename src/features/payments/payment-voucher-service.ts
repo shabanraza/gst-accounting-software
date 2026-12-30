@@ -9,6 +9,8 @@ import {
   reverseLedgerEntry,
 } from '#/features/accounting/posting-engine.ts'
 import { nextDocumentNumber } from '#/features/documents/document-sequence-service.ts'
+import { documentPrefix } from '#/features/settings/company-settings.ts'
+import type { CompanySettingsReader } from '#/features/settings/company-settings.ts'
 import { DomainError } from '#/lib/domain-error.ts'
 
 import type {
@@ -125,6 +127,7 @@ export type PaymentVoucherDependencies = {
   ledgers: LedgerAccountRepository
   financialYears: FinancialYearRepository
   openingBalances?: PartyOpeningBalanceRepository
+  settings?: CompanySettingsReader
 }
 
 export type VoucherAllocationInput = {
@@ -151,11 +154,6 @@ export class PaymentVoucherError extends DomainError {
     super(message)
     this.name = 'PaymentVoucherError'
   }
-}
-
-const SERIES: Record<PaymentVoucherKind, string> = {
-  receipt: 'RCT',
-  payment: 'PAY',
 }
 
 Decimal.set({ precision: 20, rounding: Decimal.ROUND_HALF_UP })
@@ -279,7 +277,7 @@ async function allocateVoucherNumber(
     companyId: input.companyId,
     financialYearId: year.id,
     voucherType: input.kind,
-    series: SERIES[input.kind],
+    series: await documentPrefix(deps.settings, input.companyId, input.kind),
     padLength: 4,
   })
 }

@@ -17,6 +17,12 @@ import {
   diffFields,
   recordMasterEvent,
 } from '#/features/audit/audit-service.ts'
+import {
+  bulkDeleteItems,
+  bulkItemFields,
+  bulkUpdateItems,
+  setItemsActive,
+} from '#/features/inventory/bulk-items-service.ts'
 import { createItemWithOpening } from '#/features/inventory/create-item-with-opening.ts'
 import {
   DEFAULT_GODOWN_NAME,
@@ -94,11 +100,34 @@ const createItemInputSchema = z.object({
   saleRate: unsignedNumberSchema.min(1),
   tracksInventory: z.boolean(),
   tracksImei: z.boolean().optional(),
+  saleRateInclusive: z.boolean().optional(),
+  wholesaleRate: unsignedNumberSchema.optional(),
+  wholesaleMinQuantity: quantitySchema.optional(),
+  saleDiscountPercent: unsignedNumberSchema.optional(),
+  location: z.string().max(120).optional(),
+  description: z.string().max(1000).optional(),
+  isActive: z.boolean().optional(),
+})
+
+const itemIdsSchema = z.array(z.string().uuid()).min(1).max(1000)
+
+const bulkUpdateInputSchema = z.object({
+  companyId: z.string().uuid(),
+  changes: z
+    .array(
+      z.object({
+        itemId: z.string().uuid(),
+        patch: z.partialRecord(z.enum(bulkItemFields), z.string()),
+      }),
+    )
+    .min(1)
+    .max(1000),
 })
 
 const createItemWithOpeningInputSchema = createItemInputSchema.extend({
   openingQuantity: quantitySchema.nullable().optional(),
-  openingOccurredOn: z.string().optional(),
+  openingOccurredOn: z.string().date().optional(),
+  openingRate: unsignedNumberSchema.optional(),
   openingGodown: z.string().optional(),
   openingImeis: imeisSchema,
 })
@@ -249,6 +278,13 @@ const auditedItemFields = [
   'purchaseRate',
   'saleRate',
   'tracksInventory',
+  'saleRateInclusive',
+  'wholesaleRate',
+  'wholesaleMinQuantity',
+  'saleDiscountPercent',
+  'location',
+  'description',
+  'isActive',
 ] as const satisfies ReadonlyArray<keyof ItemRecord>
 
 export const createInventoryRouter = (
@@ -493,6 +529,73 @@ export const createInventoryRouter = (
           label: item.name,
         })
       }),
+    bulkUpdateItems: capabilityProcedure('manage_inventory')
+      .input(bulkUpdateInputSchema)
+      .mutation(({ ctx, input }) =>
+        postingTransaction(async (tx) => {
+          const saved = await bulkUpdateItems(tx.items, input)
+          for (const { before, after } of saved) {
+            await recordMasterEvent(tx.audit, {
+              companyId: after.companyId,
+              actorUserId: ctx.userId,
+              action: 'item.updated',
+              entityType: 'item',
+              entityId: after.id,
+              label: after.name,
+              changes: diffFields(before, after, bulkItemFields),
+            })
+          }
+          return { updatedCount: saved.length }
+        }),
+      ),
+    setItemsActive: capabilityProcedure('manage_inventory')
+      .input(
+        z.object({
+          companyId: z.string().uuid(),
+          itemIds: itemIdsSchema,
+          isActive: z.boolean(),
+        }),
+      )
+      .mutation(({ ctx, input }) =>
+        postingTransaction(async (tx) => {
+          const changed = await setItemsActive(tx.items, input)
+          for (const item of changed) {
+            await recordMasterEvent(tx.audit, {
+              companyId: item.companyId,
+              actorUserId: ctx.userId,
+              action: input.isActive ? 'item.activated' : 'item.deactivated',
+              entityType: 'item',
+              entityId: item.id,
+              label: item.name,
+            })
+          }
+          return { changedCount: changed.length }
+        }),
+      ),
+    bulkDeleteItems: capabilityProcedure('manage_inventory')
+      .input(z.object({ companyId: z.string().uuid(), itemIds: itemIdsSchema }))
+      .mutation(async ({ ctx, input }) => {
+        const { deleted, kept } = await bulkDeleteItems(
+          {
+            items: itemRepository,
+            stock: stockStore,
+            recurring: recurringInvoices,
+          },
+          input.companyId,
+          input.itemIds,
+        )
+        for (const item of deleted) {
+          await recordMasterEvent(audit, {
+            companyId: item.companyId,
+            actorUserId: ctx.userId,
+            action: 'item.deleted',
+            entityType: 'item',
+            entityId: item.id,
+            label: item.name,
+          })
+        }
+        return { deletedCount: deleted.length, kept }
+      }),
     handsetGaps: capabilityProcedure('view')
       .input(itemIdInputSchema)
       .query(async ({ input }) => {
@@ -638,21 +741,30 @@ export const createInventoryRouter = (
       }),
     postStockAdjustment: capabilityProcedure('manage_inventory')
       .input(stockAdjustmentInputSchema)
-      .mutation(({ input }) => {
-        return postingTransaction(({ stock, posting, sequences, items }) =>
-          postStockAdjustment(
+      .mutation(({ ctx, input }) => {
+        return postingTransaction(async (tx) => {
+          const result = await postStockAdjustment(
             {
-              stock,
-              posting,
-              sequences,
-              items,
+              stock: tx.stock,
+              posting: tx.posting,
+              sequences: tx.sequences,
+              items: tx.items,
               ledgers: ledgerAccountRepository,
               financialYears: financialYearRepository,
               godowns: godownRepository,
             },
             input,
-          ),
-        )
+          )
+          await recordMasterEvent(tx.audit, {
+            companyId: input.companyId,
+            actorUserId: ctx.userId,
+            action: 'stock_adjustment.posted',
+            entityType: 'stock_journal',
+            entityId: result.documentNumber,
+            label: result.documentNumber,
+          })
+          return result
+        })
       }),
     postGodownTransfer: capabilityProcedure('manage_inventory')
       .input(godownTransferInputSchema)
@@ -720,6 +832,7 @@ export const createInventoryRouter = (
             itemName: item?.name ?? 'Unknown item',
             unit: item?.baseUnit ?? '',
             quantity: balance.quantity,
+            value: balance.value,
             avgRate: averageRate(balance),
             tracksInventory,
             isLow: needsRestock({

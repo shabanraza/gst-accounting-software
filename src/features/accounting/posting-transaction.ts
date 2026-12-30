@@ -18,10 +18,12 @@ import { DrizzlePaymentVoucherRepository } from '#/features/payments/payment-vou
 import { DrizzlePurchaseBillRepository } from '#/features/purchases/purchase-bill-store.ts'
 import { DrizzleCreditDebitNoteRepository } from '#/features/returns/credit-debit-note-store.ts'
 import { DrizzleRecurringInvoiceRepository } from '#/features/sales/recurring-invoice-store.ts'
+import { DrizzleCompanySettingsRepository } from '#/features/settings/company-settings-store.ts'
 import { DrizzleSalesInvoiceRepository } from '#/features/sales/sales-invoice-store.ts'
 
 import type { PooledDatabase } from '#/db/client.ts'
 import type { LedgerAccountRepository } from '#/features/accounting/chart-of-accounts.ts'
+import type { CompanySettingsReader } from '#/features/settings/company-settings.ts'
 import type { LedgerPostingRepository } from '#/features/accounting/posting-engine.ts'
 import type { AuditLogRepository } from '#/features/audit/audit-service.ts'
 import type { CashBankRepository } from '#/features/banking/cash-bank-service.ts'
@@ -57,6 +59,7 @@ export type PostingRepositories = {
   recurringInvoices: RecurringInvoiceRepository
   creditDebitNotes: CreditDebitNoteRepository
   audit: AuditLogRepository
+  settings?: CompanySettingsReader
   ledgers?: LedgerAccountRepository
   cashBank?: CashBankRepository
 }
@@ -99,6 +102,7 @@ export function createPostingTransaction(
           recurringInvoices: new DrizzleRecurringInvoiceRepository(tx),
           creditDebitNotes: new DrizzleCreditDebitNoteRepository(tx),
           audit: new DrizzleAuditLogRepository(tx),
+          settings: new DrizzleCompanySettingsRepository(tx),
           ledgers: new DrizzleLedgerAccountRepository(tx),
           cashBank: new DrizzleCashBankRepository(tx),
         }),

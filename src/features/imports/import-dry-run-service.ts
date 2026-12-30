@@ -1,8 +1,20 @@
+import { normalizeBarcode } from '#/features/inventory/barcode.ts'
+
 export type ImportPartyRow = {
   name: string
   partyType: 'customer' | 'supplier' | 'both' | string
   gstin: string | null
   stateCode: string
+  pan?: string
+  contactPhone?: string
+  contactEmail?: string
+  addressLine1?: string
+  addressLine2?: string
+  city?: string
+  pincode?: string
+  partyGroup?: string
+  creditLimit?: string
+  paymentTermsDays?: string
 }
 
 export type ImportStockRow = {
@@ -22,6 +34,22 @@ export type ImportItemRow = {
   unit: string
   /** Percentage; 0 when omitted. */
   gstRate?: string
+  /** The sale rate when omitted. */
+  purchaseRate?: string
+  mrp?: string
+  wholesaleRate?: string
+  wholesaleMinQuantity?: string
+  saleDiscountPercent?: string
+  /** "Yes" when the sale rate includes GST. */
+  saleRateInclusive?: string
+  itemGroup?: string
+  alias?: string
+  barcode?: string
+  reorderLevel?: string
+  location?: string
+  description?: string
+  /** "Service" keeps no stock. */
+  itemType?: string
 }
 
 export type ImportOpeningBalanceRow = {
@@ -52,17 +80,70 @@ function gstRateMessage(rate: string | undefined): string | null {
   return isGstRate(rate) ? null : 'GST rate must be a percentage between 0 and 40'
 }
 
+const MONEY = /^\d+(\.\d{1,2})?$/
+const QUANTITY = /^\d+(\.\d{1,3})?$/
+
+/** The same name twice, whatever its case and spacing. */
+export function importNameKey(name: string): string {
+  return name.trim().replace(/\s+/g, ' ').toLowerCase()
+}
+
+/** Reports a value that an earlier row of the file already used. */
+function repeatFinder(label: string) {
+  const firstRow = new Map<string, number>()
+  return (value: string | undefined, index: number): string | null => {
+    const key = importNameKey(value ?? '')
+    if (!key) return null
+    const seen = firstRow.get(key)
+    if (seen === undefined) {
+      firstRow.set(key, index + 1)
+      return null
+    }
+    return `${label} is the same as in row ${seen}`
+  }
+}
+
+function optionalNumber(
+  value: string | undefined,
+  pattern: RegExp,
+  message: string,
+): string | null {
+  const text = value?.trim() ?? ''
+  return text && !pattern.test(text) ? message : null
+}
+
+export function isServiceRow(row: Pick<ImportItemRow, 'itemType'>): boolean {
+  return /^serv/i.test(row.itemType?.trim() ?? '')
+}
+
 export function dryRunImportParties(
   rows: Array<ImportPartyRow>,
 ): ImportDryRunResult {
   const errors: Array<ImportRowError> = []
   let validCount = 0
+  const repeatedName = repeatFinder('Name')
 
   rows.forEach((row, index) => {
     const messages: Array<string> = []
 
     if (!row.name.trim()) {
       messages.push('Party name is required')
+    }
+
+    for (const problem of [
+      repeatedName(row.name, index),
+      optionalNumber(
+        row.creditLimit,
+        MONEY,
+        'Credit limit must be an amount, like 50000',
+      ),
+      optionalNumber(
+        row.paymentTermsDays,
+        /^\d{1,3}$/,
+        'Credit days must be a whole number, like 30',
+      ),
+    ]) {
+      if (problem) messages.push(problem)
     }
 
     if (!['customer', 'supplier', 'both'].includes(row.partyType)) {
@@ -128,12 +209,54 @@ export function dryRunImportItems(
 ): ImportDryRunResult {
   const errors: Array<ImportRowError> = []
   let validCount = 0
+  const repeatedName = repeatFinder('Name')
+  const repeatedBarcode = repeatFinder('Barcode')
 
   rows.forEach((row, index) => {
     const messages: Array<string> = []
 
     if (!row.name.trim()) {
       messages.push('Item name is required')
+    }
+
+    const wholesale = Number(row.wholesaleRate?.trim() || 0) > 0
+    for (const problem of [
+      repeatedName(row.name, index),
+      repeatedBarcode(row.barcode, index),
+      normalizeBarcode(row.barcode) === null
+        ? 'Barcode must be 12 or 13 digits with a correct last digit'
+        : null,
+      optionalNumber(
+        row.purchaseRate,
+        MONEY,
+        'Purchase rate must be an amount, like 250.50',
+      ),
+      optionalNumber(row.mrp, MONEY, 'MRP must be an amount, like 250.50'),
+      optionalNumber(
+        row.wholesaleRate,
+        MONEY,
+        'Wholesale rate must be an amount, like 250.50',
+      ),
+      optionalNumber(
+        row.wholesaleMinQuantity,
+        QUANTITY,
+        'Wholesale minimum quantity must be a number, like 10',
+      ),
+      wholesale && !(Number(row.wholesaleMinQuantity) > 0)
+        ? 'Give the minimum quantity for the wholesale rate'
+        : null,
+      optionalNumber(
+        row.saleDiscountPercent,
+        /^(100(\.0+)?|\d{1,2}(\.\d{1,2})?)$/,
+        'Sale discount must be a percentage from 0 to 100',
+      ),
+      optionalNumber(
+        row.reorderLevel,
+        QUANTITY,
+        'Low stock level must be a number, like 5',
+      ),
+    ]) {
+      if (problem) messages.push(problem)
     }
 
     // A blank HSN is allowed so switchers can import first and fill it in later.

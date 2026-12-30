@@ -191,6 +191,15 @@ export const ledgerLines = pgTable(
   ],
 )
 
+/** Per-company switches; the shape and defaults live in company-settings.ts. */
+export const companySettings = pgTable('company_settings', {
+  companyId: uuid('company_id')
+    .primaryKey()
+    .references(() => companies.id),
+  settings: jsonb('settings').notNull().default({}),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+})
+
 export const parties = pgTable(
   'parties',
   {
@@ -214,6 +223,7 @@ export const parties = pgTable(
     creditLimit: text('credit_limit'),
     paymentTermsDays: integer('payment_terms_days').notNull(),
     priceListId: uuid('price_list_id').references(() => priceLists.id),
+    partyGroup: text('party_group').notNull().default(''),
     receivableAccountId: uuid('receivable_account_id').references(
       () => ledgerAccounts.id,
     ),
@@ -266,6 +276,16 @@ export const items = pgTable(
     tracksInventory: boolean('tracks_inventory').notNull().default(true),
     /** Each piece is a handset recorded in `item_units`. */
     tracksImei: boolean('tracks_imei').notNull().default(false),
+    /** The sale and wholesale rates already include GST. */
+    saleRateInclusive: boolean('sale_rate_inclusive').notNull().default(false),
+    /** Charged from `wholesaleMinQuantity` pieces up; 0 for none. */
+    wholesaleRate: text('wholesale_rate').notNull().default('0.00'),
+    wholesaleMinQuantity: text('wholesale_min_quantity').notNull().default('0'),
+    saleDiscountPercent: text('sale_discount_percent').notNull().default('0'),
+    location: text('location').notNull().default(''),
+    description: text('description').notNull().default(''),
+    /** Inactive items keep their history but are not offered on new bills. */
+    isActive: boolean('is_active').notNull().default(true),
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   (table) => [

@@ -22,6 +22,7 @@ import {
   cancelSalesInvoice,
   postSalesInvoice,
 } from '#/features/sales/sales-invoice-service.ts'
+import { defaultCompanySettings } from '#/features/settings/company-settings.ts'
 import type {
   SalesInvoiceRecord,
   SalesInvoiceRepository,
@@ -243,6 +244,66 @@ describe('postSalesInvoice', () => {
     expect(
       movements.filter((movement) => movement.itemId === unstocked.id),
     ).toEqual([])
+  })
+
+  test('sells without stock when the company allows it, at the purchase rate', async () => {
+    const context = await seedSalesContext()
+    const unstocked = await createItem(context.items, {
+      companyId: context.companyId,
+      name: 'Silk Blend',
+      hsnCode: '5007',
+      gstRate: '5.00',
+      baseUnit: 'meter',
+      purchaseRate: '200.00',
+      saleRate: '260.00',
+      tracksInventory: true,
+    })
+
+    await postSalesInvoice(
+      {
+        invoices: context.invoices,
+        posting: context.ledgerPosting,
+        stock: context.stock,
+        items: context.items,
+        parties: context.parties,
+        settings: {
+          find: async () => ({
+            ...defaultCompanySettings,
+            blockNegativeStock: false,
+          }),
+        },
+      },
+      {
+        companyId: context.companyId,
+        companyStateCode: '27',
+        customerId: context.customer.id,
+        customerStateCode: '27',
+        invoiceNumber: 'INV-2001',
+        invoiceDate: '2026-07-11',
+        paymentMode: 'cash',
+        salesAccountId: context.salesAccountId,
+        outputGstAccountId: context.outputGstAccountId,
+        receivableAccountId: context.receivableAccountId,
+        cashAccountId: context.cashAccountId,
+        lines: [
+          {
+            itemId: unstocked.id,
+            description: 'Silk Blend',
+            quantity: '5',
+            unit: 'meter',
+            rate: '260.00',
+            gstRate: '5.00',
+          },
+        ],
+      },
+    )
+
+    expect(
+      await context.stock.getBalance(context.companyId, unstocked.id),
+    ).toBe('-5')
+    expect(await context.stock.getValue(context.companyId, unstocked.id)).toBe(
+      '-1000.00',
+    )
   })
 
   test('posts credit sales invoice for 20 meters at Rs. 120 with 5% GST', async () => {

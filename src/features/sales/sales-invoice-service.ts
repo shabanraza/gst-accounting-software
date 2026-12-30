@@ -3,6 +3,7 @@ import {
   releaseSoldHandsets,
   sellHandsets,
 } from '#/features/inventory/item-unit-service.ts'
+import type { CompanySettingsReader } from '#/features/settings/company-settings.ts'
 import type {
   ItemPriceQuery,
   ItemPriceRecord,
@@ -187,6 +188,7 @@ export type SalesInvoiceDependencies = {
   items: ItemRepository
   parties: PartyRepository
   units?: ItemUnitRepository
+  settings?: CompanySettingsReader
 }
 
 export type CancelSalesInvoiceDependencies = SalesInvoiceDependencies & {
@@ -396,6 +398,8 @@ export async function postSalesInvoice(
     return lookup
   }
 
+  const allowsShortage =
+    (await deps.settings?.find(input.companyId))?.blockNegativeStock === false
   const stockLines: Array<RecordStockMovementInput> = []
   for (const line of lines) {
     const item = await findItem(line.itemId)
@@ -424,6 +428,7 @@ export async function postSalesInvoice(
       referenceId: invoiceId,
       occurredOn: input.invoiceDate,
       godownName: line.godownName,
+      shortageRate: allowsShortage ? (item?.purchaseRate ?? '0') : undefined,
     })
   }
   for (const movement of await recordStockMovements(

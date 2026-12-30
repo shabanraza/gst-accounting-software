@@ -1,4 +1,4 @@
-import { parseDelimitedRows } from '#/features/imports/csv-parser.ts'
+import { InvalidCsvError, parseDelimitedRows } from '#/features/imports/csv-parser.ts'
 import { resolveImportStateCode } from '#/features/imports/import-state-code.ts'
 
 export type BusyImportKind = 'parties' | 'items'
@@ -30,10 +30,68 @@ const ITEM_NAME_KEYS = [
   'name',
   'product name',
 ]
-const HSN_KEYS = ['hsn/sac', 'hsn', 'hsn code', 'sac']
-const RATE_KEYS = ['sale rate', 'rate', 'purchase rate', 'mrp']
+const HSN_KEYS = ['hsn/sac', 'hsn', 'hsn code', 'sac', 'hsn/sac code']
+const RATE_KEYS = ['sale rate', 'sale price', 'selling price', 'rate', 'purchase rate', 'mrp']
 const UNIT_KEYS = ['unit', 'main unit', 'base unit', 'uom']
 const GST_RATE_KEYS = ['gst rate', 'gstrate', 'gst %', 'igst', 'igst rate', 'tax rate']
+
+// Optional columns: field name, then the headers it goes by.
+const PARTY_EXTRA_KEYS = {
+  pan: ['pan', 'pan no', 'pan no.', 'pan number'],
+  contactPhone: [
+    'phone',
+    'phone no',
+    'phone no.',
+    'phone number',
+    'mobile',
+    'mobile no',
+    'mobile no.',
+    'mobile number',
+    'contact',
+    'contact no',
+  ],
+  contactEmail: ['email', 'e-mail', 'email id', 'email address'],
+  addressLine1: ['address', 'address line 1', 'address 1', 'billing address'],
+  addressLine2: ['address line 2', 'address 2'],
+  city: ['city', 'town', 'station'],
+  pincode: ['pin code', 'pincode', 'pin', 'zip'],
+  partyGroup: ['party group', 'customer group'],
+  creditLimit: ['credit limit'],
+  paymentTermsDays: ['credit days', 'payment terms', 'credit period'],
+} as const
+
+const ITEM_EXTRA_KEYS = {
+  purchaseRate: ['purchase rate', 'purchase price', 'cost price', 'cost'],
+  mrp: ['mrp'],
+  wholesaleRate: ['wholesale rate', 'wholesale price'],
+  wholesaleMinQuantity: [
+    'wholesale min qty',
+    'wholesale minimum quantity',
+    'minimum wholesale quantity',
+  ],
+  saleDiscountPercent: ['sale discount %', 'discount %', 'sale discount'],
+  saleRateInclusive: ['sale rate includes gst', 'inclusive of tax'],
+  itemGroup: ['item group', 'category', 'stock group', 'group'],
+  alias: ['item code', 'alias', 'sku', 'code'],
+  barcode: ['barcode', 'ean', 'ean code'],
+  reorderLevel: ['low stock level', 'reorder level', 'minimum stock quantity'],
+  location: ['location', 'item location', 'rack'],
+  description: ['description'],
+  itemType: ['item type', 'type'],
+} as const
+
+function pickExtras<T extends Record<string, ReadonlyArray<string>>>(
+  row: Record<string, string>,
+  keys: T,
+): Partial<Record<keyof T, string>> {
+  const found: Partial<Record<keyof T, string>> = {}
+  for (const field of Object.keys(keys) as Array<keyof T>) {
+    // An export writes '+91… so spreadsheets show it as text.
+    const value = pickField(row, [...keys[field]]).replace(/^'(?=[=+\-@])/, '')
+    if (value) found[field] = value
+  }
+  return found
+}
 
 function normalizeHeader(header: string): string {
   return header.trim().toLowerCase().replace(/\s+/g, ' ')
@@ -101,6 +159,7 @@ export function mapBusyPartyRow(
     partyType: mapPartyType(rawType),
     gstin,
     stateCode,
+    ...pickExtras(row, PARTY_EXTRA_KEYS),
   }
 }
 
@@ -118,6 +177,7 @@ export function mapBusyItemRow(row: Record<string, string>) {
     rate,
     unit,
     ...(gstRate ? { gstRate } : {}),
+    ...pickExtras(row, ITEM_EXTRA_KEYS),
   }
 }
 
@@ -127,6 +187,18 @@ export function parseBusyExport(
   defaultStateCode = '27',
 ): Array<Record<string, string | null>> {
   const rows = parseDelimitedRows(text)
+  const headers = Object.keys(rows.at(0) ?? {})
+  const nameKeys = kind === 'parties' ? PARTY_NAME_KEYS : ITEM_NAME_KEYS
+  if (rows.length === 0) {
+    throw new InvalidCsvError(
+      'The file has only a heading row. Add at least one row under it.',
+    )
+  }
+  if (!headers.some((header) => nameKeys.includes(normalizeHeader(header)))) {
+    throw new InvalidCsvError(
+      `No name column was found. Call the first column "${kind === 'parties' ? 'Party name' : 'Item name'}". The file has: ${headers.slice(0, 6).join(', ')}.`,
+    )
+  }
 
   return rows
     .map((row) =>

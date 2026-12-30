@@ -22,14 +22,22 @@ import type { LedgerAccountRepository } from '#/features/accounting/chart-of-acc
 import type { LedgerPostingRepository } from '#/features/accounting/posting-engine.ts'
 import type { AuditLogRepository } from '#/features/audit/audit-service.ts'
 import type { CommitImportResult } from '#/features/imports/import-commit-service.ts'
-import type { ItemRepository } from '#/features/inventory/item-service.ts'
-import type { PartyRepository } from '#/features/parties/party-service.ts'
 
 const partyRowSchema = z.object({
   name: z.string(),
   partyType: z.string(),
   gstin: z.string().nullable(),
   stateCode: z.string(),
+  pan: z.string().optional(),
+  contactPhone: z.string().optional(),
+  contactEmail: z.string().optional(),
+  addressLine1: z.string().optional(),
+  addressLine2: z.string().optional(),
+  city: z.string().optional(),
+  pincode: z.string().optional(),
+  partyGroup: z.string().max(60).optional(),
+  creditLimit: z.string().optional(),
+  paymentTermsDays: z.string().optional(),
 })
 
 const stockRowSchema = z.object({
@@ -47,6 +55,19 @@ const itemRowSchema = z.object({
   rate: z.string(),
   unit: z.string(),
   gstRate: z.string().optional(),
+  purchaseRate: z.string().optional(),
+  mrp: z.string().optional(),
+  wholesaleRate: z.string().optional(),
+  wholesaleMinQuantity: z.string().optional(),
+  saleDiscountPercent: z.string().optional(),
+  saleRateInclusive: z.string().optional(),
+  itemGroup: z.string().max(60).optional(),
+  alias: z.string().optional(),
+  barcode: z.string().optional(),
+  reorderLevel: z.string().optional(),
+  location: z.string().max(120).optional(),
+  description: z.string().max(1000).optional(),
+  itemType: z.string().optional(),
 })
 
 const openingBalanceRowSchema = z.object({
@@ -86,8 +107,6 @@ async function recordImport(
 }
 
 export const createImportsRouter = (
-  parties: PartyRepository,
-  items: ItemRepository,
   ledgers: LedgerAccountRepository,
   postings: LedgerPostingRepository,
   postingTransaction: PostingTransaction,
@@ -106,12 +125,14 @@ export const createImportsRouter = (
           payableAccountId: z.string().uuid(),
         }),
       )
-      .mutation(async ({ ctx, input }) =>
-        recordImport(
-          audit,
-          'party_import',
-          { companyId: input.companyId, actorUserId: ctx.userId },
-          await commitImportParties(parties, input),
+      .mutation(({ ctx, input }) =>
+        postingTransaction(async (tx) =>
+          recordImport(
+            tx.audit,
+            'party_import',
+            { companyId: input.companyId, actorUserId: ctx.userId },
+            await commitImportParties(tx.parties, input),
+          ),
         ),
       ),
     dryRunOpeningStock: protectedProcedure
@@ -148,12 +169,14 @@ export const createImportsRouter = (
           rows: z.array(itemRowSchema),
         }),
       )
-      .mutation(async ({ ctx, input }) =>
-        recordImport(
-          audit,
-          'item_import',
-          { companyId: input.companyId, actorUserId: ctx.userId },
-          await commitImportItems(items, input),
+      .mutation(({ ctx, input }) =>
+        postingTransaction(async (tx) =>
+          recordImport(
+            tx.audit,
+            'item_import',
+            { companyId: input.companyId, actorUserId: ctx.userId },
+            await commitImportItems(tx.items, input),
+          ),
         ),
       ),
     dryRunOpeningBalances: protectedProcedure

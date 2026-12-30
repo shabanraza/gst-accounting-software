@@ -219,4 +219,24 @@ describe('setPartyOpeningBalance', () => {
       }),
     ).rejects.toThrow('Party not found')
   })
+
+  test('keeps the date chosen for the balance, but not one before the books', async () => {
+    const base = { companyId, partyId: customerId, side: 'receivable' as const }
+    const saved = await setPartyOpeningBalance(deps, {
+      ...base,
+      amount: '500',
+      asOfDate: '2026-05-10',
+    })
+    expect(saved?.asOfDate).toBe('2026-05-10')
+    const changed = await setPartyOpeningBalance(deps, { ...base, amount: '600' })
+    expect(changed?.asOfDate).toBe('2026-05-10')
+    expect(await balance(accountOf('customer_receivable'))).toBe(600)
+    await expect(
+      setPartyOpeningBalance(deps, {
+        ...base,
+        amount: '600',
+        asOfDate: '2024-01-01',
+      }),
+    ).rejects.toThrow('on or after 2025-04-01')
+  })
 })

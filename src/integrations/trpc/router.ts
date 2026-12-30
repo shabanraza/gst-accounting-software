@@ -64,6 +64,8 @@ import { salesDocumentRepository } from '#/features/sales-documents/sales-docume
 import { salesInvoiceRepository } from '#/features/sales/sales-invoice-store.ts'
 import { createEWayBillRouter } from '#/features/eway-bill/eway-bill-router.ts'
 import { createEWayBillRepository } from '#/features/eway-bill/eway-bill-store.ts'
+import { createSettingsRouter } from '#/features/settings/settings-router.ts'
+import { companySettingsRepository } from '#/features/settings/company-settings-store.ts'
 import { createSupportRouter } from '#/features/support/support-router.ts'
 import { preferenceStore } from '#/features/product-updates/preference-store.ts'
 import { createPreferencesRouter } from '#/features/product-updates/preferences-router.ts'
@@ -92,6 +94,7 @@ const postingTransaction = createPostingTransaction({
   recurringInvoices: recurringInvoiceRepository,
   creditDebitNotes: creditDebitNoteRepository,
   audit: auditLogRepository,
+  settings: companySettingsRepository,
   ledgers: ledgerAccountRepository,
   cashBank: cashBankRepository,
 })
@@ -102,6 +105,7 @@ export const trpcRouter = createTRPCRouter({
   health: {
     ping: publicProcedure.query(() => ({ ok: true })),
   },
+  settings: createSettingsRouter(companySettingsRepository, auditLogRepository),
   audit: createAuditRouter(auditLogRepository, userDirectory),
   marketing: createMarketingRouter(submissionRepository),
   companies: createCompaniesRouter({
@@ -122,6 +126,12 @@ export const trpcRouter = createTRPCRouter({
     ledgers: ledgerAccountRepository,
     financialYears: financialYearRepository,
     openingBalances: partyOpeningBalanceRepository,
+  }, {
+    invoices: salesInvoiceRepository,
+    bills: purchaseBillRepository,
+    notes: creditDebitNoteRepository,
+    vouchers: paymentVoucherRepository,
+    postings: ledgerPostingRepository,
   }),
   inventory: createInventoryRouter(
     itemRepository,
@@ -275,8 +285,6 @@ export const trpcRouter = createTRPCRouter({
     purchaseBillRepository,
   ),
   imports: createImportsRouter(
-    partyRepository,
-    itemRepository,
     ledgerAccountRepository,
     ledgerPostingRepository,
     postingTransaction,
