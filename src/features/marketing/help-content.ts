@@ -106,7 +106,7 @@ export const HELP_GUIDES: ReadonlyArray<HelpGuide> = [
     seoTitle: `How to Record Payments and Receipts Against Invoices | ${SITE.name}`,
     seoDescription: `Record a customer receipt or supplier payment in ${SITE.name} by cash, UPI, bank transfer or cheque, and adjust it against open invoices and bills.`,
     steps: [
-      'Open **Payments & banking → Receipts & payments**, or press **Alt+R** for a receipt or **Alt+Y** for a payment.',
+      'Open **Cash & bank → Receipts & payments**, or press **Alt+R** for a receipt or **Alt+Y** for a payment.',
       'Pick the **Receipts** or **Payments** tab and choose **New receipt** or **New payment**.',
       'Pick the **Customer** or **Supplier**, and enter the **Date** and **Amount**.',
       'Set the **Mode** to **Cash**, **UPI**, **Bank transfer** or **Cheque**.',
@@ -153,8 +153,8 @@ export const HELP_GUIDES: ReadonlyArray<HelpGuide> = [
     seoTitle: `How to Generate an E-Way Bill from a GST Invoice (JSON Upload) | ${SITE.name}`,
     seoDescription: `Prepare e-way bill JSON from a sales invoice or delivery challan in ${SITE.name}, upload it on the e-way bill portal, and save the EWB number and validity.`,
     steps: [
-      'Open **Sales → Sale invoices**. Invoices that still need one show **EWB due**.',
-      'On the invoice row, choose **E-way bill** (the truck icon). For a delivery challan, open **Sales → Quotations & orders** and choose **E-way bill** on the challan.',
+      'Open **Sales → Sale invoices**. Invoices that still need one show **E-way bill due**.',
+      'Open the menu on the invoice row and choose **E-way bill**. For a delivery challan, open **Sales → Quotations & orders** and choose **E-way bill** on the challan.',
       'Set **Transport by**, the **Distance (km)** and the **Delivery PIN code**.',
       'For **Road**, enter the **Vehicle number**; for rail, air or ship, enter the **RR / airway bill / B/L no.** and **Document date**. If a transporter moves the goods, add the **Transporter ID** and **Transporter name**.',
       'Choose **Download JSON**, then **Open e-way bill portal** and upload the file there.',

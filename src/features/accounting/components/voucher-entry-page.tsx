@@ -116,6 +116,13 @@ import { findItemByBarcode } from '#/features/inventory/barcode.ts'
 import { CreatePartyDialog } from '#/features/parties/components/create-party-dialog.tsx'
 import { useRecentParties } from '#/features/parties/components/recent-party-chips.tsx'
 import { useTRPC } from '#/integrations/trpc/react.ts'
+import { PaymentReceived } from '#/features/sales/components/payment-received.tsx'
+import {
+  newPaymentDraft,
+  paymentDraftInputs,
+  paymentDraftsFrom,
+  settlePaymentDrafts,
+} from '#/features/sales/sale-payments.ts'
 import type { ItemRecord } from '#/features/inventory/item-service.ts'
 import type { PartyRecord } from '#/features/parties/party-service.ts'
 
@@ -302,6 +309,10 @@ function VoucherEntryForm({
   const [paymentMode, setPaymentMode] = React.useState<'credit' | 'cash'>(
     'credit',
   )
+  const [payments, setPayments] = React.useState(() => [
+    newPaymentDraft('cash', ''),
+  ])
+  const takesPayment = isSales && paymentMode === 'credit'
   const [supplierBillNo, setSupplierBillNo] = React.useState('')
   const [dueDate, setDueDate] = React.useState('')
   const [poReference, setPoReference] = React.useState('')
@@ -519,6 +530,7 @@ function VoucherEntryForm({
       setPartyId(replaced.customerId)
       if (!copyId) setVoucherDate(replaced.invoiceDate)
       setPaymentMode(replaced.paymentMode)
+      setPayments(paymentDraftsFrom(replaced.payments))
     } else {
       setPartyId(replaced.supplierId)
       if (!copyId) {
@@ -1189,6 +1201,14 @@ function VoucherEntryForm({
       focusFirstInvalid(formRef.current)
       return
     }
+    // The message is already under the payment lines.
+    if (
+      takesPayment &&
+      settlePaymentDrafts(totals.grandTotal, payments).error
+    ) {
+      document.getElementById('sales-payment-0')?.focus()
+      return
+    }
     const companyStateCode = companyState
     if (!isValidStateCode(companyStateCode)) {
       reportSaveError('Add your state in business settings before saving.')
@@ -1254,6 +1274,9 @@ function VoucherEntryForm({
           lrNumber,
           challanRef,
           paymentMode,
+          payments: takesPayment
+            ? paymentDraftInputs(totals.grandTotal, payments)
+            : undefined,
           taxMode,
           narration,
           freight,
@@ -1292,6 +1315,9 @@ function VoucherEntryForm({
           })
         }
         setCustomInvoiceNumber('')
+        void queryClient.invalidateQueries({
+          queryKey: trpc.payments.pathKey(),
+        })
         showSaved(
           {
             kind: 'sales',
@@ -2058,6 +2084,15 @@ function VoucherEntryForm({
               grandTotal={totals.grandTotal}
               quantity={formatTotalQuantity(lines)}
               rows={totalRows}
+              footer={
+                takesPayment ? (
+                  <PaymentReceived
+                    drafts={payments}
+                    onChange={setPayments}
+                    total={totals.grandTotal}
+                  />
+                ) : null
+              }
             >
               <AmountField
                 id="bill-discount"

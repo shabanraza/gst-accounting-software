@@ -164,3 +164,32 @@ export async function postLedgerEntry(
 
   return repository.createEntry(entry)
 }
+
+/**
+ * Undoes an entry with one that swaps every debit and credit, dated the same
+ * day so no period is left with only half of the pair.
+ */
+export async function reverseLedgerEntry(
+  repository: LedgerPostingRepository,
+  input: { companyId: string; entryId: string; narration: string },
+): Promise<LedgerEntryRecord> {
+  const entry = repository.findById
+    ? await repository.findById(input.entryId)
+    : (await repository.listByCompanyId(input.companyId)).find(
+        (row) => row.id === input.entryId,
+      )
+  if (!entry || entry.companyId !== input.companyId) {
+    throw new InvalidLedgerLineError('Entry to undo was not found')
+  }
+  return postLedgerEntry(repository, {
+    companyId: entry.companyId,
+    entryDate: entry.entryDate,
+    narration: input.narration,
+    voucherType: entry.voucherType,
+    lines: entry.lines.map((line) => ({
+      ledgerAccountId: line.ledgerAccountId,
+      debit: line.credit,
+      credit: line.debit,
+    })),
+  })
+}

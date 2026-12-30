@@ -30,7 +30,7 @@ describe('DrizzleDocumentSequenceRepository', () => {
       'on conflict ("company_id","financial_year_id","voucher_type","series") do update',
     )
     expect(queries[0]).toContain(
-      '"next_number" = "document_sequences"."next_number" + 1',
+      '"next_number" = greatest("document_sequences"."next_number", (select',
     )
     expect(queries[0]).toContain('returning "next_number"')
   })

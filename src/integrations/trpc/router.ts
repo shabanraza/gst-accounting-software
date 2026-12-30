@@ -4,6 +4,8 @@ import { assistantUsageRepository } from '#/features/assistant/assistant-usage-s
 import { getWorkersAi } from '#/features/assistant/workers-ai-binding.ts'
 import { createAuditRouter } from '#/features/audit/audit-router.ts'
 import { createBankingRouter } from '#/features/banking/banking-router.ts'
+import { createCashBankRouter } from '#/features/banking/cash-bank-router.ts'
+import { cashBankRepository } from '#/features/banking/cash-bank-store.ts'
 import { bankReconciliationRepository } from '#/features/banking/bank-reconciliation-store.ts'
 import { auditLogRepository } from '#/features/audit/audit-store.ts'
 import { createAccountingRouter } from '#/features/accounting/accounting-router.ts'
@@ -90,6 +92,8 @@ const postingTransaction = createPostingTransaction({
   recurringInvoices: recurringInvoiceRepository,
   creditDebitNotes: creditDebitNoteRepository,
   audit: auditLogRepository,
+  ledgers: ledgerAccountRepository,
+  cashBank: cashBankRepository,
 })
 
 const eWayBillRepository = createEWayBillRepository()
@@ -166,6 +170,7 @@ export const trpcRouter = createTRPCRouter({
       }),
     },
     eWayBillRepository,
+    { ledgers: ledgerAccountRepository, financialYears: financialYearRepository },
   ),
   recurringInvoices: createRecurringInvoicesRouter({
     transaction: postingTransaction,
@@ -196,6 +201,18 @@ export const trpcRouter = createTRPCRouter({
     transaction: postingTransaction,
     expenses: expenseRepository,
     ledgers: ledgerAccountRepository,
+    financialYears: financialYearRepository,
+  }),
+  cashBank: createCashBankRouter({
+    transaction: postingTransaction,
+    cashBank: cashBankRepository,
+    ledgers: ledgerAccountRepository,
+    postings: ledgerPostingRepository,
+    financialYears: financialYearRepository,
+    companies: companyRepository,
+    vouchers: paymentVoucherRepository,
+    expenses: expenseRepository,
+    parties: partyRepository,
   }),
   reports: createReportsRouter({
     invoices: salesInvoiceRepository,

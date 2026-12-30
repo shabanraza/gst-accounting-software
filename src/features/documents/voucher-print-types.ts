@@ -75,6 +75,10 @@ export type VoucherPrintDocument = {
   lrNumber?: string
   challanRef?: string
   paymentMode?: string
+  /** How a sale was paid, e.g. "Cash + UPI". */
+  paymentSummary?: string
+  /** Each payment taken with the bill, already labelled. */
+  payments?: Array<{ label: string; amount: string }>
   narration: string
   company: VoucherPrintCompanyInfo
   party: VoucherPrintPartyInfo

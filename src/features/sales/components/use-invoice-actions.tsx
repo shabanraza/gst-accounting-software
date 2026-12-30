@@ -24,6 +24,7 @@ import type { EWayBillTarget } from '#/features/eway-bill/components/eway-bill-d
 import { PaymentVoucherSheet } from '#/features/payments/components/payment-voucher-sheet.tsx'
 import { RepeatInvoiceDialog } from '#/features/sales/components/repeat-invoice-dialog.tsx'
 import type { RepeatInvoiceTarget } from '#/features/sales/components/repeat-invoice-dialog.tsx'
+import { hasLaterSettlement } from '#/features/sales/sale-payments.ts'
 import type { SalesInvoiceRecord } from '#/features/sales/sales-invoice-service.ts'
 import { useTRPC } from '#/integrations/trpc/react.ts'
 
@@ -37,14 +38,8 @@ type Invoice = Pick<
   | 'paymentMode'
   | 'outstandingAmount'
   | 'totalAmount'
+  | 'payments'
 >
-
-function hasSettlement(invoice: Invoice) {
-  return (
-    invoice.paymentMode === 'credit' &&
-    invoice.outstandingAmount !== invoice.totalAmount
-  )
-}
 
 /** What can be done with a sale, for its row menu and its open view. */
 export function useInvoiceActions() {
@@ -87,7 +82,7 @@ export function useInvoiceActions() {
         label: 'Edit',
         icon: PencilIcon,
         onSelect: () => {
-          if (hasSettlement(invoice)) {
+          if (hasLaterSettlement(invoice)) {
             toast.error(
               `${invoice.invoiceNumber} has a payment or return against it. Cancel that first, then edit the sale.`,
             )
@@ -187,7 +182,7 @@ export function useInvoiceActions() {
       />
       <ConfirmDialog
         confirmLabel="Cancel sale"
-        description="The goods go back into stock and the customer's balance is reversed. This can't be undone."
+        description="The goods go back into stock, and the customer's balance and any payment taken with the bill are reversed. This can't be undone."
         keepLabel="Keep sale"
         onClose={() => setCancelTarget(null)}
         onConfirm={() => {

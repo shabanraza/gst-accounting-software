@@ -6,24 +6,29 @@ import {
   BriefcaseBusinessIcon,
   Building2Icon,
   ClipboardListIcon,
+  CoinsIcon,
   CreditCardIcon,
   FileBarChartIcon,
   FileSignatureIcon,
   FileTextIcon,
+  HandCoinsIcon,
   LandmarkIcon,
   LayersIcon,
   LayoutDashboardIcon,
+  ListChecksIcon,
   ListTreeIcon,
   PackageCheckIcon,
   PackageIcon,
   Repeat2Icon,
   ReceiptIcon,
   ReceiptIndianRupeeIcon,
+  ScanBarcodeIcon,
   ScanTextIcon,
   Settings2Icon,
   ShoppingCartIcon,
   SparklesIcon,
   StoreIcon,
+  TicketCheckIcon,
   TrendingUpIcon,
   Undo2Icon,
   UploadIcon,
@@ -45,12 +50,17 @@ export type AppNavPath =
   | '/app/masters/godowns'
   | '/app/accounting/journal'
   | '/app/sales'
+  | '/app/sales/counter'
   | '/app/sales/documents'
   | '/app/sales/recurring'
   | '/app/purchases'
   | '/app/purchase-orders'
   | '/app/purchase-grns'
   | '/app/payments'
+  | '/app/bank-accounts'
+  | '/app/cash-in-hand'
+  | '/app/cheques'
+  | '/app/loans'
   | '/app/bank-reconciliation'
   | '/app/expenses'
   | '/app/returns'
@@ -68,6 +78,8 @@ export type NavCreateAction = {
     | '/app/purchases/new'
     | '/app/payments'
     | '/app/expenses'
+    | '/app/bank-accounts'
+    | '/app/loans'
     | '/app/masters/items'
     | '/app/masters/parties'
   search?: { new: true; mode?: 'receipts' }
@@ -121,6 +133,12 @@ export const appNav: Array<AppNavSection> = [
         },
       },
       {
+        label: 'Counter billing',
+        path: '/app/sales/counter',
+        icon: ScanBarcodeIcon,
+        requiredCapability: 'post_sales',
+      },
+      {
         label: 'Quotations & orders',
         path: '/app/sales/documents',
         icon: FileSignatureIcon,
@@ -163,7 +181,7 @@ export const appNav: Array<AppNavSection> = [
   },
   {
     kind: 'group',
-    label: 'Payments & banking',
+    label: 'Cash & bank',
     icon: WalletIcon,
     items: [
       {
@@ -178,10 +196,28 @@ export const appNav: Array<AppNavSection> = [
         },
       },
       {
-        label: 'Bank reconciliation',
-        path: '/app/bank-reconciliation',
+        label: 'Bank accounts',
+        path: '/app/bank-accounts',
         icon: LandmarkIcon,
-        requiredCapability: 'reconcile_bank',
+        create: {
+          label: 'New bank account',
+          to: '/app/bank-accounts',
+          search: { new: true },
+          capability: 'post_voucher',
+        },
+      },
+      { label: 'Cash in hand', path: '/app/cash-in-hand', icon: CoinsIcon },
+      { label: 'Cheques', path: '/app/cheques', icon: TicketCheckIcon },
+      {
+        label: 'Loan accounts',
+        path: '/app/loans',
+        icon: HandCoinsIcon,
+        create: {
+          label: 'New loan',
+          to: '/app/loans',
+          search: { new: true },
+          capability: 'post_voucher',
+        },
       },
       {
         label: 'Expenses',
@@ -193,6 +229,12 @@ export const appNav: Array<AppNavSection> = [
           search: { new: true },
           capability: 'post_voucher',
         },
+      },
+      {
+        label: 'Bank reconciliation',
+        path: '/app/bank-reconciliation',
+        icon: ListChecksIcon,
+        requiredCapability: 'reconcile_bank',
       },
     ],
   },
@@ -327,6 +369,7 @@ export function isAppNavPathActive(pathname: string, path: AppNavPath) {
     return (
       normalizedPathname === path ||
       (normalizedPathname.startsWith('/app/sales/') &&
+        !normalizedPathname.startsWith('/app/sales/counter') &&
         !normalizedPathname.startsWith('/app/sales/documents') &&
         !normalizedPathname.startsWith('/app/sales/recurring'))
     )

@@ -10,12 +10,15 @@ export function VoucherTotals({
   rows,
   grandTotal,
   children,
+  footer,
 }: {
   quantity: string
   rows: Array<TotalRow>
   grandTotal: string
   /** The discount and round off fields. */
   children: React.ReactNode
+  /** Payment taken with the bill, under the total. */
+  footer?: React.ReactNode
 }) {
   return (
     <section
@@ -44,6 +47,7 @@ export function VoucherTotals({
           {formatInr(grandTotal)}
         </span>
       </div>
+      {footer}
     </section>
   )
 }

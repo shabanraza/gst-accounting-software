@@ -48,6 +48,8 @@ type BuildVoucherInput = {
   lrNumber?: string
   challanRef?: string
   paymentMode?: string
+  paymentSummary?: string
+  payments?: VoucherPrintDocument['payments']
   narration: string
   company: VoucherPrintCompanyInfo
   party: VoucherPrintPartyInfo
@@ -156,6 +158,8 @@ export function buildVoucherPrintDocument(
     lrNumber: input.lrNumber,
     challanRef: input.challanRef,
     paymentMode: input.paymentMode,
+    paymentSummary: input.paymentSummary,
+    payments: input.payments,
     narration: input.narration,
     company: input.company,
     party: input.party,

@@ -1,4 +1,18 @@
 import { DomainError } from '#/lib/domain-error.ts'
+import { cancelPaymentVoucher } from '#/features/payments/payment-voucher-service.ts'
+import {
+  activeSalePayments,
+  hasLaterSettlement,
+  resolveSalePayments,
+  sumSalePayments,
+} from '#/features/sales/sale-payments.ts'
+import type {
+  SalePaymentInput,
+  SalePaymentRecord,
+} from '#/features/sales/sale-payments.ts'
+import type { PaymentVoucherRepository } from '#/features/payments/payment-voucher-service.ts'
+import type { PartyOpeningBalanceRepository } from '#/features/parties/party-opening-balance-service.ts'
+import type { PurchaseBillRepository } from '#/features/purchases/purchase-bill-service.ts'
 import {
   releaseSoldHandsets,
   sellHandsets,
@@ -79,6 +93,12 @@ export type PostSalesInvoiceInput = {
   placeOfSupply?: string
   reverseCharge?: boolean
   paymentMode: PaymentMode
+  /**
+   * Money received with the bill; anything left is owed by the customer. When
+   * given, it decides the payment mode. `postSalesInvoiceWithEffects` posts
+   * the receipts.
+   */
+  payments?: Array<SalePaymentInput>
   taxMode?: TaxMode
   narration?: string
   freight?: string
@@ -121,6 +141,8 @@ export type SalesInvoiceRecord = {
   reverseCharge: boolean
   paymentMode: PaymentMode
   paymentStatus: PaymentStatus
+  /** Money taken with the bill, each held by a receipt voucher. */
+  payments?: Array<SalePaymentRecord> | null
   taxMode: TaxMode
   narration: string
   freight: string
@@ -192,6 +214,10 @@ export type SalesInvoiceDependencies = {
 export type CancelSalesInvoiceDependencies = SalesInvoiceDependencies & {
   creditDebitNotes: Pick<CreditDebitNoteRepository, 'listByReference'>
   dashboard?: DashboardSummaryRepository
+  /** Needed to cancel an invoice that was paid while it was made. */
+  bills?: PurchaseBillRepository
+  paymentVouchers?: PaymentVoucherRepository
+  openingBalances?: PartyOpeningBalanceRepository
 }
 
 export type CancelSalesInvoiceInput = {
@@ -206,6 +232,33 @@ export class CreditLimitExceededError extends DomainError {
     )
     this.name = 'CreditLimitExceededError'
   }
+}
+
+export class WalkInCreditError extends DomainError {
+  constructor() {
+    super(
+      'A walk-in customer has to pay in full. Pick or add the customer to keep a balance due.',
+    )
+    this.name = 'WalkInCreditError'
+  }
+}
+
+/** Cash for the whole bill is a plain cash sale and needs no receipt. */
+function isFullCashSale(
+  due: string,
+  applied: Array<SalePaymentInput>,
+  cashAccountId: string,
+) {
+  return (
+    money(due).isZero() &&
+    applied.length > 0 &&
+    applied.every(
+      (payment) =>
+        payment.mode === 'cash' &&
+        !payment.reference?.trim() &&
+        (payment.accountId ?? cashAccountId) === cashAccountId,
+    )
+  )
 }
 
 async function projectedCustomerOutstanding(
@@ -312,7 +365,15 @@ export async function postSalesInvoice(
   const sundryNet = freight.plus(packing).plus(roundOff).minus(billDiscount)
   const totalAmount = taxableTotal.plus(gstTotal).plus(sundryNet)
   const invoiceId = crypto.randomUUID()
-  const isCash = input.paymentMode === 'cash'
+  const settlement = input.payments
+    ? resolveSalePayments(formatMoney(totalAmount), input.payments)
+    : null
+  const isCash = settlement
+    ? isFullCashSale(settlement.due, settlement.applied, input.cashAccountId)
+    : input.paymentMode === 'cash'
+  const amountDue = isCash
+    ? new Decimal(0)
+    : money(settlement?.due ?? formatMoney(totalAmount))
 
   assertTaxInvoiceCompanyAddress({
     gstin: input.companyGstin ?? null,
@@ -342,7 +403,11 @@ export async function postSalesInvoice(
     invoiceTotal: formatMoney(totalAmount),
   })
 
-  if (!isCash) {
+  if (customer.isWalkIn && amountDue.gt(0)) {
+    throw new WalkInCreditError()
+  }
+
+  if (amountDue.gt(0)) {
     if (customer.creditLimit) {
       const limit = new Decimal(customer.creditLimit)
       if (limit.gt(0)) {
@@ -350,7 +415,7 @@ export async function postSalesInvoice(
           deps.invoices,
           input.companyId,
           input.customerId,
-          totalAmount,
+          amountDue,
         )
         if (projected.gt(limit)) {
           throw new CreditLimitExceededError(
@@ -466,7 +531,7 @@ export async function postSalesInvoice(
     invoiceDate: input.invoiceDate,
     placeOfSupply: input.placeOfSupply ?? input.customerStateCode,
     reverseCharge: input.reverseCharge ?? false,
-    paymentMode: input.paymentMode,
+    paymentMode: isCash ? 'cash' : 'credit',
     paymentStatus: isCash ? 'Paid' : 'Pending',
     taxMode,
     narration: input.narration?.trim() || '',
@@ -553,10 +618,8 @@ async function recordedAgainst(
     invoice.companyId,
     invoice.id,
   )
-  const paid =
-    invoice.paymentMode === 'credit' &&
-    !money(invoice.outstandingAmount).eq(money(invoice.totalAmount))
-  return { notes, paid }
+  // Money taken with the bill is cancelled along with it.
+  return { notes, paid: hasLaterSettlement(invoice) }
 }
 
 /**
@@ -626,6 +689,8 @@ export async function cancelSalesInvoice(
       'This invoice has a payment against it. Cancel the receipt first, then cancel the invoice.',
     )
   }
+
+  const cancelledInvoice = await cancelSaleReceipts(deps, invoice)
 
   const originalEntry = deps.posting.findById
     ? await deps.posting.findById(invoice.ledgerEntryId)
@@ -701,10 +766,38 @@ export async function cancelSalesInvoice(
       companyId: invoice.companyId,
       summaryDate: invoice.invoiceDate,
       salesAmount: invoice.totalAmount,
-      receivableAmount: invoice.outstandingAmount,
+      // What the sale itself added: a receipt cancelled later did not touch it.
+      receivableAmount:
+        invoice.paymentMode === 'cash'
+          ? invoice.outstandingAmount
+          : formatMoney(
+              money(invoice.totalAmount).minus(
+                sumSalePayments(invoice.payments ?? []),
+              ),
+            ),
       stockOutQuantity,
     })
   }
 
-  return deps.invoices.save({ ...invoice, status: 'cancelled' })
+  return deps.invoices.save({ ...cancelledInvoice, status: 'cancelled' })
+}
+
+/** Cancels the receipts taken with the bill and returns the invoice after it. */
+async function cancelSaleReceipts(
+  deps: CancelSalesInvoiceDependencies,
+  invoice: SalesInvoiceRecord,
+): Promise<SalesInvoiceRecord> {
+  const payments = activeSalePayments(invoice.payments)
+  if (payments.length === 0) return invoice
+  const { bills, paymentVouchers } = deps
+  if (!bills || !paymentVouchers) {
+    throw new Error('Receipts are needed to cancel a paid sales invoice')
+  }
+  for (const payment of payments) {
+    await cancelPaymentVoucher(
+      { ...deps, bills, paymentVouchers },
+      { companyId: invoice.companyId, voucherId: payment.voucherId },
+    )
+  }
+  return (await deps.invoices.findById(invoice.id)) ?? invoice
 }

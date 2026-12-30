@@ -11,7 +11,7 @@ import {
 
 /** Header menu entries that are not in the sidebar. */
 const HEADER_MENUS = new Map<string, ReadonlyArray<string>>([
-  ['New bill', ['New sales invoice', 'New purchase bill', 'Record payment']],
+  ['New', ['Sale', 'Purchase', 'Payment in', 'Payment out']],
 ])
 
 function menuPathExists(group: string, item: string) {

@@ -39,6 +39,16 @@ import {
 import { Textarea } from '#/components/ui/textarea.tsx'
 import { toastActionError } from '#/features/app-shell/form-error.ts'
 import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
+import {
+  AccountField,
+  Field,
+  MoneyField,
+  amountProblem,
+  errorProps,
+  useCashBankAccounts,
+  useFormProblems,
+  useRefreshCashBank,
+} from '#/features/banking/components/cash-bank-form.tsx'
 import { formatIndianDate } from '#/features/documents/gst-invoice-format.ts'
 import {
   allocateOldestFirst,
@@ -46,11 +56,7 @@ import {
   summariseAllocation,
 } from '#/features/payments/allocation-plan.ts'
 import { formatInr } from '#/lib/format-inr.ts'
-import {
-  requirePositiveAmount,
-  requireSelection,
-  requireWorkspace,
-} from '#/lib/form-validation.ts'
+import { requireWorkspace } from '#/lib/form-validation.ts'
 import { useTRPC } from '#/integrations/trpc/react.ts'
 
 import type { AllocationDraft } from '#/features/payments/allocation-plan.ts'
@@ -63,6 +69,7 @@ export const MODE_LABELS: Record<PaymentVoucherMode, string> = {
   cash: 'Cash',
   bank: 'Bank transfer',
   upi: 'UPI',
+  card: 'Card',
   cheque: 'Cheque',
 }
 
@@ -82,6 +89,7 @@ export function PaymentVoucherSheet({
 }) {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
+  const refreshCashBank = useRefreshCashBank()
   const { companyId, ledgerBySystemKey, isReady } = useWorkspace()
   const enabled = Boolean(companyId && isReady && open)
 
@@ -101,11 +109,7 @@ export function PaymentVoucherSheet({
       enabled && companyId ? { companyId } : skipToken,
     ),
   )
-  const accountsQuery = useQuery(
-    trpc.accounting.listLedgerAccounts.queryOptions(
-      enabled && companyId ? { companyId } : skipToken,
-    ),
-  )
+  const accountsQuery = useCashBankAccounts(open)
   const invoicesQuery = useQuery(
     trpc.sales.list.queryOptions(
       enabled && companyId && partyId && kind === 'receipt'
@@ -145,13 +149,7 @@ export function PaymentVoucherSheet({
       ? party.partyType !== 'supplier'
       : party.partyType !== 'customer',
   )
-  const cashBankAccounts = (accountsQuery.data ?? []).filter(
-    (account) =>
-      account.accountType === 'asset' &&
-      (account.systemKey === null ||
-        account.systemKey === 'cash' ||
-        account.systemKey === 'bank'),
-  )
+  const accounts = accountsQuery.data ?? []
   const documentRows =
     kind === 'receipt'
       ? (invoicesQuery.data ?? [])
@@ -179,6 +177,15 @@ export function PaymentVoucherSheet({
     (kind === 'receipt' ? invoicesQuery.isLoading : billsQuery.isLoading)
   const summary = summariseAllocation(amount, draft)
 
+  const problems = useFormProblems({
+    'voucher-party':
+      !partyId && `Choose a ${kind === 'receipt' ? 'customer' : 'supplier'}`,
+    'voucher-amount':
+      amountProblem(amount, 'the amount') ??
+      (summary.overAllocated && 'Adjusted total is more than this amount'),
+    'voucher-account': mode !== 'cheque' && !accountId && 'Choose an account',
+  })
+
   const post = useMutation(trpc.payments.post.mutationOptions())
 
   function reset() {
@@ -190,46 +197,44 @@ export function PaymentVoucherSheet({
     setAmount('')
     setNarration('')
     setDraft({})
+    problems.reset()
   }
 
   function changeMode(next: PaymentVoucherMode) {
     setMode(next)
+    const wanted = next === 'cash' ? 'cash' : 'bank'
+    // Moving between UPI and bank transfer keeps the bank already chosen.
+    if (
+      accounts.find((row) => row.ledgerAccountId === accountId)?.type === wanted
+    )
+      return
     const fallback =
-      next === 'cash' ? ledgerBySystemKey.cash : ledgerBySystemKey.bank
+      accounts.find((row) => row.type === wanted)?.ledgerAccountId ??
+      ledgerBySystemKey[wanted]
     if (fallback) setAccountId(fallback)
   }
 
   async function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
     if (!requireWorkspace(companyId, isReady) || !companyId) return
-    const party = requireSelection(partyId, 'a party')
-    if (!party) return
-    const account = requireSelection(accountId, 'a cash or bank ledger')
-    if (!account) return
-    const value = requirePositiveAmount(amount, 'Amount')
-    if (!value) return
-    if (summary.overAllocated) {
-      toast.error('Adjusted total is more than the amount.')
-      return
-    }
+    if (post.isPending || !problems.validate()) return
 
     try {
       const voucher = await post.mutateAsync({
         companyId,
         kind,
-        partyId: party,
+        partyId,
         voucherDate,
         mode,
-        cashBankAccountId: account,
+        // A cheque waits in the Cheques list until it is deposited or cleared.
+        cashBankAccountId: mode === 'cheque' ? undefined : accountId,
         reference: mode === 'cash' ? '' : reference,
-        amount: value,
+        amount: amount.trim(),
         narration,
         allocations: draftToAllocations(draft),
       })
       await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: trpc.payments.list.pathKey(),
-        }),
+        refreshCashBank(),
         queryClient.invalidateQueries({
           queryKey: trpc.sales.list.pathKey(),
         }),
@@ -267,12 +272,14 @@ export function PaymentVoucherSheet({
         <form
           className="flex flex-1 flex-col gap-4 px-6"
           id="payment-voucher-form"
+          noValidate
           onSubmit={handleSubmit}
         >
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="voucher-party">
-              {kind === 'receipt' ? 'Customer' : 'Supplier'}
-            </Label>
+          <Field
+            error={problems.error('voucher-party')}
+            id="voucher-party"
+            label={kind === 'receipt' ? 'Customer' : 'Supplier'}
+          >
             <Select
               onValueChange={(value) => {
                 setPartyId(value)
@@ -280,7 +287,14 @@ export function PaymentVoucherSheet({
               }}
               value={partyId}
             >
-              <SelectTrigger className="w-full" id="voucher-party">
+              <SelectTrigger
+                className="w-full"
+                id="voucher-party"
+                {...errorProps(
+                  'voucher-party',
+                  problems.error('voucher-party'),
+                )}
+              >
                 <SelectValue placeholder="Select party" />
               </SelectTrigger>
               <SelectContent>
@@ -293,7 +307,7 @@ export function PaymentVoucherSheet({
                 </SelectGroup>
               </SelectContent>
             </Select>
-          </div>
+          </Field>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
@@ -305,17 +319,13 @@ export function PaymentVoucherSheet({
                 value={voucherDate}
               />
             </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="voucher-amount">Amount</Label>
-              <Input
-                className="font-mono tabular-nums"
-                id="voucher-amount"
-                inputMode="decimal"
-                onChange={(event) => setAmount(event.target.value)}
-                required
-                value={amount}
-              />
-            </div>
+            <MoneyField
+              error={problems.error('voucher-amount')}
+              id="voucher-amount"
+              label="Amount"
+              onValueChange={setAmount}
+              value={amount}
+            />
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="voucher-mode">Mode</Label>
               <Select
@@ -340,27 +350,24 @@ export function PaymentVoucherSheet({
                 </SelectContent>
               </Select>
             </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="voucher-account">
-                {mode === 'cash' ? 'Cash ledger' : 'Bank ledger'}
-              </Label>
-              <Select onValueChange={setAccountId} value={accountId}>
-                <SelectTrigger className="w-full" id="voucher-account">
-                  <SelectValue placeholder="Select ledger" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    {cashBankAccounts.map((account) => (
-                      <SelectItem key={account.id} value={account.id}>
-                        {account.name}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            </div>
+            {mode === 'cheque' ? null : (
+              <AccountField
+                accounts={accounts}
+                error={problems.error('voucher-account')}
+                id="voucher-account"
+                label={kind === 'receipt' ? 'Received in' : 'Paid from'}
+                onValueChange={setAccountId}
+                value={accountId}
+              />
+            )}
             {mode === 'cash' ? null : (
-              <div className="flex flex-col gap-1.5 sm:col-span-2">
+              <div
+                className={
+                  mode === 'cheque'
+                    ? 'flex flex-col gap-1.5'
+                    : 'flex flex-col gap-1.5 sm:col-span-2'
+                }
+              >
                 <Label htmlFor="voucher-reference">
                   {mode === 'cheque' ? 'Cheque no.' : 'UTR / reference no.'}
                 </Label>
@@ -484,7 +491,11 @@ export function PaymentVoucherSheet({
             form="payment-voucher-form"
             type="submit"
           >
-            {kind === 'receipt' ? 'Save receipt' : 'Save payment'}
+            {post.isPending
+              ? 'Saving…'
+              : kind === 'receipt'
+                ? 'Save receipt'
+                : 'Save payment'}
           </Button>
         </SheetFooter>
       </SheetContent>

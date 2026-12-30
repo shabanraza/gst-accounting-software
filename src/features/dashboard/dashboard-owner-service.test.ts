@@ -32,6 +32,14 @@ import type { PurchaseBillRecord } from '#/features/purchases/purchase-bill-serv
 class InMemoryExpenseRepository implements ExpenseRepository {
   constructor(private readonly rows: Array<ExpenseRecord> = []) {}
 
+  async lockById() {
+    return null
+  }
+
+  async markCancelled(expense: ExpenseRecord) {
+    return expense
+  }
+
   async create(expense: ExpenseRecord) {
     this.rows.push(expense)
     return expense
@@ -275,6 +283,10 @@ describe('getOwnerDashboardSnapshot', () => {
         expenseAccountId: 'expense-ledger',
         paymentAccountId: 'cash',
         ledgerEntryId: 'entry-exp',
+        expenseNumber: '',
+        items: [],
+        status: 'posted',
+        cancelLedgerEntryId: null,
         createdAt: new Date(),
       },
     ])
@@ -600,6 +612,10 @@ describe('getOwnerDashboardSnapshot', () => {
         expenseAccountId: 'expense-ledger',
         paymentAccountId: 'cash',
         ledgerEntryId: 'entry-exp',
+        expenseNumber: '',
+        items: [],
+        status: 'posted',
+        cancelLedgerEntryId: null,
         createdAt: new Date(),
       },
     ])
