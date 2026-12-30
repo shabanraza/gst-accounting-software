@@ -1,11 +1,35 @@
 import * as React from 'react'
 import { Link } from '@tanstack/react-router'
-import { skipToken, useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { EyeIcon, PlusIcon, PrinterIcon, TruckIcon } from 'lucide-react'
+import {
+  skipToken,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
+import {
+  BanIcon,
+  EyeIcon,
+  PencilIcon,
+  PlusIcon,
+  PrinterIcon,
+  TruckIcon,
+} from 'lucide-react'
+import { toast } from 'sonner'
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '#/components/ui/alert-dialog.tsx'
 import { Badge } from '#/components/ui/badge.tsx'
 import {
-  paymentStatusBadgeIntent,
+  invoiceStatusBadgeIntent,
   reverseChargeBadgeIntent,
 } from '#/lib/badge-intent.ts'
 import { Button } from '#/components/ui/button.tsx'
@@ -42,6 +66,7 @@ import { ActiveFilterChip } from '#/features/app-shell/components/active-filter-
 import { WorkspacePage } from '#/features/app-shell/components/workspace-page.tsx'
 import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
 import { resolveListFilter } from '#/features/app-shell/list-filter.ts'
+import { toastActionError } from '#/features/app-shell/form-error.ts'
 import { formatInr } from '#/lib/format-inr.ts'
 import { useTRPC } from '#/integrations/trpc/react.ts'
 
@@ -53,6 +78,7 @@ export function PurchasesPanel({
   onClearPartyFilter?: () => void
 }) {
   const trpc = useTRPC()
+  const queryClient = useQueryClient()
   const { companyId, isReady } = useWorkspace()
   const [query, setQuery] = React.useState('')
   const [filter, setFilter] = React.useState<
@@ -61,6 +87,10 @@ export function PurchasesPanel({
   const [previewTarget, setPreviewTarget] =
     React.useState<VoucherPreviewTarget | null>(null)
   const [previewOpen, setPreviewOpen] = React.useState(false)
+  const [cancelTarget, setCancelTarget] = React.useState<{
+    id: string
+    supplierBillNumber: string
+  } | null>(null)
 
   const partiesQuery = useQuery(
     trpc.parties.list.queryOptions(
@@ -84,6 +114,7 @@ export function PurchasesPanel({
             limit: VOUCHER_LIST_PAGE_SIZE,
             partyId: partyFilter.id,
             paymentStatus: filter === 'all' ? undefined : filter,
+            includeCancelled: filter === 'all',
             search: query.trim() || undefined,
           }
         : skipToken,
@@ -97,6 +128,21 @@ export function PurchasesPanel({
       },
     ),
   )
+  const cancelBill = useMutation({
+    ...trpc.purchases.cancelBill.mutationOptions(),
+    onSuccess: (bill) => {
+      void queryClient.invalidateQueries({
+        queryKey: trpc.purchases.pathKey(),
+      })
+      void queryClient.invalidateQueries({
+        queryKey: trpc.inventory.pathKey(),
+      })
+      toast.success(`Purchase bill ${bill.supplierBillNumber} cancelled.`)
+    },
+    onError: (error) => {
+      toastActionError(error, 'Failed to cancel bill')
+    },
+  })
   const partyName = React.useMemo(() => {
     const map = new Map(
       (partiesQuery.data ?? []).map((party) => [party.id, party.name]),
@@ -224,9 +270,14 @@ export function PurchasesPanel({
                     </TableCell>
                     <TableCell>
                       <Badge
-                        variant={paymentStatusBadgeIntent(row.paymentStatus)}
+                        variant={invoiceStatusBadgeIntent({
+                          cancelled: row.status === 'cancelled',
+                          paymentStatus: row.paymentStatus,
+                        })}
                       >
-                        {row.paymentStatus}
+                        {row.status === 'cancelled'
+                          ? 'Cancelled'
+                          : row.paymentStatus}
                       </Badge>
                     </TableCell>
                     <TableCell>
@@ -259,6 +310,47 @@ export function PurchasesPanel({
                           </TooltipTrigger>
                           <TooltipContent>Print</TooltipContent>
                         </Tooltip>
+                        {row.status === 'cancelled' ||
+                        row.outstandingAmount !== row.totalAmount ? null : (
+                          <>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button asChild size="icon-sm" variant="ghost">
+                                  <Link
+                                    search={{ edit: row.id }}
+                                    to="/app/purchases/new"
+                                  >
+                                    <PencilIcon />
+                                    <span className="sr-only">Edit bill</span>
+                                  </Link>
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent>Edit</TooltipContent>
+                            </Tooltip>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                  disabled={cancelBill.isPending}
+                                  onClick={() =>
+                                    setCancelTarget({
+                                      id: row.id,
+                                      supplierBillNumber:
+                                        row.supplierBillNumber,
+                                    })
+                                  }
+                                  size="icon-sm"
+                                  type="button"
+                                  variant="ghost"
+                                >
+                                  <BanIcon />
+                                  <span className="sr-only">Cancel bill</span>
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent>Cancel</TooltipContent>
+                            </Tooltip>
+                          </>
+                        )}
                       </div>
                     </TableCell>
                   </TableRow>
@@ -286,6 +378,37 @@ export function PurchasesPanel({
         open={previewOpen}
         target={previewTarget}
       />
+
+      <AlertDialog
+        onOpenChange={(open) => {
+          if (!open) setCancelTarget(null)
+        }}
+        open={cancelTarget !== null}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Cancel bill {cancelTarget?.supplierBillNumber}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Stock and account balances will be reversed. This can't be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep bill</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (cancelTarget && companyId) {
+                  cancelBill.mutate({ companyId, id: cancelTarget.id })
+                }
+                setCancelTarget(null)
+              }}
+            >
+              Cancel bill
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </WorkspacePage>
   )
 }

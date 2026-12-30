@@ -7,29 +7,28 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  /* Rich Ledger / Editorial hybrid: neutral near-black chrome on a warm paper
-     canvas (hue 95) plus the five-color semantic system (money-in emerald,
-     money-out rose, gst violet, inventory amber, banking/info sky). With no
-     chromatic primary competing, the semantic tokens are the only color on
-     screen. Chrome values are explicit — there is no brand hue variable, so a
-     token can never silently resolve against the wrong palette. See DESIGN.md. */
-  /* The canvas is a warm paper tone (L 0.968) while --card stays pure white, so a
+  /* Navy chrome (hue 262) on a cool light canvas, plus the semantic system
+     (money-in emerald, money-out blue, gst violet, inventory amber,
+     banking/info sky). Red is kept for losses, overdue and errors. Chrome
+     values are explicit: there is no brand hue variable, so a token can never
+     silently resolve against the wrong palette. See DESIGN.md. */
+  /* The canvas is a cool light tone (L 0.977) while --card stays pure white, so a
      card reads as a raised surface without needing a hairline border around it. */
-  --workspace: oklch(0.968 0.009 95);
-  --background: oklch(0.968 0.009 95);
-  --foreground: oklch(0.22 0.008 95);
+  --workspace: oklch(0.977 0.006 262);
+  --background: oklch(0.977 0.006 262);
+  --foreground: oklch(0.21 0.035 262);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.22 0.008 95);
+  --card-foreground: oklch(0.21 0.035 262);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.22 0.008 95);
-  --primary: oklch(0.24 0.012 95);
-  --primary-foreground: oklch(0.98 0.004 95);
-  --secondary: oklch(0.948 0.008 95);
-  --secondary-foreground: oklch(0.3 0.01 95);
-  --muted: oklch(0.94 0.008 95);
-  --muted-foreground: oklch(0.5 0.01 95);
-  --accent: oklch(0.935 0.01 95);
-  --accent-foreground: oklch(0.28 0.01 95);
+  --popover-foreground: oklch(0.21 0.035 262);
+  --primary: oklch(0.32 0.105 262);
+  --primary-foreground: oklch(0.985 0.004 262);
+  --secondary: oklch(0.95 0.012 262);
+  --secondary-foreground: oklch(0.32 0.105 262);
+  --muted: oklch(0.95 0.009 262);
+  --muted-foreground: oklch(0.49 0.03 262);
+  --accent: oklch(0.935 0.02 262);
+  --accent-foreground: oklch(0.28 0.09 262);
   --destructive: oklch(0.577 0.245 27.325);
   --destructive-foreground: oklch(0.985 0 0);
   --success: oklch(0.596 0.145 163.225);
@@ -41,15 +40,14 @@
   --gst: oklch(0.541 0.281 293.009);
   --gst-foreground: oklch(0.977 0.014 308.299);
   --money-in: oklch(0.596 0.145 163.225);
-  /* Darkened from L=0.586: the lighter rose cleared 4.5:1 on white but only
-     reached 3.98:1 as `text-money-out` on a `bg-money-out/15` badge. */
-  --money-out: oklch(0.54 0.24 17.585);
+  /* Navy, not red: red is kept for losses, overdue and errors. */
+  --money-out: oklch(0.42 0.14 262);
   --inventory: oklch(0.666 0.179 58.318);
   --banking: oklch(0.588 0.158 241.966);
   --banking-foreground: oklch(0.977 0.013 236.62);
-  --border: oklch(0.89 0.008 95);
-  --input: oklch(0.89 0.008 95);
-  --ring: oklch(0.45 0.012 95);
+  --border: oklch(0.895 0.013 262);
+  --input: oklch(0.88 0.016 262);
+  --ring: oklch(0.5 0.13 262);
   /* Chart series map 1:1 onto the semantic palette so a trend line always
      carries the same meaning as its badge/icon elsewhere in the product. */
   --chart-1: var(--money-in);
@@ -69,45 +67,48 @@
      three inputs below. `--elevation-edge` is the dark-mode answer to shadows
      being invisible on dark surfaces and stays transparent in light mode. */
   --elevation-edge: transparent;
-  --elevation-key: oklch(0.22 0.012 95 / 10%);
-  --elevation-ambient: oklch(0.22 0.012 95 / 9%);
+  --elevation-key: oklch(0.25 0.07 262 / 10%);
+  --elevation-ambient: oklch(0.25 0.07 262 / 9%);
   --elevation-1:
     0 0 0 1px var(--elevation-edge), 0 1px 2px -1px var(--elevation-key),
     0 4px 12px -6px var(--elevation-ambient);
   --elevation-2:
     0 0 0 1px var(--elevation-edge), 0 2px 6px -2px var(--elevation-key),
     0 16px 32px -14px var(--elevation-ambient);
-  --shell-canvas: oklch(0.953 0.014 95);
-  --sidebar: oklch(0.953 0.014 95);
-  --sidebar-foreground: oklch(0.4 0.01 95);
-  --sidebar-primary: oklch(0.24 0.012 95);
-  --sidebar-primary-foreground: oklch(0.98 0.004 95);
-  --sidebar-accent: oklch(0.915 0.01 95);
-  --sidebar-accent-foreground: oklch(0.24 0.012 95);
-  --sidebar-border: oklch(0.888 0.008 95);
-  --sidebar-ring: oklch(0.45 0.012 95);
-  --sidebar-active: oklch(0.898 0.012 95);
-  --sidebar-active-foreground: oklch(0.2 0.012 95);
+  /* Tint behind public page headers; the app shell itself is navy. */
+  --hero-canvas: oklch(0.94 0.022 262);
+  --hero-glow: oklch(0.93 0.035 262);
+  --shell-canvas: oklch(0.27 0.085 262);
+  --sidebar: oklch(0.27 0.085 262);
+  --sidebar-foreground: oklch(0.9 0.02 262);
+  --sidebar-primary: oklch(0.985 0.004 262);
+  --sidebar-primary-foreground: oklch(0.32 0.105 262);
+  --sidebar-accent: oklch(0.335 0.09 262);
+  --sidebar-accent-foreground: oklch(0.985 0.004 262);
+  --sidebar-border: oklch(1 0 0 / 14%);
+  --sidebar-ring: oklch(0.75 0.08 262);
+  --sidebar-active: oklch(0.4 0.105 262);
+  --sidebar-active-foreground: oklch(0.99 0.003 262);
 }
 
 .dark {
   /* --card sits above --background here, which is what keeps borderless cards
      readable in dark mode where a drop shadow does almost nothing. */
-  --workspace: oklch(0.2 0.004 95);
-  --background: oklch(0.2 0.004 95);
-  --foreground: oklch(0.95 0.004 95);
-  --card: oklch(0.235 0.005 95);
-  --card-foreground: oklch(0.95 0.004 95);
-  --popover: oklch(0.235 0.005 95);
-  --popover-foreground: oklch(0.95 0.004 95);
-  --primary: oklch(0.93 0.005 95);
-  --primary-foreground: oklch(0.2 0.006 95);
-  --secondary: oklch(0.28 0.005 95);
-  --secondary-foreground: oklch(0.95 0.004 95);
-  --muted: oklch(0.28 0.005 95);
-  --muted-foreground: oklch(0.72 0.006 95);
-  --accent: oklch(0.3 0.006 95);
-  --accent-foreground: oklch(0.95 0.004 95);
+  --workspace: oklch(0.2 0.022 262);
+  --background: oklch(0.2 0.022 262);
+  --foreground: oklch(0.95 0.008 262);
+  --card: oklch(0.24 0.027 262);
+  --card-foreground: oklch(0.95 0.008 262);
+  --popover: oklch(0.24 0.027 262);
+  --popover-foreground: oklch(0.95 0.008 262);
+  --primary: oklch(0.8 0.09 262);
+  --primary-foreground: oklch(0.21 0.06 262);
+  --secondary: oklch(0.29 0.032 262);
+  --secondary-foreground: oklch(0.95 0.008 262);
+  --muted: oklch(0.285 0.028 262);
+  --muted-foreground: oklch(0.73 0.02 262);
+  --accent: oklch(0.315 0.04 262);
+  --accent-foreground: oklch(0.95 0.008 262);
   --destructive: oklch(0.704 0.191 22.216);
   --destructive-foreground: oklch(0.985 0 0);
   --success: oklch(0.696 0.17 162.48);
@@ -119,13 +120,13 @@
   --gst: oklch(0.702 0.183 293.541);
   --gst-foreground: oklch(0.432 0.232 292.759);
   --money-in: oklch(0.696 0.17 162.48);
-  --money-out: oklch(0.712 0.194 13.428);
+  --money-out: oklch(0.8 0.09 268);
   --inventory: oklch(0.769 0.188 70.08);
   --banking: oklch(0.685 0.169 237.323);
   --banking-foreground: oklch(0.392 0.09 240.876);
   --border: oklch(1 0 0 / 12%);
   --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.7 0.006 95);
+  --ring: oklch(0.7 0.1 262);
   /* Dark: a drop shadow alone barely registers, so the card keeps a faint
      top-light edge and a deeper cast shadow. */
   --elevation-edge: oklch(1 0 0 / 8%);
@@ -136,17 +137,19 @@
   --chart-3: var(--gst);
   --chart-4: var(--inventory);
   --chart-5: var(--banking);
-  --shell-canvas: oklch(0.15 0.004 95);
-  --sidebar: oklch(0.15 0.004 95);
-  --sidebar-foreground: oklch(0.8 0.006 95);
-  --sidebar-primary: oklch(0.93 0.005 95);
-  --sidebar-primary-foreground: oklch(0.2 0.006 95);
-  --sidebar-accent: oklch(0.225 0.005 95);
-  --sidebar-accent-foreground: oklch(0.96 0.004 95);
+  --hero-canvas: oklch(0.16 0.035 262);
+  --hero-glow: oklch(0.28 0.06 262);
+  --shell-canvas: oklch(0.16 0.035 262);
+  --sidebar: oklch(0.16 0.035 262);
+  --sidebar-foreground: oklch(0.82 0.02 262);
+  --sidebar-primary: oklch(0.8 0.09 262);
+  --sidebar-primary-foreground: oklch(0.21 0.06 262);
+  --sidebar-accent: oklch(0.235 0.045 262);
+  --sidebar-accent-foreground: oklch(0.97 0.006 262);
   --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.7 0.006 95);
-  --sidebar-active: oklch(0.275 0.006 95);
-  --sidebar-active-foreground: oklch(0.97 0.004 95);
+  --sidebar-ring: oklch(0.7 0.1 262);
+  --sidebar-active: oklch(0.3 0.07 262);
+  --sidebar-active-foreground: oklch(0.98 0.004 262);
 }
 
 @theme inline {
@@ -205,6 +208,7 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --color-hero-canvas: var(--hero-canvas);
   --color-shell-canvas: var(--shell-canvas);
   --color-workspace: var(--workspace);
   /* Figures and codes. Inter's zero is plain, with no dot or slash inside. */

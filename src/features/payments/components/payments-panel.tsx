@@ -62,17 +62,19 @@ import {
 type CancelTarget = { id: string; voucherNumber: string }
 
 export function PaymentsPanel({
-  initialMode,
+  mode,
+  onModeChange,
+  createOpen,
+  onCreateOpenChange,
 }: {
-  initialMode?: 'receipts' | 'payments'
+  mode: 'receipts' | 'payments'
+  onModeChange: (mode: 'receipts' | 'payments') => void
+  createOpen: boolean
+  onCreateOpenChange: (open: boolean) => void
 }) {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
   const { companyId, isReady } = useWorkspace()
-  const [mode, setMode] = React.useState<'receipts' | 'payments'>(
-    initialMode ?? 'receipts',
-  )
-  const [sheetOpen, setSheetOpen] = React.useState(false)
   const [cancelTarget, setCancelTarget] = React.useState<CancelTarget | null>(
     null,
   )
@@ -184,7 +186,7 @@ export function PaymentsPanel({
   return (
     <WorkspacePage
       actions={
-        <Button onClick={() => setSheetOpen(true)}>
+        <Button onClick={() => onCreateOpenChange(true)}>
           <PlusIcon data-icon="inline-start" />
           {mode === 'receipts' ? 'New receipt' : 'New payment'}
         </Button>
@@ -193,7 +195,9 @@ export function PaymentsPanel({
       title="Receipts & payments"
     >
       <Tabs
-        onValueChange={(value) => setMode(value as 'receipts' | 'payments')}
+        onValueChange={(value) =>
+          onModeChange(value as 'receipts' | 'payments')
+        }
         value={mode}
       >
         <ScrollableTabsList>
@@ -402,8 +406,8 @@ export function PaymentsPanel({
       <PaymentVoucherSheet
         key={kind}
         kind={kind}
-        onOpenChange={setSheetOpen}
-        open={sheetOpen}
+        onOpenChange={onCreateOpenChange}
+        open={createOpen}
       />
 
       <AlertDialog

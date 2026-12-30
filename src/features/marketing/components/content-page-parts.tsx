@@ -30,7 +30,7 @@ export function PageHero(props: {
     <section className="relative overflow-hidden" data-ui="chrome" id="top">
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,oklch(0.94_0.02_95),transparent_55%),linear-gradient(180deg,var(--shell-canvas),var(--background)_70%)] dark:bg-[linear-gradient(180deg,var(--shell-canvas),var(--background)_70%)]"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,var(--hero-glow),transparent_55%),linear-gradient(180deg,var(--hero-canvas),var(--background)_70%)] dark:bg-[linear-gradient(180deg,var(--hero-canvas),var(--background)_70%)]"
       />
       <div className="relative mx-auto flex max-w-6xl flex-col gap-4 px-4 pt-12 pb-8 md:pt-16">
         <nav aria-label="Breadcrumb">

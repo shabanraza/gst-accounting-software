@@ -91,6 +91,7 @@ export async function postPurchaseReturn(
   if (
     !bill ||
     bill.companyId !== input.companyId ||
+    bill.status === 'cancelled' ||
     bill.supplierId !== input.supplierId
   ) {
     throw new InvalidReturnError('Purchase bill not found')

@@ -183,7 +183,7 @@ export function ActivityCard({
                   value: snapshot.today.netCashFlow,
                   toneClassName:
                     Number(snapshot.today.netCashFlow) < 0
-                      ? 'text-money-out'
+                      ? 'text-destructive'
                       : 'text-money-in',
                 },
               ]}

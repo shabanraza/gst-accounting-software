@@ -252,6 +252,29 @@ describe('IMEI through the books', () => {
     expect(await statuses()).toEqual({ [A]: 'in_stock', [C]: 'in_stock' })
   })
 
+  test('past prices skip cancelled invoices and other companies', async () => {
+    const { api, item, buy, sell, customer, supplier } = await seed()
+    await buy([{ imei1: A }, { imei1: C }])
+    const cancelled = await sell([{ imei1: A }])
+    await sell([{ imei1: A }], cancelled.id)
+    const query = { companyId, itemId: item.id }
+
+    const sales = await api.sales.itemPrices({
+      ...query,
+      partyId: customer.id,
+    })
+    expect(sales.party.map((price) => price.number)).toEqual(['INV-2'])
+    expect(sales.others).toEqual([])
+
+    const purchases = await api.purchases.itemPrices(query)
+    expect(purchases.others).toMatchObject([
+      { number: 'B-1', partyId: supplier.id, partyName: 'Test supplier' },
+    ])
+    await expect(
+      api.sales.itemPrices({ ...query, companyId: crypto.randomUUID() }),
+    ).rejects.toThrow()
+  })
+
   test('a sales return puts the handset back; a purchase return removes it', async () => {
     const { api, buy, sell, statuses, line, customer, supplier, account } =
       await seed()

@@ -2,17 +2,33 @@ import { z } from 'zod'
 import { imeisSchema } from '#/features/inventory/imei.ts'
 import { amountSchema } from '#/lib/amount-schema.ts'
 
+import {
+  itemPricesInputSchema,
+  loadItemPrices,
+} from '#/features/accounting/item-price-history.ts'
 import { ensureSystemLedger } from '#/features/accounting/chart-of-accounts.ts'
 import { recordDocumentEvent } from '#/features/audit/audit-service.ts'
 import { recordPurchaseSummary } from '#/features/dashboard/dashboard-summary-service.ts'
 import { postPurchaseBill } from '#/features/purchases/purchase-bill-service.ts'
+import {
+  BillNotCancellableError,
+  cancelPurchaseBill,
+} from '#/features/purchases/purchase-bill-cancel-service.ts'
 import { capabilityProcedure } from '#/integrations/trpc/company-procedures.ts'
 import { TRPCError } from '@trpc/server'
 
 import type { TRPCRouterRecord } from '@trpc/server'
 import type { LedgerAccountRepository } from '#/features/accounting/chart-of-accounts.ts'
-import type { PostingTransaction } from '#/features/accounting/posting-transaction.ts'
-import type { PurchaseBillRepository } from '#/features/purchases/purchase-bill-service.ts'
+import type { GrnRecord } from '#/features/purchases/grn-service.ts'
+import type {
+  PostingRepositories,
+  PostingTransaction,
+} from '#/features/accounting/posting-transaction.ts'
+import type {
+  PostPurchaseBillInput,
+  PurchaseBillRecord,
+  PurchaseBillRepository,
+} from '#/features/purchases/purchase-bill-service.ts'
 
 const lineSchema = z.object({
   itemId: z.string().uuid(),
@@ -45,6 +61,8 @@ const postPurchaseBillInputSchema = z.object({
   supplierStateCode: optionalStateCodeSchema,
   placeOfSupply: optionalStateCodeSchema,
   supplierBillNumber: z.string().min(1),
+  /** Set when editing: this bill is cancelled and the new one replaces it. */
+  replacesBillId: z.string().uuid().optional(),
   billDate: z.string().min(1),
   dueDate: z.string().optional(),
   taxMode: z.enum(['exclusive', 'inclusive']).optional(),
@@ -76,6 +94,7 @@ const listPurchasesInputSchema = z.object({
   endDate: z.string().optional(),
   partyId: z.string().uuid().optional(),
   paymentStatus: z.enum(['Paid', 'Part paid', 'Pending']).optional(),
+  includeCancelled: z.boolean().optional(),
   search: z.string().optional(),
   limit: z.number().int().min(1).max(500).optional(),
   cursor: z.string().optional(),
@@ -86,12 +105,75 @@ const getPurchaseBillInputSchema = z.object({
   id: z.string().uuid(),
 })
 
+function recordBillEvent(
+  tx: PostingRepositories,
+  bill: PurchaseBillRecord,
+  event: 'posted' | 'cancelled',
+  actorUserId: string,
+) {
+  return recordDocumentEvent(tx.audit, {
+    companyId: bill.companyId,
+    actorUserId,
+    action: `purchase_bill.${event}`,
+    entityType: 'purchase_bill',
+    entityId: bill.id,
+    documentNumber: bill.supplierBillNumber,
+    amount: bill.totalAmount,
+  })
+}
+
+async function postBillWithEffects(
+  tx: PostingRepositories,
+  input: PostPurchaseBillInput,
+  actorUserId: string,
+) {
+  const bill = await postPurchaseBill(tx, input)
+  await recordPurchaseSummary(tx.dashboard, {
+    companyId: bill.companyId,
+    summaryDate: bill.billDate,
+    purchaseAmount: bill.totalAmount,
+    payableAmount: bill.outstandingAmount,
+    stockInQuantity: bill.lines
+      .reduce((sum, line) => sum + Number(line.quantity), 0)
+      .toFixed(0),
+  })
+  await recordBillEvent(tx, bill, 'posted', actorUserId)
+  return bill
+}
+
 export const createPurchasesRouter = (
   bills: PurchaseBillRepository,
   transaction: PostingTransaction,
   ledgers: LedgerAccountRepository,
-) =>
-  ({
+  grns?: {
+    listByCompanyId: (
+      companyId: string,
+    ) => Promise<Array<Pick<GrnRecord, 'grnNumber' | 'convertedToBillId'>>>
+  },
+) => {
+  /** The accounts a cancellation posts to, once nothing outside blocks it. */
+  async function prepareCancellation(companyId: string, billId: string) {
+    const receipt = (await grns?.listByCompanyId(companyId))?.find(
+      (grn) => grn.convertedToBillId === billId,
+    )
+    if (receipt) {
+      throw new BillNotCancellableError(
+        `This bill was made from goods receipt ${receipt.grnNumber}. Record a purchase return instead.`,
+      )
+    }
+    return {
+      companyId,
+      billId,
+      purchaseAccountId: (
+        await ensureSystemLedger(ledgers, companyId, 'purchase')
+      ).id,
+      stockAccountId: (
+        await ensureSystemLedger(ledgers, companyId, 'stock_in_hand')
+      ).id,
+    }
+  }
+
+  return {
     list: capabilityProcedure('view')
       .input(listPurchasesInputSchema)
       .query(({ input }) => {
@@ -101,6 +183,7 @@ export const createPurchasesRouter = (
           endDate: input.endDate,
           partyId: input.partyId,
           paymentStatus: input.paymentStatus,
+          includeCancelled: input.includeCancelled,
           search: input.search,
           limit: input.limit,
           cursor: input.cursor,
@@ -115,6 +198,16 @@ export const createPurchasesRouter = (
         }
         return bill
       }),
+    itemPrices: capabilityProcedure('view')
+      .input(itemPricesInputSchema)
+      .query(({ input }) =>
+        loadItemPrices(
+          async (companyId, query) =>
+            (await bills.listItemPrices?.(companyId, query)) ?? [],
+          input.companyId,
+          input,
+        ),
+      ),
     postBill: capabilityProcedure('post_purchase')
       .input(postPurchaseBillInputSchema)
       .mutation(async ({ ctx, input }) => {
@@ -136,33 +229,42 @@ export const createPurchasesRouter = (
             ).id
           : undefined
 
+        const posting = { ...input, reverseChargeAccountId }
+        const { replacesBillId } = input
+        if (!replacesBillId) {
+          return transaction((tx) =>
+            postBillWithEffects(tx, posting, ctx.userId),
+          )
+        }
+
+        // Editing is cancel and reissue, in one transaction, so a failure
+        // leaves the original bill as it was.
+        const cancellation = await prepareCancellation(
+          input.companyId,
+          replacesBillId,
+        )
         return transaction(async (tx) => {
-          const bill = await postPurchaseBill(tx, {
-            ...input,
-            reverseChargeAccountId,
-          })
-          const stockInQuantity = bill.lines
-            .reduce((sum, line) => sum + Number(line.quantity), 0)
-            .toFixed(0)
-
-          await recordPurchaseSummary(tx.dashboard, {
-            companyId: bill.companyId,
-            summaryDate: bill.billDate,
-            purchaseAmount: bill.totalAmount,
-            payableAmount: bill.outstandingAmount,
-            stockInQuantity,
-          })
-          await recordDocumentEvent(tx.audit, {
-            companyId: bill.companyId,
-            actorUserId: ctx.userId,
-            action: 'purchase_bill.posted',
-            entityType: 'purchase_bill',
-            entityId: bill.id,
-            documentNumber: bill.supplierBillNumber,
-            amount: bill.totalAmount,
-          })
-
-          return bill
+          const { cancelled, replacement } = await cancelPurchaseBill(
+            tx,
+            cancellation,
+            () => postBillWithEffects(tx, posting, ctx.userId),
+          )
+          await recordBillEvent(tx, cancelled, 'cancelled', ctx.userId)
+          return replacement as PurchaseBillRecord
         })
       }),
-  }) satisfies TRPCRouterRecord
+    cancelBill: capabilityProcedure('post_purchase')
+      .input(getPurchaseBillInputSchema)
+      .mutation(async ({ ctx, input }) => {
+        const cancellation = await prepareCancellation(
+          input.companyId,
+          input.id,
+        )
+        return transaction(async (tx) => {
+          const { cancelled } = await cancelPurchaseBill(tx, cancellation)
+          await recordBillEvent(tx, cancelled, 'cancelled', ctx.userId)
+          return cancelled
+        })
+      }),
+  } satisfies TRPCRouterRecord
+}

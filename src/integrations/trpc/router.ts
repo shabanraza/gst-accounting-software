@@ -138,6 +138,7 @@ export const trpcRouter = createTRPCRouter({
     purchaseBillRepository,
     postingTransaction,
     ledgerAccountRepository,
+    grnRepository,
   ),
   purchaseOrders: createPurchaseOrdersRouter(purchaseOrderRepository),
   purchaseGrns: createGrnRouter(

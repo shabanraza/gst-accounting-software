@@ -70,8 +70,11 @@ import {
   uqcForUnit,
 } from '#/features/app-shell/data/india-masters.ts'
 import { isExportSupply } from '#/features/gst/export-supply.ts'
+import { ItemPricesPopover } from '#/features/accounting/components/item-prices-popover.tsx'
+import { rateFromPrice } from '#/features/accounting/item-price-history.ts'
 import { formatInr } from '#/lib/format-inr.ts'
 import {
+  exactDiscountPercent,
   addScannedItem,
   lineAwaitingImei,
   computeVoucherLine,
@@ -131,6 +134,8 @@ type SalesVoucherProps = {
   sourceDocumentId?: string
   /** A sales invoice to cancel and reissue with the changes made here. */
   editInvoiceId?: string
+  /** A purchase bill to replace with the changes made here. */
+  editBillId?: string
   sourceGrnId?: string
   gstr2bPrefill?: {
     supplierGstin?: string
@@ -213,6 +218,7 @@ function VoucherEntryForm({
   mode,
   sourceDocumentId,
   editInvoiceId,
+  editBillId,
   sourceGrnId,
   gstr2bPrefill,
   onCreateAnother,
@@ -263,7 +269,10 @@ function VoucherEntryForm({
     // Another counter may have bought or sold one since the last bill.
     staleTime: 0,
   })
-  const handsets = handsetsQuery.data ?? []
+  // The handsets of a bill being edited are entered afresh with it.
+  const handsets = (handsetsQuery.data ?? []).filter(
+    (unit) => !editBillId || unit.purchaseBillId !== editBillId,
+  )
 
   const [series, setSeries] = React.useState<string>(seriesOptions[0])
   const [voucherNoPreview, setVoucherNoPreview] = React.useState('Auto')
@@ -469,41 +478,56 @@ function VoucherEntryForm({
     ),
     enabled: isSales && Boolean(editInvoiceId) && !prefillApplied,
   })
+  const editBillQuery = useQuery({
+    ...trpc.purchases.getById.queryOptions(
+      companyId && editBillId ? { companyId, id: editBillId } : skipToken,
+    ),
+    enabled: !isSales && Boolean(editBillId),
+  })
   const replacedInvoice = editQuery.data
+  const replacedBill = editBillQuery.data
 
   React.useEffect(() => {
-    if (prefillApplied || !replacedInvoice || items.length === 0) return
+    const replaced = replacedInvoice ?? replacedBill
+    if (prefillApplied || !replaced || items.length === 0) return
 
-    const invoice = replacedInvoice
     const itemById = new Map(items.map((item) => [item.id, item]))
-    const exported = isExportSupply(invoice.placeOfSupply)
-    const invoiceSeries = salesSeriesChoices.find((entry) =>
-      invoice.invoiceNumber.startsWith(`${entry}-`),
-    )
+    const exported =
+      'customerId' in replaced && isExportSupply(replaced.placeOfSupply)
 
-    setPartyId(invoice.customerId)
-    setRegion(invoice.placeOfSupply === companyState ? 'local' : 'central')
-    setPlaceOfSupply(invoice.placeOfSupply)
-    if (invoiceSeries) setSeries(invoiceSeries)
-    setVoucherDate(invoice.invoiceDate)
-    setPaymentMode(invoice.paymentMode)
-    setTaxMode(invoice.taxMode)
-    setDueDate(invoice.dueDate)
-    setPoReference(invoice.poReference)
-    setTransportMode(invoice.transportMode)
-    setVehicleNo(invoice.vehicleNo)
-    setLrNumber(invoice.lrNumber)
-    setChallanRef(invoice.challanRef)
-    setNarration(invoice.narration)
-    setFreight(invoice.freight)
-    setPacking(invoice.packing)
+    if ('customerId' in replaced) {
+      const invoiceSeries = salesSeriesChoices.find((entry) =>
+        replaced.invoiceNumber.startsWith(`${entry}-`),
+      )
+      if (invoiceSeries) setSeries(invoiceSeries)
+      setPartyId(replaced.customerId)
+      setVoucherDate(replaced.invoiceDate)
+      setPaymentMode(replaced.paymentMode)
+    } else {
+      setPartyId(replaced.supplierId)
+      setVoucherDate(replaced.billDate)
+      setSupplierBillNo(replaced.supplierBillNumber)
+      setReverseCharge(replaced.reverseCharge)
+    }
+    setRegion(replaced.placeOfSupply === companyState ? 'local' : 'central')
+    setPlaceOfSupply(replaced.placeOfSupply)
+    setTaxMode(replaced.taxMode)
+    setDueDate(replaced.dueDate)
+    setPoReference(replaced.poReference)
+    setTransportMode(replaced.transportMode)
+    setVehicleNo(replaced.vehicleNo)
+    setLrNumber(replaced.lrNumber)
+    setChallanRef(replaced.challanRef)
+    setNarration(replaced.narration)
+    setFreight(replaced.freight)
+    setPacking(replaced.packing)
     setRoundOffMode('manual')
-    setRoundOffInput(invoice.roundOff)
+    setRoundOffInput(replaced.roundOff)
     setBillDiscountMode('amount')
-    setBillDiscountInput(invoice.billDiscount)
-    if (invoice.godownName) setGodown(invoice.godownName)
+    setBillDiscountInput(replaced.billDiscount)
+    if (replaced.godownName) setGodown(replaced.godownName)
     setLines([
-      ...invoice.lines.map((line) => {
+      ...replaced.lines.map((line) => {
         const item = itemById.get(line.itemId)
         return {
           key: crypto.randomUUID(),
@@ -517,8 +541,7 @@ function VoucherEntryForm({
           uqc: uqcForUnit(line.unit),
           quantity: line.quantity,
           rate: line.rate,
-          // Stored as "0.00"; the narrow cell shows "0".
-          discountPercent: String(Number(line.discountPercent)),
+          discountPercent: exactDiscountPercent(line),
           godownName: line.godownName ?? godown,
           imeis: line.imeis ?? [],
         }
@@ -526,7 +549,14 @@ function VoucherEntryForm({
       emptyVoucherLine(godown),
     ])
     setPrefillApplied(true)
-  }, [replacedInvoice, items, companyState, godown, prefillApplied])
+  }, [
+    replacedInvoice,
+    replacedBill,
+    items,
+    companyState,
+    godown,
+    prefillApplied,
+  ])
 
   const grnDraftQuery = useQuery({
     ...trpc.purchaseGrns.buildBillDraft.queryOptions(
@@ -1171,6 +1201,10 @@ function VoucherEntryForm({
         setPreviewOpen(true)
         void askForProductUpdates()
       } else {
+        if (editBillId && !prefillApplied) {
+          reportSaveError('The bill to edit has not loaded yet.')
+          return
+        }
         const gstPartyState = partyStateForRegion(
           region,
           resolvedPlaceOfSupply,
@@ -1184,6 +1218,10 @@ function VoucherEntryForm({
           )
           return
         }
+        // The agreed due date stands unless the supplier or date changed.
+        const keepsDueDate =
+          replacedBill?.supplierId === party.id &&
+          replacedBill.billDate === voucherDate
         const bill = await postPurchase.mutateAsync({
           companyId,
           companyStateCode,
@@ -1198,7 +1236,10 @@ function VoucherEntryForm({
           placeOfSupply: resolvedPlaceOfSupply,
           supplierBillNumber: supplierBillNo.trim(),
           billDate: voucherDate,
-          dueDate: dueDateFromTerms(voucherDate, party.paymentTermsDays),
+          dueDate: keepsDueDate
+            ? replacedBill.dueDate
+            : dueDateFromTerms(voucherDate, party.paymentTermsDays),
+          replacesBillId: editBillId,
           poReference,
           transportMode,
           vehicleNo,
@@ -1318,7 +1359,9 @@ function VoucherEntryForm({
       title={
         editInvoiceId
           ? 'Edit sales invoice'
-          : isSales
+          : editBillId
+            ? 'Edit purchase bill'
+            : isSales
             ? 'New sales invoice'
             : 'New purchase bill'
       }
@@ -1331,7 +1374,7 @@ function VoucherEntryForm({
         ref={formRef}
       >
         <div className="flex flex-col gap-4">
-          <section className="flex flex-col gap-4">
+          <section className="flex flex-col gap-4 rounded-lg bg-card p-4 shadow-(--elevation-1)">
             {isSales ? (
               <div className="grid gap-4 lg:grid-cols-[minmax(0,16rem)_1fr] lg:items-start">
                 <div className="flex min-w-0 flex-col gap-1.5 self-start">
@@ -1954,7 +1997,7 @@ function VoucherEntryForm({
               </Badge>
             ) : null}
             <div
-              className="overflow-x-auto rounded-md border border-border"
+              className="overflow-x-auto rounded-md border border-border bg-card"
               data-voucher-grid
             >
               <Table
@@ -2024,6 +2067,25 @@ function VoucherEntryForm({
                               IMEI {line.imeis?.length ?? 0} of{' '}
                               {line.quantity || 0}
                             </Button>
+                          ) : null}
+                          {line.itemId && companyId ? (
+                            <ItemPricesPopover
+                              companyId={companyId}
+                              itemId={line.itemId}
+                              kind={isSales ? 'sales' : 'purchases'}
+                              onPick={(price) =>
+                                updateLine(line.key, {
+                                  rate: rateFromPrice(
+                                    price,
+                                    taxMode,
+                                    line.gstRate,
+                                  ),
+                                  discountPercent: price.discountPercent,
+                                })
+                              }
+                              partyId={partyId}
+                              unit={line.unit}
+                            />
                           ) : null}
                           {line.hsnCode ? (
                             <span className="truncate px-2 font-mono text-[10px] text-muted-foreground">
@@ -2164,7 +2226,7 @@ function VoucherEntryForm({
             </div>
           </section>
 
-          <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_17rem] lg:items-start">
+          <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start">
             <Collapsible
               className="group/collapsible min-w-0"
               defaultOpen={false}
@@ -2208,7 +2270,7 @@ function VoucherEntryForm({
               </CollapsibleContent>
             </Collapsible>
 
-            <div className="flex flex-col gap-2 text-sm sm:ml-auto sm:max-w-sm sm:w-full">
+            <div className="flex flex-col gap-2 rounded-lg bg-card p-4 text-sm shadow-(--elevation-1) sm:ml-auto sm:w-full sm:max-w-sm">
               <div className="flex flex-col gap-0.5">
                 <h2 className="text-sm font-medium">
                   {showsGst ? 'GST summary' : 'Bill summary'}
@@ -2378,7 +2440,7 @@ function VoucherEntryForm({
         </div>
 
         <div
-          className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] backdrop-blur supports-[backdrop-filter]:bg-background/80 print:hidden md:left-[var(--sidebar-width)] md:transition-[left] md:duration-200 md:ease-linear group-has-data-[state=collapsed]/sidebar-wrapper:md:left-[var(--sidebar-width-icon)]"
+          className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] backdrop-blur supports-[backdrop-filter]:bg-background/80 print:hidden md:right-2 md:left-[var(--sidebar-width)] md:transition-[left] md:duration-200 md:ease-linear group-has-data-[state=collapsed]/sidebar-wrapper:md:left-[var(--sidebar-width-icon)]"
           data-ui="chrome"
         >
           <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-end sm:gap-4">

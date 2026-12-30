@@ -1,4 +1,8 @@
 import { z } from 'zod'
+import {
+  itemPricesInputSchema,
+  loadItemPrices,
+} from '#/features/accounting/item-price-history.ts'
 import { imeisSchema } from '#/features/inventory/imei.ts'
 import { amountSchema } from '#/lib/amount-schema.ts'
 
@@ -386,6 +390,16 @@ export const createSalesRouter = (
         }
         return invoice
       }),
+    itemPrices: capabilityProcedure('view')
+      .input(itemPricesInputSchema)
+      .query(({ input }) =>
+        loadItemPrices(
+          async (companyId, query) =>
+            (await invoices.listItemPrices?.(companyId, query)) ?? [],
+          input.companyId,
+          input,
+        ),
+      ),
     listSeries: capabilityProcedure('view')
       .input(z.object({ companyId: z.string().uuid() }))
       .query(({ input }) =>

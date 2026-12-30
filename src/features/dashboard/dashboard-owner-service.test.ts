@@ -97,6 +97,7 @@ function baseBill(
     financialYearStart: '2026-04-01',
     supplierId: 'party-2',
     supplierBillNumber: 'PB-1',
+    status: 'posted',
     billDate: '2026-07-14',
     dueDate: '2026-07-14',
     placeOfSupply: '24',

@@ -37,6 +37,7 @@ import {
   SidebarHeader,
   SidebarInset,
   SidebarMenu,
+  SidebarMenuAction,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarMenuSub,
@@ -57,6 +58,7 @@ import type {
   AppNavItem,
   AppNavSection,
 } from '#/features/app-shell/data/app-shell-nav.ts'
+import type { Capability } from '#/features/companies/membership-service.ts'
 import { CommandPalette } from '#/features/app-shell/components/command-palette.tsx'
 import { useTheme } from '#/features/app-shell/use-theme.ts'
 import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
@@ -94,7 +96,9 @@ function NavItemButton({
 function CollapsibleNavGroup({
   group,
   pathname,
+  capabilities,
 }: {
+  capabilities: Array<Capability>
   group: Extract<AppNavSection, { kind: 'group' }>
   pathname: string
 }) {
@@ -132,6 +136,7 @@ function CollapsibleNavGroup({
                 <SidebarMenuSubItem key={item.path}>
                   <SidebarMenuSubButton
                     asChild
+                    className={item.create && 'pr-7'}
                     isActive={isAppNavPathActive(pathname, item.path)}
                   >
                     <Link
@@ -142,6 +147,19 @@ function CollapsibleNavGroup({
                       <span>{item.label}</span>
                     </Link>
                   </SidebarMenuSubButton>
+                  {item.create &&
+                  capabilities.includes(item.create.capability) ? (
+                    <SidebarMenuAction asChild>
+                      <Link
+                        aria-label={item.create.label}
+                        search={item.create.search}
+                        title={item.create.label}
+                        to={item.create.to}
+                      >
+                        <PlusIcon />
+                      </Link>
+                    </SidebarMenuAction>
+                  ) : null}
                 </SidebarMenuSubItem>
               )
             })}
@@ -279,6 +297,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       />
                     ) : (
                       <CollapsibleNavGroup
+                        capabilities={capabilities}
                         group={section}
                         key={section.label}
                         pathname={pathname}
@@ -297,7 +316,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <DropdownMenuTrigger asChild>
                     <SidebarMenuButton size="lg" tooltip="User menu">
                       <Avatar className="size-8 rounded-lg">
-                        <AvatarFallback className="rounded-lg">
+                        <AvatarFallback className="rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
                           {userInitials}
                         </AvatarFallback>
                       </Avatar>

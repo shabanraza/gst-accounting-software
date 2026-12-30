@@ -5,6 +5,7 @@ import { PaymentsPanel } from '#/features/payments/components/payments-panel.tsx
 
 const searchSchema = z.object({
   mode: z.enum(['receipts', 'payments']).optional().catch(undefined),
+  new: z.boolean().optional().catch(undefined),
 })
 
 export const Route = createFileRoute('/app/payments')({
@@ -13,7 +14,21 @@ export const Route = createFileRoute('/app/payments')({
 })
 
 function PaymentsRoute() {
-  const { mode } = Route.useSearch()
-  // Keyed so a quick action from another tab switches the open tab.
-  return <PaymentsPanel initialMode={mode} key={mode ?? 'receipts'} />
+  const { mode, new: createOpen = false } = Route.useSearch()
+  const navigate = Route.useNavigate()
+  return (
+    <PaymentsPanel
+      createOpen={createOpen}
+      mode={mode ?? 'receipts'}
+      onCreateOpenChange={(open) =>
+        void navigate({
+          replace: true,
+          search: { mode, new: open || undefined },
+        })
+      }
+      onModeChange={(next) =>
+        void navigate({ replace: true, search: { mode: next } })
+      }
+    />
+  )
 }

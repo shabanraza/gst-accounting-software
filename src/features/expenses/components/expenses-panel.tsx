@@ -62,11 +62,16 @@ import {
 } from '#/lib/form-validation.ts'
 import { useTRPC } from '#/integrations/trpc/react.ts'
 
-export function ExpensesPanel() {
+export function ExpensesPanel({
+  createOpen,
+  onCreateOpenChange,
+}: {
+  createOpen: boolean
+  onCreateOpenChange: (open: boolean) => void
+}) {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
   const { companyId, company, ledgerBySystemKey, isReady } = useWorkspace()
-  const [open, setOpen] = React.useState(false)
   const [narration, setNarration] = React.useState('')
   const [amount, setAmount] = React.useState('')
   const [expenseDate, setExpenseDate] = React.useState(
@@ -154,7 +159,7 @@ export function ExpensesPanel() {
       await queryClient.invalidateQueries({
         queryKey: trpc.expenses.list.queryKey({ companyId }),
       })
-      setOpen(false)
+      onCreateOpenChange(false)
       setNarration('')
       setAmount('')
       setGstRate('0.00')
@@ -171,7 +176,7 @@ export function ExpensesPanel() {
   return (
     <WorkspacePage
       actions={
-        <Dialog onOpenChange={setOpen} open={open}>
+        <Dialog onOpenChange={onCreateOpenChange} open={createOpen}>
           <DialogTrigger asChild>
             <Button>
               <PlusIcon data-icon="inline-start" />

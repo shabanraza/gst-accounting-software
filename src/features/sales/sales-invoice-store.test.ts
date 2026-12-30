@@ -34,3 +34,31 @@ describe('document row locks', () => {
     expect(queries[0]).toMatch(/from "purchase_bills".* for update$/)
   })
 })
+
+describe('past prices of an item', () => {
+  const query = { itemId: crypto.randomUUID(), limit: 5 }
+
+  test('sales prices stay in the company and skip cancelled invoices', async () => {
+    const { database, queries } = recordingDatabase()
+    await new DrizzleSalesInvoiceRepository(database).listItemPrices(
+      crypto.randomUUID(),
+      { ...query, partyId: crypto.randomUUID() },
+    )
+    expect(queries[0]).toContain('"sales_invoices"."company_id" = ')
+    expect(queries[0]).toContain('"sales_invoices"."customer_id" = ')
+    expect(queries[0]).toContain('"sales_invoices"."status" <> ')
+    expect(queries[0]).toContain(
+      'order by "sales_invoices"."invoice_date" desc',
+    )
+  })
+
+  test('purchase prices stay in the company', async () => {
+    const { database, queries } = recordingDatabase()
+    await new DrizzlePurchaseBillRepository(database).listItemPrices(
+      crypto.randomUUID(),
+      { ...query, exceptPartyId: crypto.randomUUID() },
+    )
+    expect(queries[0]).toContain('"purchase_bills"."company_id" = ')
+    expect(queries[0]).toContain('"purchase_bills"."supplier_id" <> ')
+  })
+})

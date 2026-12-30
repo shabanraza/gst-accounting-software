@@ -4,6 +4,10 @@ import {
   sellHandsets,
 } from '#/features/inventory/item-unit-service.ts'
 import type {
+  ItemPriceQuery,
+  ItemPriceRecord,
+} from '#/features/accounting/item-price-history.ts'
+import type {
   ImeiPair,
   ItemUnitRepository,
 } from '#/features/inventory/item-unit-service.ts'
@@ -156,6 +160,11 @@ export interface SalesInvoiceRepository {
     companyId: string,
     ids: Array<string>,
   ) => Promise<Array<SalesInvoiceRecord>>
+  /** The newest prices of one item, cancelled documents left out. */
+  listItemPrices?: (
+    companyId: string,
+    query: ItemPriceQuery,
+  ) => Promise<Array<ItemPriceRecord>>
   sumOutstandingByCustomer?: (
     companyId: string,
     customerId: string,

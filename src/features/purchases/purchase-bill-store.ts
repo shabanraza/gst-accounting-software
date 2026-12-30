@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, lte } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, lte, ne } from 'drizzle-orm'
 
 import { getDb } from '#/db/client.ts'
 import * as schema from '#/db/schema.ts'
@@ -11,6 +11,11 @@ import {
 } from '#/lib/list-query.ts'
 import type { ListQueryOptions } from '#/lib/list-query.ts'
 
+import { collectItemPrices } from '#/features/accounting/item-price-history.ts'
+import type {
+  ItemPriceQuery,
+  ItemPriceRecord,
+} from '#/features/accounting/item-price-history.ts'
 import type { AppDatabase } from '#/db/client.ts'
 import type { TaxMode } from '#/features/accounting/voucher-math.ts'
 import type {
@@ -33,6 +38,7 @@ export class InMemoryPurchaseBillRepository implements PurchaseBillRepository {
           bill.companyId === input.companyId &&
           bill.supplierId === input.supplierId &&
           bill.supplierBillNumber === input.supplierBillNumber &&
+          bill.status !== 'cancelled' &&
           bill.financialYearStart === input.financialYearStart,
       ) ?? null
     )
@@ -74,9 +80,30 @@ export class InMemoryPurchaseBillRepository implements PurchaseBillRepository {
     }
   }
 
+  async listItemPrices(companyId: string, query: ItemPriceQuery) {
+    return collectItemPrices(
+      this.bills
+        .filter(
+          (bill) => bill.companyId === companyId && bill.status !== 'cancelled',
+        )
+        .map((bill) => ({
+          ...bill,
+          number: bill.supplierBillNumber,
+          date: bill.billDate,
+          partyId: bill.supplierId,
+          partyName: bill.partyNameSnapshot,
+        })),
+      query,
+    )
+  }
+
   async listByCompanyId(companyId: string, options?: ListQueryOptions) {
     return applyInMemoryListFilters(
-      this.bills.filter((bill) => bill.companyId === companyId),
+      this.bills.filter(
+        (bill) =>
+          bill.companyId === companyId &&
+          (options?.includeCancelled || bill.status !== 'cancelled'),
+      ),
       options,
       (bill) => bill.billDate,
       (bill) => bill.supplierId,
@@ -105,6 +132,7 @@ function mapRowsToPurchaseBillRecord(
     dueDate: bill.dueDate,
     placeOfSupply: bill.placeOfSupply || '',
     reverseCharge: bill.reverseCharge,
+    status: bill.status as PurchaseBillRecord['status'],
     paymentStatus: bill.paymentStatus as PurchaseBillRecord['paymentStatus'],
     taxMode: bill.taxMode as TaxMode,
     narration: bill.narration || '',
@@ -169,6 +197,7 @@ export class DrizzlePurchaseBillRepository implements PurchaseBillRepository {
           eq(schema.purchaseBills.supplierId, input.supplierId),
           eq(schema.purchaseBills.supplierBillNumber, input.supplierBillNumber),
           eq(schema.purchaseBills.financialYearStart, input.financialYearStart),
+          ne(schema.purchaseBills.status, 'cancelled'),
         ),
       )
       .limit(1)
@@ -198,6 +227,7 @@ export class DrizzlePurchaseBillRepository implements PurchaseBillRepository {
         dueDate: bill.dueDate,
         placeOfSupply: bill.placeOfSupply,
         reverseCharge: bill.reverseCharge,
+        status: bill.status,
         paymentStatus: bill.paymentStatus,
         taxMode: bill.taxMode,
         narration: bill.narration,
@@ -287,6 +317,7 @@ export class DrizzlePurchaseBillRepository implements PurchaseBillRepository {
     await this.database
       .update(schema.purchaseBills)
       .set({
+        status: bill.status,
         paymentStatus: bill.paymentStatus,
         outstandingAmount: bill.outstandingAmount,
       })
@@ -311,8 +342,55 @@ export class DrizzlePurchaseBillRepository implements PurchaseBillRepository {
       )
   }
 
+  async listItemPrices(
+    companyId: string,
+    query: ItemPriceQuery,
+  ): Promise<Array<ItemPriceRecord>> {
+    const rows = await this.database
+      .select({
+        id: schema.purchaseBillLines.id,
+        number: schema.purchaseBills.supplierBillNumber,
+        date: schema.purchaseBills.billDate,
+        partyId: schema.purchaseBills.supplierId,
+        partyName: schema.purchaseBills.partyNameSnapshot,
+        quantity: schema.purchaseBillLines.quantity,
+        unit: schema.purchaseBillLines.unit,
+        rate: schema.purchaseBillLines.rate,
+        gstRate: schema.purchaseBillLines.gstRate,
+        discountPercent: schema.purchaseBillLines.discountPercent,
+        taxMode: schema.purchaseBills.taxMode,
+      })
+      .from(schema.purchaseBillLines)
+      .innerJoin(
+        schema.purchaseBills,
+        eq(schema.purchaseBillLines.purchaseBillId, schema.purchaseBills.id),
+      )
+      .where(
+        and(
+          eq(schema.purchaseBills.companyId, companyId),
+          ne(schema.purchaseBills.status, 'cancelled'),
+          eq(schema.purchaseBillLines.itemId, query.itemId),
+          query.partyId
+            ? eq(schema.purchaseBills.supplierId, query.partyId)
+            : undefined,
+          query.exceptPartyId
+            ? ne(schema.purchaseBills.supplierId, query.exceptPartyId)
+            : undefined,
+        ),
+      )
+      .orderBy(
+        desc(schema.purchaseBills.billDate),
+        desc(schema.purchaseBills.createdAt),
+      )
+      .limit(query.limit)
+    return rows.map((row) => ({ ...row, taxMode: row.taxMode as TaxMode }))
+  }
+
   async listByCompanyId(companyId: string, options?: ListQueryOptions) {
     const conditions = [eq(schema.purchaseBills.companyId, companyId)]
+    if (!options?.includeCancelled) {
+      conditions.push(ne(schema.purchaseBills.status, 'cancelled'))
+    }
     if (options?.partyId) {
       conditions.push(eq(schema.purchaseBills.supplierId, options.partyId))
     }

@@ -1,6 +1,10 @@
 import { DomainError } from '#/lib/domain-error.ts'
 import { registerHandsets } from '#/features/inventory/item-unit-service.ts'
 import type {
+  ItemPriceQuery,
+  ItemPriceRecord,
+} from '#/features/accounting/item-price-history.ts'
+import type {
   ImeiPair,
   ItemUnitRepository,
 } from '#/features/inventory/item-unit-service.ts'
@@ -111,6 +115,7 @@ export type PurchaseBillRecord = {
   dueDate: string
   placeOfSupply: string
   reverseCharge: boolean
+  status: 'posted' | 'cancelled'
   paymentStatus: 'Paid' | 'Part paid' | 'Pending'
   taxMode: TaxMode
   narration: string
@@ -134,6 +139,7 @@ export type PurchaseBillRecord = {
 } & InvoicePartySnapshot
 
 export interface PurchaseBillRepository {
+  /** The live bill with this number; a cancelled one frees its number. */
   findBySupplierBillNumber: (input: {
     companyId: string
     supplierId: string
@@ -151,10 +157,16 @@ export interface PurchaseBillRepository {
     lineId: string,
     imeis: Array<{ imei1: string; imei2?: string }>,
   ) => Promise<void>
+  /** Leaves cancelled bills out unless `includeCancelled` asks for them. */
   listByCompanyId: (
     companyId: string,
     options?: ListQueryOptions,
   ) => Promise<Array<PurchaseBillRecord>>
+  /** The newest prices of one item, cancelled documents left out. */
+  listItemPrices?: (
+    companyId: string,
+    query: ItemPriceQuery,
+  ) => Promise<Array<ItemPriceRecord>>
 }
 
 export type PurchaseBillDependencies = {
@@ -473,6 +485,7 @@ export async function postPurchaseBill(
     dueDate: input.dueDate?.trim() || input.billDate,
     placeOfSupply: input.placeOfSupply ?? input.companyStateCode,
     reverseCharge,
+    status: 'posted',
     paymentStatus: 'Pending',
     taxMode,
     narration: input.narration?.trim() || '',

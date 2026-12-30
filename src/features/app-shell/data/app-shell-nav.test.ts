@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'vitest'
 
-import { appNav, filterAppNav } from '#/features/app-shell/data/app-shell-nav.ts'
+import {
+  appNav,
+  filterAppNav,
+  navCreateActions,
+} from '#/features/app-shell/data/app-shell-nav.ts'
 import type { AppNavSection } from '#/features/app-shell/data/app-shell-nav.ts'
 
 /** Every icon in the sidebar, labelled by where it is rendered. */
@@ -56,8 +60,41 @@ describe('Ask AI entry', () => {
     })
     expect(
       filterAppNav(appNav, ['post_sales']).some(
-        (section) => section.kind === 'link' && section.path === '/app/assistant',
+        (section) =>
+          section.kind === 'link' && section.path === '/app/assistant',
       ),
     ).toBe(false)
+  })
+})
+
+describe('new entry shortcuts', () => {
+  const labels = (capabilities: Parameters<typeof navCreateActions>[0]) =>
+    navCreateActions(capabilities).map((action) => action.label)
+
+  test('an owner can start every everyday entry from the menu', () => {
+    expect(
+      labels([
+        'post_sales',
+        'post_purchase',
+        'post_payment',
+        'post_voucher',
+        'manage_inventory',
+        'manage_masters',
+      ]),
+    ).toEqual([
+      'New sales invoice',
+      'New purchase bill',
+      'New receipt',
+      'New expense',
+      'New item',
+      'New party',
+    ])
+  })
+
+  test('a member only sees what their role may save', () => {
+    expect(labels(['post_sales', 'post_payment', 'view'])).toEqual([
+      'New sales invoice',
+      'New receipt',
+    ])
   })
 })

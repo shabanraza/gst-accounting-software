@@ -38,6 +38,8 @@ export interface ItemUnitRepository {
     from: ItemUnitStatus,
     to: { status: ItemUnitStatus; salesInvoiceId: string | null },
   ) => Promise<number>
+  /** Deletes handsets still in stock; returns how many were deleted. */
+  removeInStock: (companyId: string, ids: Array<string>) => Promise<number>
   /** Changes the numbers of a handset still in stock; returns how many changed. */
   renumber: (
     companyId: string,
@@ -409,4 +411,30 @@ export async function releaseSoldHandsets(
     'sold',
     { status: 'in_stock', salesInvoiceId: null },
   )
+}
+
+/** A cancelled purchase bill takes its handsets off the books. */
+export async function removeBoughtHandsets(
+  units: ItemUnitRepository | undefined,
+  companyId: string,
+  purchaseBillId: string,
+) {
+  if (!units) return
+  const bought = (await units.listByCompanyId(companyId)).filter(
+    (unit) => unit.purchaseBillId === purchaseBillId,
+  )
+  const gone = bought.find((unit) => unit.status !== 'in_stock')
+  if (gone) {
+    throw new ImeiError(
+      `IMEI ${gone.imei1} is already sold, so this bill cannot be changed.`,
+    )
+  }
+  if (bought.length === 0) return
+  const removed = await units.removeInStock(
+    companyId,
+    bought.map((unit) => unit.id),
+  )
+  if (removed !== bought.length) {
+    throw new ImeiError('A handset from this bill was just used elsewhere.')
+  }
 }

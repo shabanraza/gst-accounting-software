@@ -56,7 +56,13 @@ const handsetStatusLabel = {
   returned: 'Returned to supplier',
 }
 
-export function ItemsPanel() {
+export function ItemsPanel({
+  createOpen,
+  onCreateOpenChange,
+}: {
+  createOpen: boolean
+  onCreateOpenChange: (open: boolean) => void
+}) {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
   const { companyId, error: workspaceError } = useWorkspace()
@@ -134,6 +140,8 @@ export function ItemsPanel() {
             </Link>
           </Button>
           <CreateItemDialog
+            onOpenChange={onCreateOpenChange}
+            open={createOpen}
             trigger={
               <Button>
                 <PlusIcon data-icon="inline-start" />
@@ -183,7 +191,8 @@ export function ItemsPanel() {
           {handset ? (
             <dl className="grid gap-1 px-4 pb-3 text-sm tabular-nums">
               <div>
-                IMEI {[handset.imei1, handset.imei2].filter(Boolean).join(' / ')}
+                IMEI{' '}
+                {[handset.imei1, handset.imei2].filter(Boolean).join(' / ')}
                 {' · '}
                 {handsetStatusLabel[handset.status]}
                 {handset.status === 'in_stock' ? (
@@ -205,8 +214,8 @@ export function ItemsPanel() {
               ) : null}
               {handset.invoiceNumber ? (
                 <div>
-                  Sold on invoice {handset.invoiceNumber}, {handset.invoiceDate},
-                  to {handset.customerName}
+                  Sold on invoice {handset.invoiceNumber}, {handset.invoiceDate}
+                  , to {handset.customerName}
                 </div>
               ) : null}
             </dl>
@@ -267,8 +276,12 @@ export function ItemsPanel() {
                       <Badge variant="secondary">{item.gstRate}%</Badge>
                     </TableCell>
                     <TableCell>{item.baseUnit}</TableCell>
-                    <TableCell className="text-right">{formatInr(item.purchaseRate)}</TableCell>
-                    <TableCell className="text-right">{formatInr(item.saleRate)}</TableCell>
+                    <TableCell className="text-right">
+                      {formatInr(item.purchaseRate)}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {formatInr(item.saleRate)}
+                    </TableCell>
                     <TableCell>
                       <Badge
                         variant={itemTrackingBadgeIntent(item.tracksInventory)}

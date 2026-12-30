@@ -36,7 +36,7 @@ export function LandingHero() {
     <section className="relative overflow-hidden" id="top">
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,oklch(0.94_0.02_95),transparent_60%),linear-gradient(180deg,var(--shell-canvas),var(--background)_75%)]"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,var(--hero-glow),transparent_60%),linear-gradient(180deg,var(--hero-canvas),var(--background)_75%)]"
       />
       <div className="relative mx-auto flex max-w-6xl flex-col items-center gap-10 px-4 pt-14 pb-16 md:pt-20 md:pb-24">
         <div className="flex max-w-3xl flex-col items-center gap-6 text-center">

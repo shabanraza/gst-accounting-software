@@ -12,6 +12,7 @@ function makeBill(): PurchaseBillRecord {
     financialYearStart: '2026-04-01',
     supplierId: 'party-1',
     supplierBillNumber: 'SUP-1001',
+    status: 'posted',
     billDate: '2026-07-11',
     dueDate: '2026-07-26',
     placeOfSupply: '24',
