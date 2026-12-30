@@ -32,9 +32,17 @@ export type RecordStockMovementInput = {
    * at the moving average.
    */
   value?: string
+  /**
+   * Lets a sale take the item below zero; the units short are costed at this
+   * rate. Not stored.
+   */
+  shortageRate?: string
 }
 
-export type StockMovementRecord = RecordStockMovementInput & {
+export type StockMovementRecord = Omit<
+  RecordStockMovementInput,
+  'shortageRate'
+> & {
   id: string
   direction: StockMovementDirection
   godownName: string | null
@@ -160,17 +168,37 @@ function stockValue(value: string): Decimal {
   return new Decimal(value)
 }
 
+/**
+ * Cost of a sale that takes more than is in stock: what is on hand leaves at
+ * its value, the rest at `shortageRate`. The balance value goes negative by
+ * the same amount and the next purchase settles it.
+ */
+function valueWithShortage(
+  moved: Decimal,
+  balanceQuantity: Decimal,
+  balanceValue: Decimal,
+  shortageRate: string,
+): Decimal {
+  const onHand = Decimal.max(balanceQuantity, 0)
+  const onHandValue = onHand.gt(0) ? Decimal.max(balanceValue, 0) : new Decimal(0)
+  return onHandValue
+    .plus(moved.minus(onHand).times(shortageRate || '0'))
+    .toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
+}
+
 /** Value that `moved` units carry at the balance's moving average. */
 function valueAtAverage(
   moved: Decimal,
   balanceQuantity: Decimal,
   balanceValue: Decimal,
 ): Decimal {
-  if (balanceQuantity.lte(0)) {
+  // Oversold units and their cost are both negative, so the average still holds.
+  const oversold = balanceQuantity.lt(0) && balanceValue.lt(0)
+  if (!oversold && (balanceQuantity.lte(0) || balanceValue.lte(0))) {
     return new Decimal(0)
   }
 
-  if (moved.gte(balanceQuantity)) {
+  if (!oversold && moved.gte(balanceQuantity)) {
     return balanceValue
   }
 
@@ -208,7 +236,8 @@ function applyMovement(
       ? currentBalance.plus(movementQuantity)
       : currentBalance.minus(movementQuantity)
 
-  if (nextBalance.isNegative()) {
+  const runsShort = direction === 'out' && nextBalance.isNegative()
+  if (runsShort && input.shortageRate === undefined) {
     throw new InsufficientStockError(
       input.itemName ?? `item ${input.itemId}`,
       normalizeQuantity(movementQuantity),
@@ -219,13 +248,24 @@ function applyMovement(
   const movementValue =
     direction === 'in' && input.value !== undefined
       ? stockValue(input.value)
-      : valueAtAverage(movementQuantity, currentBalance, currentValue)
+      : runsShort
+        ? valueWithShortage(
+            movementQuantity,
+            currentBalance,
+            currentValue,
+            input.shortageRate ?? '0',
+          )
+        : valueAtAverage(movementQuantity, currentBalance, currentValue)
   const nextValue =
     direction === 'in'
       ? currentValue.plus(movementValue)
       : currentValue.minus(movementValue)
 
-  const { itemName: _itemName, ...movementInput } = input
+  const {
+    itemName: _itemName,
+    shortageRate: _shortageRate,
+    ...movementInput
+  } = input
   const movement: StockMovementRecord = {
     ...movementInput,
     id: crypto.randomUUID(),

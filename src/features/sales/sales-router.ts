@@ -5,6 +5,15 @@ import {
 } from '#/features/accounting/item-price-history.ts'
 import { imeisSchema } from '#/features/inventory/imei.ts'
 import { amountSchema } from '#/lib/amount-schema.ts'
+import { postPaymentVoucher } from '#/features/payments/payment-voucher-service.ts'
+import {
+  SALE_PAYMENT_MODES,
+  activeSalePayments,
+  resolveSalePayments,
+} from '#/features/sales/sale-payments.ts'
+import type { SalePaymentRecord } from '#/features/sales/sale-payments.ts'
+import type { LedgerAccountRepository } from '#/features/accounting/chart-of-accounts.ts'
+import type { FinancialYearRepository } from '#/features/companies/financial-year-service.ts'
 
 import { recordDocumentEvent } from '#/features/audit/audit-service.ts'
 import { recordSalesSummary } from '#/features/dashboard/dashboard-summary-service.ts'
@@ -19,6 +28,7 @@ import {
   parseSeries,
 } from '#/features/sales/invoice-number.ts'
 import { salesSeriesOptions } from '#/features/app-shell/data/india-masters.ts'
+import { suppliedQuantity } from '#/features/documents/bill-line-extras.ts'
 import { nextDocumentNumber } from '#/features/documents/document-sequence-service.ts'
 import {
   ShareSecretMissingError,
@@ -81,6 +91,18 @@ const lineSchema = z.object({
   discountPercent: z.string().optional(),
   godownName: z.string().nullable().optional(),
   imeis: imeisSchema,
+  note: z.string().max(500).optional(),
+  freeQuantity: z.string().max(20).optional(),
+})
+
+const salePaymentSchema = z.object({
+  mode: z.enum(SALE_PAYMENT_MODES),
+  amount: z
+    .string()
+    .trim()
+    .regex(/^\d+(\.\d{1,2})?$/, 'Enter a valid amount'),
+  reference: z.string().trim().max(80).optional(),
+  accountId: z.string().uuid().optional(),
 })
 
 const optionalStateCodeSchema = z.preprocess(
@@ -107,6 +129,7 @@ const postSalesInvoiceInputSchema = z.object({
   series: z.string().min(1).optional(),
   invoiceDate: z.string().min(1),
   paymentMode: z.enum(['credit', 'cash']),
+  payments: z.array(salePaymentSchema).max(10).optional(),
   taxMode: z.enum(['exclusive', 'inclusive']).optional(),
   narration: z.string().optional(),
   freight: amountSchema,
@@ -120,6 +143,10 @@ const postSalesInvoiceInputSchema = z.object({
   vehicleNo: z.string().optional(),
   lrNumber: z.string().optional(),
   challanRef: z.string().optional(),
+  terms: z.string().max(2000).optional(),
+  partyPhone: z.string().max(40).optional(),
+  billingAddress: z.string().max(500).optional(),
+  shippingAddress: z.string().max(500).optional(),
   salesAccountId: z.string().uuid(),
   outputGstAccountId: z.string().uuid(),
   receivableAccountId: z.string().uuid(),
@@ -136,6 +163,7 @@ const listSalesInputSchema = z.object({
   endDate: z.string().optional(),
   partyId: z.string().uuid().optional(),
   paymentStatus: z.enum(['Paid', 'Part paid', 'Pending']).optional(),
+  dueBefore: z.string().optional(),
   search: z.string().optional(),
   limit: z.number().int().min(1).max(500).optional(),
   cursor: z.string().optional(),
@@ -291,6 +319,86 @@ export type PostSalesInvoiceRequest = Omit<
   series?: string
 }
 
+/** What posting a receipt with the invoice needs beyond the transaction. */
+export type SaleReceiptDependencies = {
+  ledgers: LedgerAccountRepository
+  financialYears: Pick<FinancialYearRepository, 'listByCompanyId'>
+}
+
+/**
+ * Posts one receipt for each payment taken with the invoice, adjusted against
+ * it, and keeps the list on the invoice.
+ */
+async function postSaleReceipts(
+  tx: PostingRepositories,
+  receipts: SaleReceiptDependencies,
+  invoice: SalesInvoiceRecord,
+  input: PostSalesInvoiceRequest,
+  actorUserId: string,
+): Promise<SalesInvoiceRecord> {
+  const { applied } = resolveSalePayments(
+    invoice.totalAmount,
+    input.payments ?? [],
+  )
+  if (invoice.paymentMode === 'cash' || applied.length === 0) return invoice
+
+  // The same two lists serve every payment on the bill.
+  const [accounts, years] = await Promise.all([
+    receipts.ledgers.listByCompanyId(invoice.companyId),
+    receipts.financialYears.listByCompanyId(invoice.companyId),
+  ])
+  const deps = {
+    ...tx,
+    ledgers: {
+      listByCompanyId: async () => accounts,
+      createMany: receipts.ledgers.createMany.bind(receipts.ledgers),
+      rename: receipts.ledgers.rename.bind(receipts.ledgers),
+    },
+    financialYears: { listByCompanyId: async () => years },
+  }
+  const bankAccountId = accounts.find((row) => row.systemKey === 'bank')?.id
+  const payments: Array<SalePaymentRecord> = []
+  for (const payment of applied) {
+    const accountId =
+      payment.accountId ??
+      (payment.mode === 'cash' ? input.cashAccountId : bankAccountId)
+    if (!accountId) {
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: 'Bank ledger is missing',
+      })
+    }
+    const voucher = await postPaymentVoucher(deps, {
+      companyId: invoice.companyId,
+      kind: 'receipt',
+      partyId: invoice.customerId,
+      voucherDate: invoice.invoiceDate,
+      mode: payment.mode,
+      cashBankAccountId: accountId,
+      reference: payment.reference,
+      amount: payment.amount,
+      allocations: [{ documentId: invoice.id, amount: payment.amount }],
+    })
+    await recordDocumentEvent(tx.audit, {
+      companyId: invoice.companyId,
+      actorUserId,
+      action: 'receipt.posted',
+      entityType: 'receipt',
+      entityId: voucher.id,
+      documentNumber: voucher.voucherNumber,
+      amount: voucher.amount,
+    })
+    payments.push({
+      ...payment,
+      accountId,
+      voucherId: voucher.id,
+      voucherNumber: voucher.voucherNumber,
+    })
+  }
+  const settled = (await tx.invoices.findById(invoice.id)) ?? invoice
+  return tx.invoices.save({ ...settled, payments })
+}
+
 /**
  * Numbers and posts a sales invoice with its dashboard summary and audit
  * event. Call it inside a posting transaction.
@@ -299,16 +407,23 @@ export async function postSalesInvoiceWithEffects(
   tx: PostingRepositories,
   input: PostSalesInvoiceRequest,
   actorUserId: string,
+  receipts?: SaleReceiptDependencies,
 ) {
   const invoiceNumber = input.invoiceNumber
     ? await resolveTypedInvoiceNumber(tx, input.companyId, input.invoiceNumber)
     : await allocateInvoiceNumber(tx, input)
-  const invoice = await postSalesInvoice(tx, {
+  const posted = await postSalesInvoice(tx, {
     ...input,
     invoiceNumber,
   })
+  if (input.payments?.length && !receipts) {
+    throw new Error('Receipt dependencies are needed to take a payment')
+  }
+  const invoice = receipts
+    ? await postSaleReceipts(tx, receipts, posted, input, actorUserId)
+    : posted
   const stockOutQuantity = invoice.lines
-    .reduce((sum, line) => sum + Number(line.quantity), 0)
+    .reduce((sum, line) => sum + Number(suppliedQuantity(line)), 0)
     .toFixed(0)
 
   await recordSalesSummary(tx.dashboard, {
@@ -336,7 +451,20 @@ async function cancelSalesInvoiceWithAudit(
   input: { companyId: string; invoiceId: string },
   actorUserId: string,
 ) {
+  const before = await tx.invoices.findById(input.invoiceId)
+  const receipts = activeSalePayments(before?.payments)
   const invoice = await cancelSalesInvoice(tx, input)
+  for (const receipt of receipts) {
+    await recordDocumentEvent(tx.audit, {
+      companyId: invoice.companyId,
+      actorUserId,
+      action: 'receipt.cancelled',
+      entityType: 'receipt',
+      entityId: receipt.voucherId,
+      documentNumber: receipt.voucherNumber,
+      amount: receipt.amount,
+    })
+  }
   await recordDocumentEvent(tx.audit, {
     companyId: invoice.companyId,
     actorUserId,
@@ -354,6 +482,7 @@ export const createSalesRouter = (
   transaction: PostingTransaction,
   sharing: InvoiceSharingDependencies,
   eWayBills?: Pick<EWayBillRepository, 'findBySource'>,
+  receipts?: SaleReceiptDependencies,
 ) => {
   async function issueShareToken(invoice: SalesInvoiceRecord) {
     return signShareToken(
@@ -376,10 +505,20 @@ export const createSalesRouter = (
           endDate: input.endDate,
           partyId: input.partyId,
           paymentStatus: input.paymentStatus,
+          dueBefore: input.dueBefore,
           search: input.search,
           limit: input.limit,
           cursor: input.cursor,
         })
+      }),
+    /** Totals above the list: every live document the filter matches. */
+    summary: capabilityProcedure('view')
+      .input(listSalesInputSchema.extend({ asOf: z.string().date() }))
+      .query(({ input: { companyId, ...options } }) => {
+        if (!invoices.summarizeByCompanyId) {
+          throw new TRPCError({ code: 'NOT_IMPLEMENTED' })
+        }
+        return invoices.summarizeByCompanyId(companyId, options)
       }),
     getById: capabilityProcedure('view')
       .input(getSalesInvoiceInputSchema)
@@ -415,7 +554,26 @@ export const createSalesRouter = (
         transaction(async (tx) => {
           // Editing is cancel and reissue, in one transaction, so a failure
           // leaves the original invoice as it was.
+          let payments = input.payments
           if (input.replacesInvoiceId) {
+            // A form that knows nothing of payments must not lose the money.
+            if (!payments && input.paymentMode === 'credit') {
+              const replaced = await tx.invoices.findById(
+                input.replacesInvoiceId,
+              )
+              const kept =
+                replaced?.companyId === input.companyId
+                  ? activeSalePayments(replaced.payments)
+                  : []
+              if (kept.length > 0) {
+                payments = kept.map((payment) => ({
+                  mode: payment.mode,
+                  amount: payment.amount,
+                  reference: payment.reference,
+                  accountId: payment.accountId,
+                }))
+              }
+            }
             await assertInvoiceEditable(
               { ...tx, eWayBills },
               {
@@ -432,7 +590,12 @@ export const createSalesRouter = (
               ctx.userId,
             )
           }
-          return postSalesInvoiceWithEffects(tx, input, ctx.userId)
+          return postSalesInvoiceWithEffects(
+            tx,
+            { ...input, payments },
+            ctx.userId,
+            receipts,
+          )
         }),
       ),
     cancelInvoice: capabilityProcedure('post_sales')

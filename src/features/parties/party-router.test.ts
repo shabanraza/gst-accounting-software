@@ -44,6 +44,7 @@ function makeCaller() {
       repository,
       new InMemoryAuditLogRepository(),
       {} as Parameters<typeof createPartiesRouter>[2],
+      {} as Parameters<typeof createPartiesRouter>[3],
     ),
   })
   return router.createCaller(context)

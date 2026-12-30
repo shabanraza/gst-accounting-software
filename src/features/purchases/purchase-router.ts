@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { suppliedQuantity } from '#/features/documents/bill-line-extras.ts'
 import { imeisSchema } from '#/features/inventory/imei.ts'
 import { amountSchema } from '#/lib/amount-schema.ts'
 
@@ -40,6 +41,8 @@ const lineSchema = z.object({
   discountPercent: z.string().optional(),
   godownName: z.string().nullable().optional(),
   imeis: imeisSchema,
+  note: z.string().max(500).optional(),
+  freeQuantity: z.string().max(20).optional(),
 })
 
 const optionalStateCodeSchema = z.preprocess(
@@ -94,6 +97,7 @@ const listPurchasesInputSchema = z.object({
   endDate: z.string().optional(),
   partyId: z.string().uuid().optional(),
   paymentStatus: z.enum(['Paid', 'Part paid', 'Pending']).optional(),
+  dueBefore: z.string().optional(),
   includeCancelled: z.boolean().optional(),
   search: z.string().optional(),
   limit: z.number().int().min(1).max(500).optional(),
@@ -134,7 +138,7 @@ async function postBillWithEffects(
     purchaseAmount: bill.totalAmount,
     payableAmount: bill.outstandingAmount,
     stockInQuantity: bill.lines
-      .reduce((sum, line) => sum + Number(line.quantity), 0)
+      .reduce((sum, line) => sum + Number(suppliedQuantity(line)), 0)
       .toFixed(0),
   })
   await recordBillEvent(tx, bill, 'posted', actorUserId)
@@ -183,11 +187,21 @@ export const createPurchasesRouter = (
           endDate: input.endDate,
           partyId: input.partyId,
           paymentStatus: input.paymentStatus,
+          dueBefore: input.dueBefore,
           includeCancelled: input.includeCancelled,
           search: input.search,
           limit: input.limit,
           cursor: input.cursor,
         })
+      }),
+    /** Totals above the list: every live document the filter matches. */
+    summary: capabilityProcedure('view')
+      .input(listPurchasesInputSchema.extend({ asOf: z.string().date() }))
+      .query(({ input: { companyId, ...options } }) => {
+        if (!bills.summarizeByCompanyId) {
+          throw new TRPCError({ code: 'NOT_IMPLEMENTED' })
+        }
+        return bills.summarizeByCompanyId(companyId, options)
       }),
     getById: capabilityProcedure('view')
       .input(getPurchaseBillInputSchema)

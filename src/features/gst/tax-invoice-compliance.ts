@@ -95,17 +95,28 @@ export function assertTaxInvoicePartyAddress(input: {
   }
 }
 
+/** What a bill says about the party when it differs from their record. */
+export type BillPartyDetails = {
+  partyPhone?: string
+  billingAddress?: string
+  shippingAddress?: string
+}
+
 export function buildInvoicePartySnapshot(
   party: PartyRecord,
+  onBill: BillPartyDetails = {},
 ): InvoicePartySnapshot {
   return {
     partyNameSnapshot: party.name,
     partyGstinSnapshot: party.gstin,
     partyPanSnapshot: party.pan?.trim() || '',
-    partyBillingAddressSnapshot: resolvePartyBillingAddress(party),
-    partyShippingAddressSnapshot: resolvePartyShippingAddress(party),
+    partyBillingAddressSnapshot:
+      onBill.billingAddress?.trim() || resolvePartyBillingAddress(party),
+    partyShippingAddressSnapshot:
+      onBill.shippingAddress?.trim() || resolvePartyShippingAddress(party),
     partyStateCodeSnapshot: party.stateCode,
-    partyPhoneSnapshot: party.contactPhone?.trim() || '',
+    partyPhoneSnapshot:
+      onBill.partyPhone?.trim() || party.contactPhone?.trim() || '',
     partyEmailSnapshot: party.contactEmail?.trim() || '',
   }
 }

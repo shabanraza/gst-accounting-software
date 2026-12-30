@@ -16,8 +16,8 @@ import { HELP_GUIDES, HELP_HUB, helpGuidePath } from '#/features/marketing/help-
 import { appNavItems } from '#/features/app-shell/data/app-shell-nav.ts'
 
 function pageLabel(path: string) {
-  if (path === '/app/sales/new') return 'New sales invoice'
-  if (path === '/app/purchases/new') return 'New purchase bill'
+  if (path === '/app/sales/new') return 'New sale'
+  if (path === '/app/purchases/new') return 'New purchase'
   return appNavItems.find((item) => item.path === path)?.label ?? 'Open page'
 }
 

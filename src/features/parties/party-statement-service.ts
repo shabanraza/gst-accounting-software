@@ -82,6 +82,7 @@ const modeLabels: Record<PaymentVoucherMode, string> = {
   cash: 'Cash',
   bank: 'Bank',
   upi: 'UPI',
+  card: 'Card',
   cheque: 'Cheque',
 }
 
@@ -118,6 +119,27 @@ type SettledDocument = {
   side: 'invoice' | 'bill'
 }
 
+/**
+ * The part of a document paid without a voucher: total less amount due, less
+ * voucher allocations and less returns, which also lower the amount due. A
+ * cash sale never had anything due, so returns against it change nothing here.
+ */
+export function paidWithoutVoucher(input: {
+  total: Decimal
+  outstanding: Decimal
+  allocated: Decimal
+  returned: Decimal
+  isCashSale: boolean
+}): Decimal {
+  return Decimal.max(
+    input.total
+      .minus(input.outstanding)
+      .minus(input.allocated)
+      .minus(input.isCashSale ? 0 : input.returned),
+    0,
+  )
+}
+
 function voucherParticulars(voucher: PaymentVoucherRecord) {
   const parts = [
     voucher.kind === 'receipt' ? 'Receipt' : 'Payment',
@@ -137,9 +159,8 @@ const legacyNarration = {
 } as const
 
 /**
- * The part of each document paid without a voucher (total less amount due
- * less voucher allocations). Receipts and payments recorded before vouchers
- * existed left only a ledger entry narrated "Receipt against INV-…", so those
+ * The part of each document paid without a voucher. Receipts and payments
+ * recorded before vouchers existed left only a ledger entry narrated "Receipt against INV-…", so those
  * entries give the dates; anything still unexplained is shown on the
  * document date, which keeps the closing balance equal to the amount due.
  */
@@ -148,13 +169,16 @@ async function settlementRows(
   companyId: string,
   documents: Array<SettledDocument>,
   voucherAllocated: Map<string, Decimal>,
+  returned: Map<string, Decimal>,
 ): Promise<Array<DraftRow>> {
   const pending = documents
     .map((document) => ({
       document,
-      unexplained: document.total
-        .minus(document.outstanding)
-        .minus(voucherAllocated.get(document.id) ?? ZERO),
+      unexplained: paidWithoutVoucher({
+        ...document,
+        allocated: voucherAllocated.get(document.id) ?? ZERO,
+        returned: returned.get(document.id) ?? ZERO,
+      }),
     }))
     .filter((item) => item.unexplained.gt(0))
   if (pending.length === 0) return []
@@ -335,9 +359,16 @@ export async function buildPartyStatement(
     })
   }
 
+  const returned = new Map<string, Decimal>()
   for (const note of notes) {
     if (note.partyId !== party.id) continue
     const amount = new Decimal(note.totalAmount)
+    if (note.referenceDocumentId) {
+      returned.set(
+        note.referenceDocumentId,
+        (returned.get(note.referenceDocumentId) ?? ZERO).plus(amount),
+      )
+    }
     const isCredit = note.noteType === 'credit'
     drafts.push({
       id: note.id,
@@ -382,6 +413,7 @@ export async function buildPartyStatement(
       input.companyId,
       settledDocuments,
       voucherAllocated,
+      returned,
     )),
   )
 

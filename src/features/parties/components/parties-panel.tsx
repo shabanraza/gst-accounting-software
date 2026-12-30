@@ -1,291 +1,349 @@
 import * as React from 'react'
-import { skipToken, useQuery } from '@tanstack/react-query'
-import { FileTextIcon, PencilIcon, PlusIcon, UsersIcon } from 'lucide-react'
+import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from '@tanstack/react-router'
+import { DownloadIcon, PlusIcon, UploadIcon, UsersIcon } from 'lucide-react'
 
-import { Badge } from '#/components/ui/badge.tsx'
-import { Button } from '#/components/ui/button.tsx'
+import { ListMessage } from '#/components/list-page/data-list.tsx'
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '#/components/ui/card.tsx'
+  MasterDetail,
+  MasterList,
+} from '#/components/list-page/master-detail.tsx'
+import { RowMenu } from '#/components/list-page/row-menu.tsx'
+import { SummaryStrip } from '#/components/list-page/summary-strip.tsx'
+import { Button } from '#/components/ui/button.tsx'
 import { SearchInput } from '#/components/ui/search-input.tsx'
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '#/components/ui/table.tsx'
-import { ScrollableTabsList } from '#/components/ui/scrollable-tabs-list.tsx'
-import { Tabs, TabsTrigger } from '#/components/ui/tabs.tsx'
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from '#/components/ui/select.tsx'
 import { WorkspacePage } from '#/features/app-shell/components/workspace-page.tsx'
 import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
-import {
-  paymentTermsOptions,
-  stateLabel,
-} from '#/features/app-shell/data/india-masters.ts'
-import { formatInr } from '#/lib/format-inr.ts'
+import { partiesToCsv } from '#/features/exports/masters-export.ts'
 import { usePartiesList } from '#/features/masters/use-master-data.ts'
 import { CreatePartyDialog } from '#/features/parties/components/create-party-dialog.tsx'
-import { PartyStatementSheet } from '#/features/parties/components/party-statement-sheet.tsx'
+import {
+  PartyDetail,
+  balanceView,
+} from '#/features/parties/components/party-detail.tsx'
+import { selectParties } from '#/features/parties/party-list.ts'
+import { listPartyGroups } from '#/features/parties/party-form-checks.ts'
+import { useDebouncedValue } from '#/hooks/use-debounced-value.ts'
 import { useTRPC } from '#/integrations/trpc/react.ts'
-import { partyTypeBadgeIntent } from '#/lib/badge-intent.ts'
-import type {
-  PartyRecord,
-  PartyType,
-} from '#/features/parties/party-service.ts'
+import { localCalendarDate } from '#/lib/calendar-date.ts'
+import { downloadCsvFile } from '#/lib/csv.ts'
+import { formatInr } from '#/lib/format-inr.ts'
+import { cn } from '#/lib/utils.ts'
 
-function partyTypeBadge(partyType: PartyType) {
-  const label =
-    partyType === 'customer'
-      ? 'Customer'
-      : partyType === 'supplier'
-        ? 'Supplier'
-        : 'Both'
-  return <Badge variant={partyTypeBadgeIntent(partyType)}>{label}</Badge>
-}
+import type { PartyFilter, PartySort } from '#/features/parties/party-list.ts'
+import type { PartyRecord } from '#/features/parties/party-service.ts'
+
+const filterOptions: Array<{ value: PartyFilter; label: string }> = [
+  { value: 'all', label: 'All parties' },
+  { value: 'customer', label: 'Customers' },
+  { value: 'supplier', label: 'Suppliers' },
+  { value: 'get', label: "You'll get" },
+  { value: 'give', label: "You'll give" },
+]
+
+const sortOptions: Array<{ value: PartySort; label: string }> = [
+  { value: 'name', label: 'Name' },
+  { value: 'balance', label: 'Highest balance' },
+  { value: 'newest', label: 'Newest first' },
+]
 
 export function PartiesPanel({
+  partyId,
   createOpen,
   onCreateOpenChange,
 }: {
+  partyId?: string
   createOpen: boolean
   onCreateOpenChange: (open: boolean) => void
 }) {
   const trpc = useTRPC()
-  const { companyId, isReady, error: workspaceError } = useWorkspace()
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const {
+    companyId,
+    capabilities,
+    isReady,
+    error: workspaceError,
+  } = useWorkspace()
+  const canEdit = capabilities.includes('manage_masters')
   const [query, setQuery] = React.useState('')
-  const [filter, setFilter] = React.useState<'all' | PartyType>('all')
+  const search = useDebouncedValue(query)
+  const [filter, setFilter] = React.useState<PartyFilter>('all')
+  const [group, setGroup] = React.useState('')
+  const [sort, setSort] = React.useState<PartySort>('name')
   const [editParty, setEditParty] = React.useState<PartyRecord | null>(null)
-  const [statementParty, setStatementParty] =
-    React.useState<PartyRecord | null>(null)
 
   const partiesQuery = usePartiesList()
-  const salesQuery = useQuery(
-    trpc.sales.list.queryOptions(
+  const balancesQuery = useQuery(
+    trpc.parties.balances.queryOptions(
       companyId && isReady ? { companyId } : skipToken,
     ),
   )
-  const purchasesQuery = useQuery(
-    trpc.purchases.list.queryOptions(
-      companyId && isReady ? { companyId } : skipToken,
-    ),
+  const balanceById = new Map(
+    balancesQuery.data?.map((entry) => [entry.partyId, entry.balance]),
   )
-  const openingBalancesQuery = useQuery(
-    trpc.parties.listOpeningBalances.queryOptions(
-      companyId && isReady ? { companyId } : skipToken,
-    ),
-  )
-  const priceListsQuery = useQuery(
-    trpc.inventory.listPriceLists.queryOptions(
-      companyId && isReady ? { companyId } : skipToken,
-    ),
-  )
-
-  const priceListNameById = React.useMemo(() => {
-    return new Map(
-      (priceListsQuery.data ?? []).map((list) => [list.id, list.name]),
-    )
-  }, [priceListsQuery.data])
-
-  const outstandingByPartyId = React.useMemo(() => {
-    const map = new Map<string, number>()
-    for (const invoice of salesQuery.data ?? []) {
-      map.set(
-        invoice.customerId,
-        (map.get(invoice.customerId) ?? 0) + Number(invoice.outstandingAmount),
-      )
-    }
-    for (const bill of purchasesQuery.data ?? []) {
-      map.set(
-        bill.supplierId,
-        (map.get(bill.supplierId) ?? 0) + Number(bill.outstandingAmount),
-      )
-    }
-    for (const opening of openingBalancesQuery.data ?? []) {
-      map.set(
-        opening.partyId,
-        (map.get(opening.partyId) ?? 0) + Number(opening.outstandingAmount),
-      )
-    }
-    return map
-  }, [openingBalancesQuery.data, purchasesQuery.data, salesQuery.data])
+  const balanceOf = (id: string) =>
+    balancesQuery.data ? (balanceById.get(id) ?? '0.00') : undefined
 
   const parties = partiesQuery.data
-  const filtered = parties.filter((party) => {
-    const matchesFilter = filter === 'all' || party.partyType === filter
-    const haystack =
-      `${party.name} ${party.gstin ?? ''} ${party.stateCode}`.toLowerCase()
-    return matchesFilter && haystack.includes(query.trim().toLowerCase())
+  const groups = listPartyGroups(parties)
+  const rows = selectParties(parties, balanceById, {
+    search,
+    filter,
+    group,
+    sort,
   })
+  const filtered = Boolean(search.trim() || group || filter !== 'all')
+  const clearFilters = () => {
+    setQuery('')
+    setGroup('')
+    setFilter('all')
+  }
+
+  // On a computer the first party shows until one is picked.
+  const selected = partyId
+    ? parties.find((party) => party.id === partyId)
+    : rows.at(0)
+
+  const totals = { get: 0, give: 0 }
+  for (const { balance } of balancesQuery.data ?? []) {
+    const amount = Number(balance)
+    if (amount > 0) totals.get += amount
+    else totals.give -= amount
+  }
+
+  const newButton = canEdit ? (
+    <Button onClick={() => onCreateOpenChange(true)} size="lg" type="button">
+      <PlusIcon data-icon="inline-start" />
+      New party
+    </Button>
+  ) : null
 
   return (
     <WorkspacePage
       actions={
-        <CreatePartyDialog
-          onOpenChange={onCreateOpenChange}
-          open={createOpen}
-          trigger={
-            <Button>
-              <PlusIcon data-icon="inline-start" />
-              New party
-            </Button>
-          }
-        />
+        <>
+          <RowMenu
+            actions={[
+              canEdit && {
+                label: 'Import parties',
+                icon: UploadIcon,
+                onSelect: () => void navigate({ to: '/app/imports' }),
+              },
+              {
+                label: 'Export to Excel (CSV)',
+                icon: DownloadIcon,
+                disabled: rows.length === 0,
+                onSelect: () =>
+                  downloadCsvFile(
+                    `parties-${localCalendarDate()}.csv`,
+                    partiesToCsv(rows, (id) => balanceById.get(id) ?? ''),
+                  ),
+              },
+            ]}
+            label="More actions for parties"
+            size="icon-lg"
+            variant="outline"
+          />
+          {newButton}
+        </>
       }
-      description="GST billing address, PAN, and contact details for tax invoices."
-      title="Customers & suppliers"
+      title="Parties"
     >
       {workspaceError ? (
         <p className="text-sm text-destructive">{workspaceError}</p>
       ) : null}
-      <Card>
-        <CardHeader className="gap-3">
-          <div className="flex flex-col gap-1">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <UsersIcon className="size-4 text-muted-foreground" />
-              Customer & supplier list
-            </CardTitle>
-            <CardDescription>
-              {filtered.length} contacts · State drives CGST/SGST vs IGST
-            </CardDescription>
-          </div>
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <Tabs
-              onValueChange={(value) => setFilter(value as 'all' | PartyType)}
-              value={filter}
-            >
-              <ScrollableTabsList>
-                <TabsTrigger value="all">All</TabsTrigger>
-                <TabsTrigger value="customer">Customers</TabsTrigger>
-                <TabsTrigger value="supplier">Suppliers</TabsTrigger>
-                <TabsTrigger value="both">Both</TabsTrigger>
-              </ScrollableTabsList>
-            </Tabs>
-            <SearchInput
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search name or GSTIN"
-              value={query}
-              wrapperClassName="w-full max-w-sm"
+      {parties.length > 0 ? (
+        <div className={cn(partyId && 'max-lg:hidden')}>
+          <SummaryStrip
+            figures={[
+              {
+                label: "You'll get",
+                value: formatInr(totals.get),
+                tone: 'money-in',
+                selected: filter === 'get',
+                onSelect: () => setFilter(filter === 'get' ? 'all' : 'get'),
+              },
+              {
+                label: "You'll give",
+                value: formatInr(totals.give),
+                tone: 'money-out',
+                selected: filter === 'give',
+                onSelect: () => setFilter(filter === 'give' ? 'all' : 'give'),
+              },
+            ]}
+            loading={balancesQuery.isPending}
+          />
+        </div>
+      ) : null}
+      <MasterDetail
+        detail={
+          selected ? (
+            <PartyDetail
+              balance={balanceOf(selected.id)}
+              key={selected.id}
+              onBack={() => void navigate({ to: '/app/masters/parties' })}
+              onEdit={() => setEditParty(selected)}
+              party={selected}
             />
-          </div>
-        </CardHeader>
-        <CardContent className="px-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Type</TableHead>
-                <TableHead>GSTIN</TableHead>
-                <TableHead>State</TableHead>
-                <TableHead>City</TableHead>
-                <TableHead>Credit limit</TableHead>
-                <TableHead>Terms</TableHead>
-                <TableHead>Price list</TableHead>
-                <TableHead className="text-right">Outstanding</TableHead>
-                <TableHead className="w-20" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {partiesQuery.isLoading ? (
-                <TableRow>
-                  <TableCell
-                    className="py-10 text-center text-muted-foreground"
-                    colSpan={10}
+          ) : partyId && !partiesQuery.isLoading ? (
+            <div className="rounded-lg border bg-card">
+              <ListMessage
+                action={
+                  <Button
+                    onClick={() =>
+                      void navigate({ to: '/app/masters/parties' })
+                    }
+                    type="button"
+                    variant="outline"
                   >
-                    Loading…
-                  </TableCell>
-                </TableRow>
-              ) : filtered.length === 0 ? (
-                <TableRow>
-                  <TableCell
-                    className="py-10 text-center text-muted-foreground"
-                    colSpan={10}
+                    All parties
+                  </Button>
+                }
+                icon={UsersIcon}
+                title="This party was not found"
+              />
+            </div>
+          ) : null
+        }
+        isDetailOpen={Boolean(partyId)}
+        list={
+          <MasterList
+            card={(party) => {
+              const balance = balanceOf(party.id)
+              const view = balanceView(balance)
+              return {
+                title: party.name,
+                subtitle: party.contactPhone || party.city || party.gstin,
+                amount:
+                  balance === undefined ? null : (
+                    <span className={view.className}>
+                      {formatInr(Math.abs(Number(balance)))}
+                    </span>
+                  ),
+                amountNote: balance === undefined ? null : view.label,
+              }
+            }}
+            empty={{
+              title: 'No parties yet',
+              icon: UsersIcon,
+              action: canEdit ? (
+                <Button
+                  onClick={() => onCreateOpenChange(true)}
+                  type="button"
+                  variant="outline"
+                >
+                  Add your first party
+                </Button>
+              ) : undefined,
+            }}
+            error={partiesQuery.isError}
+            label="Parties"
+            loading={partiesQuery.isLoading}
+            onClearFilters={filtered ? clearFilters : undefined}
+            onRetry={() =>
+              void queryClient.invalidateQueries({
+                queryKey: trpc.parties.pathKey(),
+              })
+            }
+            onSelect={(party) =>
+              void navigate({
+                to: '/app/masters/parties/$partyId',
+                params: { partyId: party.id },
+              })
+            }
+            rowKey={(party) => party.id}
+            rows={rows}
+            selectedId={selected?.id}
+            toolbar={
+              <>
+                <SearchInput
+                  aria-label="Search parties"
+                  data-list-search=""
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Search name, phone or GSTIN"
+                  type="search"
+                  value={query}
+                />
+                <div className="flex gap-2">
+                  <Select
+                    onValueChange={(value) => {
+                      if (value.startsWith('group:')) {
+                        setGroup(value.slice(6))
+                        setFilter('all')
+                      } else {
+                        setGroup('')
+                        setFilter(value as PartyFilter)
+                      }
+                    }}
+                    value={group ? `group:${group}` : filter}
                   >
-                    No customers or suppliers yet.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                filtered.map((party) => (
-                  <TableRow key={party.id}>
-                    <TableCell className="font-medium">{party.name}</TableCell>
-                    <TableCell>{partyTypeBadge(party.partyType)}</TableCell>
-                    <TableCell className="font-mono text-xs">
-                      {party.gstin ?? 'Unregistered'}
-                    </TableCell>
-                    <TableCell className="truncate">
-                      {stateLabel(party.stateCode)}
-                    </TableCell>
-                    <TableCell className="truncate">
-                      {party.city || '—'}
-                    </TableCell>
-                    <TableCell>
-                      {party.creditLimit
-                        ? `₹${Number(party.creditLimit).toLocaleString('en-IN')}`
-                        : '—'}
-                    </TableCell>
-                    <TableCell>
-                      {paymentTermsOptions.find(
-                        (term) => term.days === party.paymentTermsDays,
-                      )?.label ?? `${party.paymentTermsDays}d`}
-                    </TableCell>
-                    <TableCell className="truncate">
-                      {party.priceListId
-                        ? (priceListNameById.get(party.priceListId) ??
-                          'Assigned')
-                        : '—'}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {formatInr(outstandingByPartyId.get(party.id) ?? 0)}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex gap-1">
-                        <Button
-                          aria-label={`Statement for ${party.name}`}
-                          className="text-muted-foreground"
-                          onClick={() => setStatementParty(party)}
-                          size="icon-sm"
-                          title="Statement"
-                          type="button"
-                          variant="ghost"
-                        >
-                          <FileTextIcon />
-                        </Button>
-                        <Button
-                          aria-label={`Edit ${party.name}`}
-                          className="text-muted-foreground"
-                          onClick={() => setEditParty(party)}
-                          size="icon-sm"
-                          type="button"
-                          variant="ghost"
-                        >
-                          <PencilIcon />
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
-      <CreatePartyDialog
-        onOpenChange={(next) => {
-          if (!next) setEditParty(null)
-        }}
-        open={Boolean(editParty)}
-        party={editParty}
+                    <SelectTrigger aria-label="Show" className="min-w-0 flex-1">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        {filterOptions.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                      {groups.length > 0 ? (
+                        <SelectGroup>
+                          <SelectLabel>Groups</SelectLabel>
+                          {groups.map((entry) => (
+                            <SelectItem key={entry} value={`group:${entry}`}>
+                              {entry}
+                            </SelectItem>
+                          ))}
+                        </SelectGroup>
+                      ) : null}
+                    </SelectContent>
+                  </Select>
+                  <Select
+                    onValueChange={(value) => setSort(value as PartySort)}
+                    value={sort}
+                  >
+                    <SelectTrigger
+                      aria-label="Sort by"
+                      className="min-w-0 flex-1"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        {sortOptions.map((option) => (
+                          <SelectItem key={option.value} value={option.value}>
+                            {option.label}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </>
+            }
+          />
+        }
       />
-      <PartyStatementSheet
-        onOpenChange={(next) => {
-          if (!next) setStatementParty(null)
+
+      <CreatePartyDialog onOpenChange={onCreateOpenChange} open={createOpen} />
+      <CreatePartyDialog
+        onOpenChange={(open) => {
+          if (!open) setEditParty(null)
         }}
-        party={statementParty}
+        open={editParty !== null}
+        party={editParty}
       />
     </WorkspacePage>
   )

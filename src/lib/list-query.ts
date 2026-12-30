@@ -1,6 +1,6 @@
-import { and, eq, ilike, lt, or  } from 'drizzle-orm'
-import type {SQL, AnyColumn } from 'drizzle-orm';
-
+import { and, eq, ilike, lt, or, sql } from 'drizzle-orm'
+import type { AnyColumn, SQL } from 'drizzle-orm'
+import type { PgTable } from 'drizzle-orm/pg-core'
 
 /** Shared list/query options for company-scoped document fetches. */
 export type ListQueryOptions = {
@@ -10,6 +10,8 @@ export type ListQueryOptions = {
   endDate?: string
   partyId?: string
   paymentStatus?: string
+  /** Only live documents with money still due, due before this date. */
+  dueBefore?: string
   /** Purchase bills only: also return cancelled ones. */
   includeCancelled?: boolean
   /** Case-insensitive match on document number and party name snapshot. */
@@ -18,7 +20,7 @@ export type ListQueryOptions = {
   limit?: number
   /**
    * Opaque cursor for keyset pagination: `${date}|${id}` from the previous page.
-   * Results are ordered newest-first by date then id.
+   * Results are ordered newest-first by date, then as entered.
    */
   cursor?: string
 }
@@ -48,15 +50,22 @@ export function encodeListCursor(date: string, id: string) {
   return `${date}|${id}`
 }
 
-/** Keyset condition for newest-first pages: rows strictly older than the cursor. */
+/**
+ * Keyset condition for newest-first pages: rows strictly older than the
+ * cursor. Rows of one date are ordered as entered, so the cursor's row is
+ * looked up for when that was.
+ */
 export function keysetBeforeCursorCondition(
   cursor: { date: string; id: string },
-  dateColumn: AnyColumn,
-  idColumn: AnyColumn,
+  table: PgTable,
+  columns: { date: AnyColumn; createdAt: AnyColumn; id: AnyColumn },
 ): SQL {
   return or(
-    lt(dateColumn, cursor.date),
-    and(eq(dateColumn, cursor.date), lt(idColumn, cursor.id)),
+    lt(columns.date, cursor.date),
+    and(
+      eq(columns.date, cursor.date),
+      sql`(${columns.createdAt}, ${columns.id}) < (select c.created_at, c.id from ${table} c where c.id = ${cursor.id})`,
+    ),
   )!
 }
 
@@ -72,7 +81,9 @@ export function documentSearchCondition(
   return or(ilike(numberColumn, pattern), ilike(partyNameColumn, pattern))
 }
 
-export function applyInMemoryListFilters<T extends { id: string }>(
+export function applyInMemoryListFilters<
+  T extends { id: string; createdAt?: Date },
+>(
   rows: Array<T>,
   options: ListQueryOptions | undefined,
   getDate: (row: T) => string,
@@ -103,20 +114,17 @@ export function applyInMemoryListFilters<T extends { id: string }>(
     filtered = filtered.filter((row) => getDate(row) <= options.endDate!)
   }
 
-  filtered = [...filtered].sort((left, right) => {
-    const dateCmp = getDate(right).localeCompare(getDate(left))
-    if (dateCmp !== 0) return dateCmp
-    return right.id.localeCompare(left.id)
-  })
+  filtered = [...filtered].sort(
+    (left, right) =>
+      getDate(right).localeCompare(getDate(left)) ||
+      (right.createdAt?.getTime() ?? 0) - (left.createdAt?.getTime() ?? 0) ||
+      right.id.localeCompare(left.id),
+  )
 
   const cursor = parseListCursor(options?.cursor)
   if (cursor) {
-    filtered = filtered.filter((row) => {
-      const date = getDate(row)
-      if (date < cursor.date) return true
-      if (date > cursor.date) return false
-      return row.id < cursor.id
-    })
+    const at = filtered.findIndex((row) => row.id === cursor.id)
+    filtered = at === -1 ? [] : filtered.slice(at + 1)
   }
 
   const limit = resolveListLimit(options?.limit)

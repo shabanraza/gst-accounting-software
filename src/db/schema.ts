@@ -14,6 +14,8 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core'
 
+import type { SalePaymentRecord } from '#/features/sales/sale-payments.ts'
+
 export const todos = pgTable('todos', {
   id: serial().primaryKey(),
   title: text().notNull(),
@@ -131,6 +133,8 @@ export const ledgerAccounts = pgTable(
     accountType: text('account_type').notNull(),
     systemKey: text('system_key'),
     isSystem: boolean('is_system').notNull().default(false),
+    /** Ledgers the user added: 'bank', 'loan' or 'expense'. Else blank. */
+    accountGroup: text('account_group').notNull().default(''),
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   (table) => [
@@ -189,6 +193,15 @@ export const ledgerLines = pgTable(
   ],
 )
 
+/** Per-company switches; the shape and defaults live in company-settings.ts. */
+export const companySettings = pgTable('company_settings', {
+  companyId: uuid('company_id')
+    .primaryKey()
+    .references(() => companies.id),
+  settings: jsonb('settings').notNull().default({}),
+  updatedAt: timestamp('updated_at').defaultNow().notNull(),
+})
+
 export const parties = pgTable(
   'parties',
   {
@@ -210,8 +223,14 @@ export const parties = pgTable(
     billingAddress: text('billing_address').notNull().default(''),
     shippingAddress: text('shipping_address').notNull().default(''),
     creditLimit: text('credit_limit'),
+    /** The one party counter sales without a named customer go to. */
+    isWalkIn: boolean('is_walk_in').notNull().default(false),
     paymentTermsDays: integer('payment_terms_days').notNull(),
     priceListId: uuid('price_list_id').references(() => priceLists.id),
+    partyGroup: text('party_group').notNull().default(''),
+    whatsappNumber: text('whatsapp_number').notNull().default(''),
+    /** 'regular' or 'composition'; empty when not known. */
+    gstType: text('gst_type').notNull().default(''),
     receivableAccountId: uuid('receivable_account_id').references(
       () => ledgerAccounts.id,
     ),
@@ -264,6 +283,16 @@ export const items = pgTable(
     tracksInventory: boolean('tracks_inventory').notNull().default(true),
     /** Each piece is a handset recorded in `item_units`. */
     tracksImei: boolean('tracks_imei').notNull().default(false),
+    /** The sale and wholesale rates already include GST. */
+    saleRateInclusive: boolean('sale_rate_inclusive').notNull().default(false),
+    /** Charged from `wholesaleMinQuantity` pieces up; 0 for none. */
+    wholesaleRate: text('wholesale_rate').notNull().default('0.00'),
+    wholesaleMinQuantity: text('wholesale_min_quantity').notNull().default('0'),
+    saleDiscountPercent: text('sale_discount_percent').notNull().default('0'),
+    location: text('location').notNull().default(''),
+    description: text('description').notNull().default(''),
+    /** Inactive items keep their history but are not offered on new bills. */
+    isActive: boolean('is_active').notNull().default(true),
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   (table) => [
@@ -485,6 +514,10 @@ export const purchaseBillLines = pgTable(
     taxableAmount: text('taxable_amount').notNull(),
     gstAmount: text('gst_amount').notNull(),
     lineTotal: text('line_total').notNull(),
+    /** Printed under the item. */
+    note: text('note').notNull().default(''),
+    /** Goods handed over without charge, in the line's unit. */
+    freeQuantity: text('free_quantity').notNull().default('0'),
     /** Handsets on this line, as billed. */
     imeis: jsonb('imeis').$type<Array<{ imei1: string; imei2?: string }>>(),
   },
@@ -527,8 +560,12 @@ export const salesInvoices = pgTable(
     partyEmailSnapshot: text('party_email_snapshot').notNull().default(''),
     paymentMode: text('payment_mode').notNull(),
     paymentStatus: text('payment_status').notNull(),
+    /** Money taken with the bill; each has its own receipt voucher. */
+    payments: jsonb('payments').$type<Array<SalePaymentRecord>>(),
     taxMode: text('tax_mode').notNull().default('exclusive'),
     narration: text('narration').notNull().default(''),
+    /** Terms printed on this bill only; blank prints the company's. */
+    terms: text('terms').notNull().default(''),
     freight: text('freight').notNull().default('0.00'),
     packing: text('packing').notNull().default('0.00'),
     roundOff: text('round_off').notNull().default('0.00'),
@@ -581,6 +618,10 @@ export const salesInvoiceLines = pgTable(
     taxableAmount: text('taxable_amount').notNull(),
     gstAmount: text('gst_amount').notNull(),
     lineTotal: text('line_total').notNull(),
+    /** Printed under the item. */
+    note: text('note').notNull().default(''),
+    /** Goods handed over without charge, in the line's unit. */
+    freeQuantity: text('free_quantity').notNull().default('0'),
     /** Handsets on this line, as billed. */
     imeis: jsonb('imeis').$type<Array<{ imei1: string; imei2?: string }>>(),
   },
@@ -824,6 +865,13 @@ export const expenses = pgTable(
     ledgerEntryId: uuid('ledger_entry_id')
       .notNull()
       .references(() => ledgerEntries.id),
+    expenseNumber: text('expense_number').notNull().default(''),
+    /** What was bought, when listed: [{ name, quantity, rate, amount }]. */
+    items: jsonb('items').notNull().default([]),
+    status: text('status').notNull().default('posted'),
+    cancelLedgerEntryId: uuid('cancel_ledger_entry_id').references(
+      () => ledgerEntries.id,
+    ),
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   (table) => [
@@ -844,6 +892,8 @@ export const salesDocuments = pgTable(
     customerId: uuid('customer_id')
       .notNull()
       .references(() => parties.id),
+    /** Valid until, for a quotation; the delivery date otherwise. */
+    dueDate: text('due_date').notNull().default(''),
     narration: text('narration').notNull().default(''),
     totalAmount: text('total_amount').notNull(),
     status: text('status').notNull().default('open'),
@@ -872,6 +922,11 @@ export const salesDocumentLines = pgTable(
     quantity: text('quantity').notNull(),
     unit: text('unit').notNull(),
     rate: text('rate').notNull(),
+    discountPercent: text('discount_percent').notNull().default('0'),
+    /** Blank on lines saved before GST was part of the total. */
+    gstRate: text('gst_rate').notNull().default(''),
+    /** Printed under the item. */
+    note: text('note').notNull().default(''),
   },
   (table) => [index('sales_document_lines_doc_idx').on(table.salesDocumentId)],
 )
@@ -889,6 +944,8 @@ export const purchaseOrders = pgTable(
     orderNumber: text('order_number').notNull(),
     orderDate: text('order_date').notNull(),
     status: text('status').notNull().default('open'),
+    /** When the goods are expected. */
+    dueDate: text('due_date').notNull().default(''),
     narration: text('narration').notNull().default(''),
     totalAmount: text('total_amount').notNull(),
     createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -916,6 +973,8 @@ export const purchaseOrderLines = pgTable(
     unit: text('unit').notNull(),
     rate: text('rate').notNull(),
     gstRate: text('gst_rate').notNull(),
+    /** Printed under the item. */
+    note: text('note').notNull().default(''),
   },
   (table) => [
     index('purchase_order_lines_order_idx').on(table.purchaseOrderId),
@@ -1140,6 +1199,15 @@ export const paymentVouchers = pgTable(
     cancelLedgerEntryId: uuid('cancel_ledger_entry_id').references(
       () => ledgerEntries.id,
     ),
+    /** Blank, or 'open' / 'cleared' for a cheque held outside the bank. */
+    chequeStatus: text('cheque_status').notNull().default(''),
+    chequeClearedDate: text('cheque_cleared_date'),
+    chequeAccountId: uuid('cheque_account_id').references(
+      () => ledgerAccounts.id,
+    ),
+    chequeLedgerEntryId: uuid('cheque_ledger_entry_id').references(
+      () => ledgerEntries.id,
+    ),
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   (table) => [
@@ -1249,6 +1317,109 @@ export const recurringInvoices = pgTable(
     index('recurring_invoices_company_next_run_idx').on(
       table.companyId,
       table.nextRunDate,
+    ),
+  ],
+)
+
+/** Details of a bank account; its money sits in `ledgerAccountId`. */
+export const bankAccounts = pgTable(
+  'bank_accounts',
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    ledgerAccountId: uuid('ledger_account_id')
+      .notNull()
+      .references(() => ledgerAccounts.id),
+    name: text('name').notNull(),
+    accountNumber: text('account_number').notNull().default(''),
+    ifsc: text('ifsc').notNull().default(''),
+    upiId: text('upi_id').notNull().default(''),
+    /** Signed: negative for an overdraft. */
+    openingBalance: text('opening_balance').notNull().default('0.00'),
+    openingDate: text('opening_date').notNull(),
+    openingLedgerEntryId: uuid('opening_ledger_entry_id').references(
+      () => ledgerEntries.id,
+    ),
+    status: text('status').notNull().default('active'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('bank_accounts_company_ledger_idx').on(
+      table.companyId,
+      table.ledgerAccountId,
+    ),
+  ],
+)
+
+export const loanAccounts = pgTable(
+  'loan_accounts',
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    ledgerAccountId: uuid('ledger_account_id')
+      .notNull()
+      .references(() => ledgerAccounts.id),
+    name: text('name').notNull(),
+    lender: text('lender').notNull().default(''),
+    accountNumber: text('account_number').notNull().default(''),
+    description: text('description').notNull().default(''),
+    interestRate: text('interest_rate').notNull().default(''),
+    termMonths: integer('term_months'),
+    openingBalance: text('opening_balance').notNull(),
+    openingDate: text('opening_date').notNull(),
+    status: text('status').notNull().default('active'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('loan_accounts_company_idx').on(table.companyId)],
+)
+
+/** Transfers, balance adjustments and loan entries. */
+export const cashBankEntries = pgTable(
+  'cash_bank_entries',
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    entryNumber: text('entry_number').notNull(),
+    kind: text('kind').notNull(),
+    entryDate: text('entry_date').notNull(),
+    /** The ledger the money left (credited) and the one it reached (debited). */
+    fromAccountId: uuid('from_account_id')
+      .notNull()
+      .references(() => ledgerAccounts.id),
+    toAccountId: uuid('to_account_id')
+      .notNull()
+      .references(() => ledgerAccounts.id),
+    loanAccountId: uuid('loan_account_id').references(() => loanAccounts.id),
+    amount: text('amount').notNull(),
+    /** Part of a loan repayment that is interest; the rest is principal. */
+    interestAmount: text('interest_amount').notNull().default('0.00'),
+    reason: text('reason').notNull().default(''),
+    narration: text('narration').notNull().default(''),
+    status: text('status').notNull().default('posted'),
+    ledgerEntryId: uuid('ledger_entry_id')
+      .notNull()
+      .references(() => ledgerEntries.id),
+    cancelLedgerEntryId: uuid('cancel_ledger_entry_id').references(
+      () => ledgerEntries.id,
+    ),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('cash_bank_entries_company_date_idx').on(
+      table.companyId,
+      table.entryDate,
+    ),
+    index('cash_bank_entries_company_loan_idx').on(
+      table.companyId,
+      table.loanAccountId,
     ),
   ],
 )

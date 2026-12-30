@@ -8,10 +8,13 @@ import {
 import { isExportSupply } from '#/features/gst/export-supply.ts'
 import {
   createParty,
+  ensureWalkInCustomer,
   listPartiesByCompany,
   updateParty,
 } from '#/features/parties/party-service.ts'
 import { setPartyOpeningBalance } from '#/features/parties/party-opening-balance-service.ts'
+import { buildPartyBalances } from '#/features/parties/party-balance-service.ts'
+import { buildPartyStatement } from '#/features/parties/party-statement-service.ts'
 import { gstinError } from '#/features/tools/gstin-service.ts'
 import { capabilityProcedure } from '#/integrations/trpc/company-procedures.ts'
 
@@ -20,6 +23,7 @@ import type { LedgerAccountRepository } from '#/features/accounting/chart-of-acc
 import type { PostingTransaction } from '#/features/accounting/posting-transaction.ts'
 import type { AuditLogRepository } from '#/features/audit/audit-service.ts'
 import type { FinancialYearRepository } from '#/features/companies/financial-year-service.ts'
+import type { PartyStatementDependencies } from '#/features/parties/party-statement-service.ts'
 import type { PartyOpeningBalanceRepository } from '#/features/parties/party-opening-balance-service.ts'
 import type {
   PartyRecord,
@@ -74,6 +78,9 @@ const createPartyInputSchema = z.object({
   receivableAccountId: z.string().uuid().nullable(),
   payableAccountId: z.string().uuid().nullable(),
   priceListId: z.string().uuid().nullable().optional(),
+  partyGroup: z.string().max(60).optional(),
+  whatsappNumber: z.string().max(20).optional(),
+  gstType: z.enum(['', 'regular', 'composition']).optional(),
   ...partyContactFieldsSchema,
 })
 
@@ -87,6 +94,9 @@ const updatePartyInputSchema = z.object({
   creditLimit: z.string().nullable(),
   paymentTermsDays: z.number().int().min(0),
   priceListId: z.string().uuid().nullable().optional(),
+  partyGroup: z.string().max(60).optional(),
+  whatsappNumber: z.string().max(20).optional(),
+  gstType: z.enum(['', 'regular', 'composition']).optional(),
   ...partyContactFieldsSchema,
 })
 
@@ -99,6 +109,7 @@ const setOpeningBalanceInputSchema = z.object({
   partyId: z.string().uuid(),
   side: z.enum(['receivable', 'payable']),
   amount: z.string(),
+  asOfDate: z.string().date().optional(),
 })
 
 type OpeningBalanceRouterDeps = {
@@ -117,6 +128,9 @@ const auditedPartyFields = [
   'creditLimit',
   'paymentTermsDays',
   'priceListId',
+  'partyGroup',
+  'whatsappNumber',
+  'gstType',
   'pan',
   'addressLine1',
   'addressLine2',
@@ -130,6 +144,7 @@ export const createPartiesRouter = (
   repository: PartyRepository,
   audit: AuditLogRepository,
   opening: OpeningBalanceRouterDeps,
+  books: Omit<PartyStatementDependencies, 'parties' | 'openingBalances'>,
 ) =>
   ({
     list: capabilityProcedure('view')
@@ -137,6 +152,39 @@ export const createPartiesRouter = (
       .query(({ input }) => {
         return listPartiesByCompany(repository, input.companyId)
       }),
+    /** What each party owes (above zero) or is owed (below zero). */
+    balances: capabilityProcedure('view')
+      .input(listPartiesInputSchema)
+      .query(({ input }) =>
+        buildPartyBalances(
+          {
+            ...books,
+            parties: repository,
+            openingBalances: opening.openingBalances,
+          },
+          input.companyId,
+        ),
+      ),
+    /** One party's documents, receipts and payments, with a running balance. */
+    transactions: capabilityProcedure('view')
+      .input(
+        z.object({
+          companyId: z.string().uuid(),
+          partyId: z.string().uuid(),
+          from: z.string().date(),
+          to: z.string().date(),
+        }),
+      )
+      .query(({ input }) =>
+        buildPartyStatement(
+          {
+            ...books,
+            parties: repository,
+            openingBalances: opening.openingBalances,
+          },
+          input,
+        ),
+      ),
     listOpeningBalances: capabilityProcedure('view')
       .input(listPartiesInputSchema)
       .query(({ input }) =>
@@ -162,7 +210,9 @@ export const createPartiesRouter = (
             input,
           )
           const changed =
-            before?.amount !== record?.amount || before?.side !== record?.side
+            before?.amount !== record?.amount ||
+            before?.side !== record?.side ||
+            before?.asOfDate !== record?.asOfDate
           if (changed) {
             const party = await tx.parties.findById(input.partyId)
             await recordMasterEvent(tx.audit, {
@@ -181,6 +231,41 @@ export const createPartiesRouter = (
           return record
         }),
       ),
+    // A cashier opens the counter, so this needs only the sales capability.
+    ensureWalkIn: capabilityProcedure('post_sales')
+      .input(
+        z.object({
+          companyId: z.string().uuid(),
+          stateCode: z.string().length(2),
+        }),
+      )
+      .mutation(async ({ ctx, input }) => {
+        const receivable = (
+          await opening.ledgers.listByCompanyId(input.companyId)
+        ).find((account) => account.systemKey === 'customer_receivable')
+        if (!receivable) {
+          throw new TRPCError({
+            code: 'BAD_REQUEST',
+            message: 'Customer receivable ledger is missing',
+          })
+        }
+        const { party, created } = await ensureWalkInCustomer(repository, {
+          companyId: input.companyId,
+          stateCode: input.stateCode,
+          receivableAccountId: receivable.id,
+        })
+        if (created) {
+          await recordMasterEvent(audit, {
+            companyId: party.companyId,
+            actorUserId: ctx.userId,
+            action: 'party.created',
+            entityType: 'party',
+            entityId: party.id,
+            label: party.name,
+          })
+        }
+        return party
+      }),
     create: capabilityProcedure('manage_masters')
       .input(createPartyInputSchema)
       .mutation(async ({ ctx, input }) => {

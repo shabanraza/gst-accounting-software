@@ -72,6 +72,8 @@ export type SetPartyOpeningBalanceInput = {
   side: OpeningBalanceSide
   /** Blank or zero removes the opening balance. */
   amount: string
+  /** Left out, the saved date is kept, or the first day of the books is used. */
+  asOfDate?: string
 }
 
 export class PartyOpeningBalanceError extends DomainError {
@@ -184,10 +186,19 @@ export async function setPartyOpeningBalance(
     party.id,
   )
   const formatted = amount.toFixed(2)
+  const booksStart = await openingDate(deps, input.companyId)
+  const asOfDate = input.asOfDate ?? existing?.asOfDate ?? booksStart
+  if (!amount.isZero() && input.asOfDate && input.asOfDate < booksStart) {
+    throw new PartyOpeningBalanceError(
+      `The opening balance date must be on or after ${booksStart}, when your books start.`,
+    )
+  }
 
   if (existing) {
     const unchanged =
-      existing.side === input.side && existing.amount === formatted
+      existing.side === input.side &&
+      existing.amount === formatted &&
+      existing.asOfDate === asOfDate
     if (unchanged) return existing
     if (new Decimal(existing.outstandingAmount).lt(existing.amount)) {
       throw new PartyOpeningBalanceError(
@@ -222,7 +233,6 @@ export async function setPartyOpeningBalance(
     }
   }
 
-  const asOfDate = await openingDate(deps, input.companyId)
   const entry = await postBalance(deps, {
     companyId: input.companyId,
     entryDate: asOfDate,

@@ -3,10 +3,12 @@ import {
   dryRunImportOpeningBalances,
   dryRunImportOpeningStock,
   dryRunImportParties,
+  importNameKey,
+  isServiceRow,
 } from '#/features/imports/import-dry-run-service.ts'
 import { ImeiError } from '#/features/inventory/item-unit-service.ts'
 import { createParty } from '#/features/parties/party-service.ts'
-import { createItem } from '#/features/inventory/item-service.ts'
+import { InvalidItemError, createItem } from '#/features/inventory/item-service.ts'
 import {
   postOpeningStock,
   resolveOpeningStockAccounts,
@@ -67,8 +69,18 @@ export async function commitImportParties(
     }
   }
 
+  const existing = new Set(
+    (await repository.listByCompanyId(input.companyId)).map((party) =>
+      importNameKey(party.name),
+    ),
+  )
   let createdCount = 0
+  let skippedCount = 0
   for (const row of input.rows) {
+    if (existing.has(importNameKey(row.name))) {
+      skippedCount += 1
+      continue
+    }
     const partyType = row.partyType as 'customer' | 'supplier' | 'both'
     await createParty(repository, {
       companyId: input.companyId,
@@ -76,8 +88,17 @@ export async function commitImportParties(
       partyType,
       gstin: row.gstin,
       stateCode: row.stateCode,
-      creditLimit: null,
-      paymentTermsDays: 30,
+      pan: row.pan,
+      contactPhone: row.contactPhone,
+      contactEmail: row.contactEmail,
+      whatsappNumber: row.whatsappNumber,
+      addressLine1: row.addressLine1,
+      addressLine2: row.addressLine2,
+      city: row.city,
+      pincode: row.pincode,
+      partyGroup: row.partyGroup,
+      creditLimit: row.creditLimit?.trim() || null,
+      paymentTermsDays: Number(row.paymentTermsDays?.trim() || 30),
       receivableAccountId:
         partyType === 'supplier' ? null : input.receivableAccountId,
       payableAccountId:
@@ -88,7 +109,7 @@ export async function commitImportParties(
 
   return {
     createdCount,
-    skippedCount: 0,
+    skippedCount,
     errors: [],
     wroteData: true,
   }
@@ -191,24 +212,65 @@ export async function commitImportItems(
     }
   }
 
+  // One read for the whole file; createItem checks names against it.
+  const known = await items.listByCompanyId(input.companyId)
+  const existing = new Set(known.map((item) => importNameKey(item.name)))
+  const listed = [...known]
+  const repository: ItemRepository = {
+    create: async (item) => {
+      const created = await items.create(item)
+      listed.push(created)
+      return created
+    },
+    update: (item) => items.update(item),
+    findById: (id) => items.findById(id),
+    delete: (companyId, itemId) => items.delete(companyId, itemId),
+    listByCompanyId: async () => listed,
+  }
+
   let createdCount = 0
-  for (const row of input.rows) {
-    await createItem(items, {
-      companyId: input.companyId,
-      name: row.name,
-      hsnCode: row.hsn.trim() || UNKNOWN_HSN,
-      gstRate: formatGstRate(row.gstRate),
-      baseUnit: row.unit,
-      purchaseRate: row.rate,
-      saleRate: row.rate,
-      tracksInventory: true,
-    })
+  let skippedCount = 0
+  for (const [index, row] of input.rows.entries()) {
+    if (existing.has(importNameKey(row.name))) {
+      skippedCount += 1
+      continue
+    }
+    try {
+      await createItem(repository, {
+        companyId: input.companyId,
+        name: row.name,
+        alias: row.alias,
+        barcode: row.barcode,
+        itemGroup: row.itemGroup,
+        hsnCode: row.hsn.trim() || UNKNOWN_HSN,
+        gstRate: formatGstRate(row.gstRate),
+        baseUnit: row.unit,
+        purchaseRate: row.purchaseRate?.trim() || row.rate,
+        saleRate: row.rate,
+        saleRateInclusive: /^(y|true|1)/i.test(
+          row.saleRateInclusive?.trim() ?? '',
+        ),
+        mrp: row.mrp,
+        wholesaleRate: row.wholesaleRate,
+        wholesaleMinQuantity: row.wholesaleMinQuantity,
+        saleDiscountPercent: row.saleDiscountPercent,
+        reorderLevel: row.reorderLevel,
+        location: row.location,
+        description: row.description,
+        tracksInventory: !isServiceRow(row),
+      })
+    } catch (error) {
+      if (!(error instanceof InvalidItemError)) throw error
+      throw new InvalidItemError(
+        `Row ${index + 1} (${row.name.trim()}): ${error.message} Nothing was imported.`,
+      )
+    }
     createdCount += 1
   }
 
   return {
     createdCount,
-    skippedCount: 0,
+    skippedCount,
     errors: [],
     wroteData: true,
   }

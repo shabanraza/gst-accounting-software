@@ -8,7 +8,9 @@ import { UpiQrCode } from '#/features/documents/components/upi-qr-code.tsx'
 import {
   companyAddressLines,
   companyContactLine,
+  dueDateLine,
   invoiceTermsText,
+  numberLabel,
   paymentModeLabel,
   referencesLine,
 } from '#/features/documents/components/voucher-template-shared.tsx'
@@ -90,17 +92,16 @@ export function ThermalVoucher({
       </div>
 
       <div className={cn(rule, 'flex flex-col gap-0.5 pt-1.5')}>
-        <Row label="Invoice No." value={document.documentNumber} />
+        <Row label={numberLabel(document)} value={document.documentNumber} />
         <Row label="Dated" value={formatIndianDate(document.documentDate)} />
-        <Row
-          label="Due Date"
-          value={formatIndianDate(document.dueDate || document.documentDate)}
-        />
+        <Row {...dueDateLine(document)} />
         <Row
           label="Place of Supply"
           value={document.placeOfSupplyLabel || '—'}
         />
-        <Row label="Payment" value={paymentModeLabel(document)} />
+        {document.order ? null : (
+          <Row label="Payment" value={paymentModeLabel(document)} />
+        )}
         {references ? <p>{references}</p> : null}
       </div>
 
@@ -136,7 +137,7 @@ export function ThermalVoucher({
       <div className={cn(rule, 'flex flex-col gap-1.5 pt-1.5')}>
         {document.lines.map((line) => (
           <div className="flex flex-col" key={line.serial}>
-            <p className="font-semibold">
+            <p className="font-semibold whitespace-pre-line">
               {line.serial}. {line.description}
             </p>
             <div className="flex justify-between gap-2 tabular-nums">
@@ -202,10 +203,12 @@ export function ThermalVoucher({
             value={formatInr(document.totalGstAmount)}
           />
         ) : null}
-        <Row
-          label="Outstanding"
-          value={formatInr(document.outstandingAmount)}
-        />
+        {document.order ? null : (
+          <Row
+            label="Outstanding"
+            value={formatInr(document.outstandingAmount)}
+          />
+        )}
       </div>
 
       {showTax && document.hsnSummary.length > 0 ? (
@@ -229,7 +232,7 @@ export function ThermalVoucher({
         </p>
         {document.narration ? (
           <p>
-            <span className="font-semibold">Narration: </span>
+            <span className="font-semibold">Note: </span>
             {document.narration}
           </p>
         ) : null}

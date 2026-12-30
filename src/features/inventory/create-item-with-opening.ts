@@ -25,6 +25,8 @@ import type {
 export type CreateItemWithOpeningInput = CreateItemInput & {
   openingQuantity?: string | null
   openingOccurredOn?: string
+  /** Cost per piece; the purchase rate when left out. */
+  openingRate?: string
   /** Godown the opening stock sits in. */
   openingGodown?: string
   /** One entry per opening handset, for an IMEI-tracked item. */
@@ -44,7 +46,7 @@ export type CreateItemWithOpeningDependencies = {
   units?: ItemUnitRepository
 }
 
-/** Opening stock is valued at the item's purchase rate. */
+/** Opening stock is valued at its own rate, else the item's purchase rate. */
 export async function createItemWithOpening(
   deps: CreateItemWithOpeningDependencies,
   input: CreateItemWithOpeningInput,
@@ -52,6 +54,7 @@ export async function createItemWithOpening(
   const {
     openingQuantity,
     openingOccurredOn,
+    openingRate,
     openingGodown,
     openingImeis,
     ...itemInput
@@ -76,7 +79,7 @@ export async function createItemWithOpening(
     unit: item.baseUnit,
     quantity: qty,
     godownName: openingGodown?.trim() || null,
-    rate: item.purchaseRate,
+    rate: openingRate?.trim() || item.purchaseRate,
     occurredOn: openingOccurredOn ?? new Date().toISOString().slice(0, 10),
     referenceType: 'item_opening',
     referenceId: item.id,

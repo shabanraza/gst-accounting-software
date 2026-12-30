@@ -6,21 +6,40 @@ import {
 } from '#/components/ui/dialog.tsx'
 import { Kbd, KbdGroup } from '#/components/ui/kbd.tsx'
 
-const SHORTCUTS = [
-  { keys: ['Ctrl', 'K'], action: 'Search pages, parties and items' },
-  { keys: ['Ctrl', 'B'], action: 'Show or hide the sidebar' },
-  { keys: ['Alt', 'A'], action: 'Open Ask AI' },
-  { keys: ['Alt', 'S'], action: 'New sales invoice' },
-  { keys: ['Alt', 'P'], action: 'New purchase bill' },
-  { keys: ['Alt', 'R'], action: 'Record a customer receipt' },
-  { keys: ['Alt', 'Y'], action: 'Record a supplier payment' },
-  { keys: ['F2'], action: 'Save the invoice or bill' },
+type Shortcut = { keys: Array<string>; action: string }
+
+const SECTIONS: Array<{ title: string; shortcuts: Array<Shortcut> }> = [
   {
-    keys: ['Enter'],
-    action: 'Next cell in the item grid; on the last cell, a new line',
+    title: 'Anywhere',
+    shortcuts: [
+      { keys: ['Alt', 'S'], action: 'New sale' },
+      { keys: ['Alt', 'P'], action: 'New purchase' },
+      { keys: ['Alt', 'R'], action: 'Payment in' },
+      { keys: ['Alt', 'Y'], action: 'Payment out' },
+      { keys: ['Alt', 'A'], action: 'Ask AI' },
+      { keys: ['Ctrl', 'K'], action: 'Search pages, parties and items' },
+      { keys: ['Ctrl', 'B'], action: 'Show or hide the menu' },
+      { keys: ['?'], action: 'This list' },
+    ],
   },
-  { keys: ['F9'], action: 'Delete the current item line' },
-] as const
+  {
+    title: 'In a list',
+    shortcuts: [
+      { keys: ['/'], action: 'Search the list' },
+      { keys: ['Enter'], action: 'Open the row' },
+    ],
+  },
+  {
+    title: 'In a bill',
+    shortcuts: [
+      { keys: ['F2'], action: 'Save' },
+      { keys: ['Shift', 'F2'], action: 'Save and start a new one' },
+      { keys: ['Ctrl', 'Enter'], action: 'Save, from any field' },
+      { keys: ['Enter'], action: 'Next field; after discount, a new row' },
+      { keys: ['F9'], action: 'Remove the item row' },
+    ],
+  },
+]
 
 export function KeyboardShortcutsDialog({
   open,
@@ -35,21 +54,30 @@ export function KeyboardShortcutsDialog({
         <DialogHeader>
           <DialogTitle>Keyboard shortcuts</DialogTitle>
         </DialogHeader>
-        <ul className="flex flex-col divide-y">
-          {SHORTCUTS.map((shortcut) => (
-            <li
-              className="flex items-center justify-between gap-4 py-2"
-              key={shortcut.action}
-            >
-              <span>{shortcut.action}</span>
-              <KbdGroup className="shrink-0">
-                {shortcut.keys.map((key) => (
-                  <Kbd key={key}>{key}</Kbd>
+        <div className="flex max-h-[70dvh] flex-col gap-4 overflow-y-auto">
+          {SECTIONS.map(({ title, shortcuts }) => (
+            <section className="flex flex-col gap-1" key={title}>
+              <h3 className="text-xs font-medium text-muted-foreground">
+                {title}
+              </h3>
+              <ul className="flex flex-col divide-y">
+                {shortcuts.map((shortcut) => (
+                  <li
+                    className="flex items-center justify-between gap-4 py-1.5"
+                    key={shortcut.action}
+                  >
+                    <span>{shortcut.action}</span>
+                    <KbdGroup className="shrink-0">
+                      {shortcut.keys.map((key) => (
+                        <Kbd key={key}>{key}</Kbd>
+                      ))}
+                    </KbdGroup>
+                  </li>
                 ))}
-              </KbdGroup>
-            </li>
+              </ul>
+            </section>
           ))}
-        </ul>
+        </div>
       </DialogContent>
     </Dialog>
   )

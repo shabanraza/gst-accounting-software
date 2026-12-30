@@ -59,6 +59,7 @@ function mapOrderRow(
     supplierId: row.supplierId,
     orderNumber: row.orderNumber,
     orderDate: row.orderDate,
+    dueDate: row.dueDate,
     status: row.status as PurchaseOrderRecord['status'],
     narration: row.narration,
     totalAmount: row.totalAmount,
@@ -77,6 +78,7 @@ export class DrizzlePurchaseOrderRepository implements PurchaseOrderRepository {
       supplierId: order.supplierId,
       orderNumber: order.orderNumber,
       orderDate: order.orderDate,
+      dueDate: order.dueDate ?? '',
       status: order.status,
       narration: order.narration,
       totalAmount: order.totalAmount,
@@ -94,6 +96,7 @@ export class DrizzlePurchaseOrderRepository implements PurchaseOrderRepository {
           unit: line.unit,
           rate: line.rate,
           gstRate: line.gstRate,
+          note: line.note ?? '',
         })),
       )
     }
@@ -125,6 +128,7 @@ export class DrizzlePurchaseOrderRepository implements PurchaseOrderRepository {
             unit: line.unit,
             rate: line.rate,
             gstRate: line.gstRate,
+            note: line.note,
             lineTotal: new Decimal(line.quantity).mul(line.rate).toFixed(2),
           })),
         ),
@@ -165,6 +169,7 @@ export class DrizzlePurchaseOrderRepository implements PurchaseOrderRepository {
         unit: line.unit,
         rate: line.rate,
         gstRate: line.gstRate,
+        note: line.note,
         lineTotal: new Decimal(line.quantity).mul(line.rate).toFixed(2),
       })),
     )
@@ -207,6 +212,7 @@ export class DrizzlePurchaseOrderRepository implements PurchaseOrderRepository {
         unit: line.unit,
         rate: line.rate,
         gstRate: line.gstRate,
+        note: line.note,
         lineTotal: new Decimal(line.quantity).mul(line.rate).toFixed(2),
       })),
     )

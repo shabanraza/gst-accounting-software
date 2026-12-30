@@ -5,9 +5,11 @@ import { recordDocumentEvent } from '#/features/audit/audit-service.ts'
 import {
   applyVoucherAdvance,
   cancelPaymentVoucher,
+  clearCheque,
   paymentVoucherForBill,
   postPaymentVoucher,
   receiptVoucherForInvoice,
+  reopenCheque,
 } from '#/features/payments/payment-voucher-service.ts'
 import { capabilityProcedure } from '#/integrations/trpc/company-procedures.ts'
 
@@ -56,8 +58,8 @@ const postVoucherInputSchema = z.object({
   kind: z.enum(['receipt', 'payment']),
   partyId: z.string().uuid(),
   voucherDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-  mode: z.enum(['cash', 'bank', 'upi', 'cheque']),
-  cashBankAccountId: z.string().uuid(),
+  mode: z.enum(['cash', 'bank', 'upi', 'card', 'cheque']),
+  cashBankAccountId: z.string().uuid().optional(),
   reference: z.string().trim().max(80).optional(),
   amount: amountSchema,
   narration: z.string().trim().max(500).optional(),
@@ -160,6 +162,53 @@ export const createPaymentsRouter = (deps: PaymentsRouterDependencies) => {
             companyId: voucher.companyId,
             actorUserId: ctx.userId,
             action: `${voucher.kind}.cancelled`,
+            entityType: voucher.kind,
+            entityId: voucher.id,
+            documentNumber: voucher.voucherNumber,
+            amount: voucher.amount,
+          })
+          return voucher
+        }),
+      ),
+    clearCheque: capabilityProcedure('post_payment')
+      .input(
+        voucherIdInputSchema.extend({
+          accountId: z.string().uuid(),
+          clearedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        }),
+      )
+      .mutation(({ ctx, input }) =>
+        deps.transaction(async (tx) => {
+          const voucher = await clearCheque(withDeps(tx), {
+            companyId: input.companyId,
+            voucherId: input.id,
+            accountId: input.accountId,
+            clearedDate: input.clearedDate,
+          })
+          await recordDocumentEvent(tx.audit, {
+            companyId: voucher.companyId,
+            actorUserId: ctx.userId,
+            action: 'cheque.cleared',
+            entityType: voucher.kind,
+            entityId: voucher.id,
+            documentNumber: voucher.voucherNumber,
+            amount: voucher.amount,
+          })
+          return voucher
+        }),
+      ),
+    reopenCheque: capabilityProcedure('post_payment')
+      .input(voucherIdInputSchema)
+      .mutation(({ ctx, input }) =>
+        deps.transaction(async (tx) => {
+          const voucher = await reopenCheque(withDeps(tx), {
+            companyId: input.companyId,
+            voucherId: input.id,
+          })
+          await recordDocumentEvent(tx.audit, {
+            companyId: voucher.companyId,
+            actorUserId: ctx.userId,
+            action: 'cheque.reopened',
             entityType: voucher.kind,
             entityId: voucher.id,
             documentNumber: voucher.voucherNumber,

@@ -6,6 +6,9 @@ import {
 
 export type PartyType = 'customer' | 'supplier' | 'both'
 
+/** How a registered party pays GST; a composition dealer charges none. */
+export type PartyGstType = '' | 'regular' | 'composition'
+
 export type PartyContactFields = {
   pan?: string
   addressLine1?: string
@@ -27,8 +30,14 @@ export type CreatePartyInput = PartyContactFields & {
   creditLimit: string | null
   paymentTermsDays: number
   priceListId?: string | null
+  partyGroup?: string
+  /** Where reminders go, when it is not the phone number. */
+  whatsappNumber?: string
+  gstType?: PartyGstType
   receivableAccountId: string | null
   payableAccountId: string | null
+  /** Counter sales without a named customer; always paid in full. */
+  isWalkIn?: boolean
 }
 
 export type UpdatePartyInput = PartyContactFields & {
@@ -41,6 +50,10 @@ export type UpdatePartyInput = PartyContactFields & {
   creditLimit: string | null
   paymentTermsDays: number
   priceListId?: string | null
+  partyGroup?: string
+  /** Where reminders go, when it is not the phone number. */
+  whatsappNumber?: string
+  gstType?: PartyGstType
 }
 
 export type PartyRecord = CreatePartyInput & {
@@ -150,9 +163,60 @@ export async function createParty(
     name,
     gstin: normalizeGstin(input.gstin),
     priceListId: input.priceListId ?? null,
+    partyGroup: normalizeName(input.partyGroup ?? ''),
+    whatsappNumber: input.whatsappNumber?.trim() ?? '',
+    gstType: input.gstin ? (input.gstType ?? '') : '',
     id: crypto.randomUUID(),
     createdAt: new Date(),
   })
+}
+
+export const WALK_IN_CUSTOMER_NAME = 'Walk-in customer'
+
+/** The company's walk-in customer, added the first time the counter needs it. */
+export async function ensureWalkInCustomer(
+  repository: PartyRepository,
+  input: {
+    companyId: string
+    stateCode: string
+    receivableAccountId: string
+  },
+): Promise<{ party: PartyRecord; created: boolean }> {
+  const find = async () =>
+    (await repository.listByCompanyId(input.companyId)).find(
+      (party) => party.isWalkIn,
+    )
+  const existing = await find()
+  if (existing) return { party: existing, created: false }
+
+  const named = await repository.findByCompanyAndName(
+    input.companyId,
+    WALK_IN_CUSTOMER_NAME,
+  )
+  if (named && named.partyType !== 'supplier') {
+    const party = await repository.update({ ...named, isWalkIn: true })
+    return { party, created: false }
+  }
+  try {
+    const party = await createParty(repository, {
+      companyId: input.companyId,
+      name: named ? `${WALK_IN_CUSTOMER_NAME} (counter)` : WALK_IN_CUSTOMER_NAME,
+      partyType: 'customer',
+      gstin: null,
+      stateCode: input.stateCode,
+      creditLimit: null,
+      paymentTermsDays: 0,
+      receivableAccountId: input.receivableAccountId,
+      payableAccountId: null,
+      isWalkIn: true,
+    })
+    return { party, created: true }
+  } catch (error) {
+    // Two counters opened at once: the other one has just added it.
+    const added = await find()
+    if (added) return { party: added, created: false }
+    throw error
+  }
 }
 
 export async function updateParty(
@@ -186,6 +250,13 @@ export async function updateParty(
     name,
     gstin: normalizeGstin(input.gstin),
     priceListId: input.priceListId ?? null,
+    partyGroup: normalizeName(input.partyGroup ?? existing.partyGroup ?? ''),
+    whatsappNumber: (
+      input.whatsappNumber ??
+      existing.whatsappNumber ??
+      ''
+    ).trim(),
+    gstType: input.gstin ? (input.gstType ?? existing.gstType ?? '') : '',
     receivableAccountId: existing.receivableAccountId,
     payableAccountId: existing.payableAccountId,
   })

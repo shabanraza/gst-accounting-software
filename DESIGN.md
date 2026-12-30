@@ -77,6 +77,22 @@ This is enforced by the existing `[data-ui='chrome']` / `[data-ui='data']`
 attribute convention in `src/styles.css` — chrome is where hero styling is
 allowed, data is where it is forbidden.
 
+## List pages
+
+Every list screen is built from `src/components/list-page/` inside
+`WorkspacePage` (title, and one primary "New …" button in `actions`, `size="lg"`):
+
+1. `SummaryStrip`: two to six totals. They cover the whole filter, so they come
+   from the repository, never from the loaded rows. `alert` is for overdue only.
+2. `ListToolbar`: status tabs, `PeriodFilter` (April to March year,
+   `src/lib/list-period.ts`) and search on one line. Pass the search text
+   through `useDebouncedValue` before querying.
+3. `DataList`: the table. `onOpen` makes the whole row open the record,
+   `actions` fills the "⋯" menu, `quickAction` is for a single button that
+   matters more than the rest, and `card` is the row on a phone. It draws the
+   loading, error, empty and no-match states; pass `onClearFilters` only while
+   a filter is on.
+
 ## Radius scale
 
 - `--radius` (`0.5rem`): default for inputs, buttons, dense cards, table

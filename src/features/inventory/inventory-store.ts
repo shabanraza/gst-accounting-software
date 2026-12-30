@@ -165,6 +165,13 @@ function mapRowToItemRecord(row: ItemRow): ItemRecord {
     saleRate: row.saleRate,
     tracksInventory: row.tracksInventory,
     tracksImei: row.tracksImei,
+    saleRateInclusive: row.saleRateInclusive,
+    wholesaleRate: row.wholesaleRate,
+    wholesaleMinQuantity: row.wholesaleMinQuantity,
+    saleDiscountPercent: row.saleDiscountPercent,
+    location: row.location,
+    description: row.description,
+    isActive: row.isActive,
     createdAt: row.createdAt,
   }
 }
@@ -213,6 +220,13 @@ export class DrizzleItemRepository implements ItemRepository {
         saleRate: item.saleRate,
         tracksInventory: item.tracksInventory,
         tracksImei: item.tracksImei ?? false,
+        saleRateInclusive: item.saleRateInclusive,
+        wholesaleRate: item.wholesaleRate,
+        wholesaleMinQuantity: item.wholesaleMinQuantity,
+        saleDiscountPercent: item.saleDiscountPercent,
+        location: item.location,
+        description: item.description,
+        isActive: item.isActive,
         createdAt: item.createdAt,
       })
       .returning()
@@ -239,6 +253,13 @@ export class DrizzleItemRepository implements ItemRepository {
         saleRate: item.saleRate,
         tracksInventory: item.tracksInventory,
         tracksImei: item.tracksImei ?? false,
+        saleRateInclusive: item.saleRateInclusive,
+        wholesaleRate: item.wholesaleRate,
+        wholesaleMinQuantity: item.wholesaleMinQuantity,
+        saleDiscountPercent: item.saleDiscountPercent,
+        location: item.location,
+        description: item.description,
+        isActive: item.isActive,
       })
       .where(
         and(

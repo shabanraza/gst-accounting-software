@@ -1,23 +1,20 @@
 import * as React from 'react'
+import Decimal from 'decimal.js'
 import { isValidImei, phonesForImei } from '#/features/inventory/imei.ts'
 import { HandsetDialog } from '#/features/inventory/components/handset-dialog.tsx'
-import { Link } from '@tanstack/react-router'
+import { Link, useNavigate } from '@tanstack/react-router'
 import {
   skipToken,
   useMutation,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
-import {
-  ChevronDownIcon,
-  PlusIcon,
-  ScanBarcodeIcon,
-  Trash2Icon,
-} from 'lucide-react'
+import { ChevronDownIcon, PlusIcon, ScanBarcodeIcon } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { trackEvent } from '#/features/analytics/events.ts'
 import { Badge } from '#/components/ui/badge.tsx'
+import { Checkbox } from '#/components/ui/checkbox.tsx'
 import { Button } from '#/components/ui/button.tsx'
 import {
   Collapsible,
@@ -32,6 +29,11 @@ import {
   CommandItem,
   CommandList,
 } from '#/components/ui/command.tsx'
+import {
+  FieldError,
+  FormField,
+  focusFirstInvalid,
+} from '#/components/form-field.tsx'
 import { DatePicker } from '#/components/ui/date-picker.tsx'
 import { Input } from '#/components/ui/input.tsx'
 import {
@@ -48,17 +50,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '#/components/ui/select.tsx'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '#/components/ui/table.tsx'
 import { ToggleGroup, ToggleGroupItem } from '#/components/ui/toggle-group.tsx'
 import { Textarea } from '#/components/ui/textarea.tsx'
-import { MasterLookup } from '#/features/app-shell/components/master-lookup.tsx'
 import { WorkspacePage } from '#/features/app-shell/components/workspace-page.tsx'
 import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
 import {
@@ -66,15 +59,15 @@ import {
   supplyStates,
   purchaseSeriesOptions,
   salesSeriesOptions,
-  stateLabel,
   uqcForUnit,
 } from '#/features/app-shell/data/india-masters.ts'
 import { isExportSupply } from '#/features/gst/export-supply.ts'
-import { ItemPricesPopover } from '#/features/accounting/components/item-prices-popover.tsx'
-import { rateFromPrice } from '#/features/accounting/item-price-history.ts'
 import { formatInr } from '#/lib/format-inr.ts'
 import {
-  exactDiscountPercent,
+  creditDayChoices,
+  creditDaysBetween,
+  lineDiscountPercent,
+  savedLineDiscount,
   addScannedItem,
   lineAwaitingImei,
   computeVoucherLine,
@@ -99,16 +92,25 @@ import type {
   TaxMode,
   VoucherLineDraft,
 } from '#/features/accounting/voucher-math.ts'
+import { VoucherLinesGrid } from '#/features/accounting/components/voucher-lines-grid.tsx'
 import {
-  VoucherColumnHead,
-  useVoucherColumnWidths,
-} from '#/features/accounting/components/voucher-column-head.tsx'
-import { gridMinWidth } from '#/features/accounting/voucher-columns.ts'
-import type { VoucherColumn } from '#/features/accounting/voucher-columns.ts'
+  BillPartyDetailsFields,
+  VoucherPartyField,
+} from '#/features/accounting/components/voucher-party-field.tsx'
+import { BillProfit } from '#/features/accounting/components/bill-profit.tsx'
+import { VoucherTotals } from '#/features/accounting/components/voucher-totals.tsx'
+import type { TotalRow } from '#/features/accounting/components/voucher-totals.tsx'
+import {
+  checkVoucher,
+  hasVoucherProblems,
+  stockForLines,
+} from '#/features/accounting/voucher-check.ts'
+import { useLeaveGuard } from '#/components/use-leave-guard.tsx'
+import { useRefreshVouchers } from '#/features/documents/components/use-refresh-vouchers.ts'
 import { AmountField } from '#/features/accounting/components/amount-field.tsx'
-import { AMOUNT_MESSAGE, isValidAmount } from '#/lib/amount-schema.ts'
+import { isValidAmount } from '#/lib/amount-schema.ts'
 import { toastActionError } from '#/features/app-shell/form-error.ts'
-import { requireVoucherLines } from '#/lib/form-validation.ts'
+import { formatMediumDate, localCalendarDate } from '#/lib/calendar-date.ts'
 import { cn } from '#/lib/utils.ts'
 import {
   useItemsList,
@@ -118,16 +120,25 @@ import { VoucherPreviewSheet } from '#/features/documents/components/voucher-pre
 import { useProductUpdatesPrompt } from '#/features/product-updates/use-product-updates-prompt.ts'
 import type { VoucherPreviewTarget } from '#/features/documents/components/voucher-preview-sheet.tsx'
 import { CreateItemDialog } from '#/features/inventory/components/create-item-dialog.tsx'
+import {
+  repriceLines,
+  resolveSalePrice,
+} from '#/features/inventory/sale-price.ts'
+import { useCompanySettings } from '#/features/settings/use-company-settings.ts'
 import { findItemByBarcode } from '#/features/inventory/barcode.ts'
 import { CreatePartyDialog } from '#/features/parties/components/create-party-dialog.tsx'
-import {
-  RecentPartyChips,
-  SupplyRegionBadge,
-  useRecentParties,
-} from '#/features/parties/components/recent-party-chips.tsx'
+import { useRecentParties } from '#/features/parties/components/recent-party-chips.tsx'
 import { useTRPC } from '#/integrations/trpc/react.ts'
+import { PaymentReceived } from '#/features/sales/components/payment-received.tsx'
+import {
+  newPaymentDraft,
+  paymentDraftInputs,
+  paymentDraftsFrom,
+  settlePaymentDrafts,
+} from '#/features/sales/sale-payments.ts'
 import type { ItemRecord } from '#/features/inventory/item-service.ts'
 import type { PartyRecord } from '#/features/parties/party-service.ts'
+import type { BillPartyDetails } from '#/features/gst/tax-invoice-compliance.ts'
 
 type SalesVoucherProps = {
   mode: 'sales' | 'purchase'
@@ -136,6 +147,10 @@ type SalesVoucherProps = {
   editInvoiceId?: string
   /** A purchase bill to replace with the changes made here. */
   editBillId?: string
+  /** A sale or purchase whose party and lines a new bill starts from. */
+  copyId?: string
+  /** Starts the form with this party chosen. */
+  initialPartyId?: string
   sourceGrnId?: string
   gstr2bPrefill?: {
     supplierGstin?: string
@@ -143,16 +158,6 @@ type SalesVoucherProps = {
     billDate?: string
     taxableAmount?: string
   }
-}
-
-function lineGstAmount(
-  line: { cgstAmount: string; sgstAmount: string; igstAmount: string },
-  region: SupplyRegion,
-) {
-  if (region === 'local') {
-    return Number(line.cgstAmount) + Number(line.sgstAmount)
-  }
-  return Number(line.igstAmount)
 }
 
 /** Focuses a voucher field by its data-voucher-cell id; false if not on screen. */
@@ -199,6 +204,35 @@ const CollapsibleSectionTrigger = React.forwardRef<
   )
 })
 
+/** Stock each item can be sold from; an edited sale gives its own back. */
+function sellableStock(
+  items: Array<ItemRecord>,
+  balances: Array<{ itemId: string; quantity: string }>,
+  replacedLines: Array<{ itemId: string; quantity: string }> | undefined,
+) {
+  const stock = new Map(
+    items
+      .filter((item) => item.tracksInventory)
+      .map((item) => [item.id, new Decimal(0)]),
+  )
+  for (const { itemId, quantity } of [...balances, ...(replacedLines ?? [])]) {
+    const known = stock.get(itemId)
+    if (known) stock.set(itemId, known.plus(quantity))
+  }
+  return new Map([...stock].map(([id, left]) => [id, left.toString()]))
+}
+
+function isComposition(party: PartyRecord | null | undefined) {
+  return party?.gstType === 'composition'
+}
+
+function purchaseGstRate(
+  item: ItemRecord,
+  supplier: PartyRecord | null | undefined,
+) {
+  return isComposition(supplier) ? '0.00' : item.gstRate
+}
+
 const NEW_SERIES = '__new__'
 
 export function VoucherEntryPage(props: SalesVoucherProps) {
@@ -219,6 +253,8 @@ function VoucherEntryForm({
   sourceDocumentId,
   editInvoiceId,
   editBillId,
+  copyId,
+  initialPartyId,
   sourceGrnId,
   gstr2bPrefill,
   onCreateAnother,
@@ -234,8 +270,8 @@ function VoucherEntryForm({
     godowns,
     isReady,
   } = useWorkspace()
+  const settings = useCompanySettings()
   const godownNames = godowns.map((entry) => entry.name)
-  const seriesOptions = isSales ? salesSeriesOptions : purchaseSeriesOptions
 
   const partiesQuery = usePartiesList()
   const itemsQuery = useItemsList()
@@ -252,6 +288,13 @@ function VoucherEntryForm({
   const createAttachment = useMutation(
     trpc.documents.uploadAttachment.mutationOptions(),
   )
+
+  const saving =
+    postSales.isPending ||
+    postPurchase.isPending ||
+    markDocumentConverted.isPending ||
+    markGrnConverted.isPending ||
+    createAttachment.isPending
 
   const parties = partiesQuery.data.filter((party) =>
     isSales
@@ -274,15 +317,16 @@ function VoucherEntryForm({
     (unit) => !editBillId || unit.purchaseBillId !== editBillId,
   )
 
-  const [series, setSeries] = React.useState<string>(seriesOptions[0])
-  const [voucherNoPreview, setVoucherNoPreview] = React.useState('Auto')
+  // Until one is chosen, the prefix set for the company applies.
+  const [chosenSeries, setSeries] = React.useState<string | null>(null)
+  const series =
+    chosenSeries ??
+    (isSales ? settings.prefixes.sales : purchaseSeriesOptions[0])
   const [customInvoiceNumber, setCustomInvoiceNumber] = React.useState('')
   const [addingSeries, setAddingSeries] = React.useState(false)
   const [seriesDraft, setSeriesDraft] = React.useState('')
   const effectiveSeries = addingSeries ? seriesDraft.trim() : series
-  const [voucherDate, setVoucherDate] = React.useState(
-    new Date().toISOString().slice(0, 10),
-  )
+  const [voucherDate, setVoucherDate] = React.useState(localCalendarDate())
   const [region, setRegion] = React.useState<SupplyRegion>(
     isSales ? 'local' : 'central',
   )
@@ -297,8 +341,18 @@ function VoucherEntryForm({
   const [paymentMode, setPaymentMode] = React.useState<'credit' | 'cash'>(
     'credit',
   )
+  const [payments, setPayments] = React.useState(() => [
+    newPaymentDraft('cash', ''),
+  ])
+  const takesPayment = isSales && paymentMode === 'credit'
   const [supplierBillNo, setSupplierBillNo] = React.useState('')
-  const [dueDate, setDueDate] = React.useState('')
+  /** Undefined follows the party's own terms; null means a date was picked. */
+  const [chosenDays, setChosenDays] = React.useState<number | null>()
+  const [pickedDueDate, setPickedDueDate] = React.useState('')
+  /** Phone and addresses for this bill, where they differ from the party's. */
+  const [partyDetails, setPartyDetails] = React.useState<BillPartyDetails>({})
+  const [detailsOpen, setDetailsOpen] = React.useState(false)
+  const [billTerms, setBillTerms] = React.useState('')
   const [poReference, setPoReference] = React.useState('')
   const [transportMode, setTransportMode] = React.useState('')
   const [vehicleNo, setVehicleNo] = React.useState('')
@@ -308,7 +362,11 @@ function VoucherEntryForm({
   const [freight, setFreight] = React.useState('0.00')
   const [packing, setPacking] = React.useState('0.00')
   const [roundOffInput, setRoundOffInput] = React.useState('0.00')
-  const [roundOffMode, setRoundOffMode] = React.useState<RoundOffMode>('manual')
+  const [chosenRoundOff, setRoundOffMode] = React.useState<RoundOffMode | null>(
+    null,
+  )
+  const roundOffMode =
+    chosenRoundOff ?? (settings.roundOffTotals ? 'nearest' : 'manual')
   const [billDiscountInput, setBillDiscountInput] = React.useState('0.00')
   const [discountBeforeGst, setDiscountBeforeGst] = React.useState(false)
   const [billDiscountMode, setBillDiscountMode] =
@@ -340,9 +398,19 @@ function VoucherEntryForm({
     string | null
   >(null)
   const formRef = React.useRef<HTMLFormElement>(null)
+  const saveAndNewRef = React.useRef<HTMLButtonElement>(null)
+  const billNumberRef = React.useRef<HTMLInputElement>(null)
+  const isEditing = Boolean(editInvoiceId ?? editBillId)
+  // Fields are checked on the first save, then as they change.
+  const [tried, setTried] = React.useState(false)
+  const [optionsOpen, setOptionsOpen] = React.useState(false)
+  const [chargesOpen, setChargesOpen] = React.useState(false)
+  const navigate = useNavigate()
+  const refreshVouchers = useRefreshVouchers()
   const activeRowIndexRef = React.useRef(0)
   // A new voucher opens with the cursor in the party field, as in Tally.
   const focusedOnOpenRef = React.useRef(false)
+  const touchedRef = React.useRef(false)
   React.useEffect(() => {
     if (focusedOnOpenRef.current) return
     // Never pull the cursor out of a field the user is already typing in.
@@ -362,6 +430,14 @@ function VoucherEntryForm({
   }
   const companyState = resolveStateCode(company?.stateCode)
   const party = parties.find((item) => item.id === partyId)
+  const partyDays = settings.useDueDates ? (party?.paymentTermsDays ?? 0) : 0
+  const creditDays = chosenDays === undefined ? partyDays : chosenDays
+  const dueDate =
+    isSales && paymentMode === 'cash'
+      ? voucherDate
+      : creditDays === null
+        ? pickedDueDate
+        : dueDateFromTerms(voucherDate, creditDays)
   const { recentIds, rememberParty } = useRecentParties(
     companyId ?? undefined,
     isSales ? 'customer' : 'supplier',
@@ -408,7 +484,9 @@ function VoucherEntryForm({
         if (target?.closest('[data-master-lookup]')) return
         if (document.querySelector('[role="dialog"][data-state="open"]')) return
         event.preventDefault()
-        formRef.current?.requestSubmit()
+        formRef.current?.requestSubmit(
+          event.shiftKey ? saveAndNewRef.current : null,
+        )
         return
       }
       if (event.key === 'F9') {
@@ -429,13 +507,6 @@ function VoucherEntryForm({
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [lines])
-
-  React.useEffect(() => {
-    if (!partyId && parties[0]) {
-      setPartyId(parties[0].id)
-      applyPartySupply(parties[0].stateCode)
-    }
-  }, [parties, partyId, companyState])
 
   React.useEffect(() => {
     if (!isValidStateCode(placeOfSupply)) {
@@ -470,25 +541,35 @@ function VoucherEntryForm({
     ),
     enabled: isSales,
   })
-  const salesSeriesChoices = seriesQuery.data ?? [...salesSeriesOptions]
+  const salesSeriesChoices = [
+    ...new Set([
+      settings.prefixes.sales,
+      ...(seriesQuery.data ?? salesSeriesOptions),
+    ]),
+  ]
 
+  const loadedId = editInvoiceId ?? editBillId ?? copyId
   const editQuery = useQuery({
     ...trpc.sales.getById.queryOptions(
-      companyId && editInvoiceId ? { companyId, id: editInvoiceId } : skipToken,
+      companyId && isSales && loadedId
+        ? { companyId, id: loadedId }
+        : skipToken,
     ),
-    enabled: isSales && Boolean(editInvoiceId) && !prefillApplied,
+    enabled: isSales && Boolean(loadedId) && !prefillApplied,
   })
   const editBillQuery = useQuery({
     ...trpc.purchases.getById.queryOptions(
-      companyId && editBillId ? { companyId, id: editBillId } : skipToken,
+      companyId && !isSales && loadedId
+        ? { companyId, id: loadedId }
+        : skipToken,
     ),
-    enabled: !isSales && Boolean(editBillId),
+    enabled: !isSales && Boolean(loadedId),
   })
-  const replacedInvoice = editQuery.data
-  const replacedBill = editBillQuery.data
+  const loadedInvoice = editQuery.data
+  const loadedBill = editBillQuery.data
 
   React.useEffect(() => {
-    const replaced = replacedInvoice ?? replacedBill
+    const replaced = loadedInvoice ?? loadedBill
     if (prefillApplied || !replaced || items.length === 0) return
 
     const itemById = new Map(items.map((item) => [item.id, item]))
@@ -501,18 +582,38 @@ function VoucherEntryForm({
       )
       if (invoiceSeries) setSeries(invoiceSeries)
       setPartyId(replaced.customerId)
-      setVoucherDate(replaced.invoiceDate)
+      if (!copyId) setVoucherDate(replaced.invoiceDate)
       setPaymentMode(replaced.paymentMode)
+      setPayments(paymentDraftsFrom(replaced.payments))
     } else {
       setPartyId(replaced.supplierId)
-      setVoucherDate(replaced.billDate)
-      setSupplierBillNo(replaced.supplierBillNumber)
+      if (!copyId) {
+        setVoucherDate(replaced.billDate)
+        setSupplierBillNo(replaced.supplierBillNumber)
+      }
       setReverseCharge(replaced.reverseCharge)
     }
     setRegion(replaced.placeOfSupply === companyState ? 'local' : 'central')
     setPlaceOfSupply(replaced.placeOfSupply)
     setTaxMode(replaced.taxMode)
-    setDueDate(replaced.dueDate)
+    if (!copyId) {
+      const billDate =
+        'customerId' in replaced ? replaced.invoiceDate : replaced.billDate
+      const days = creditDaysBetween(billDate, replaced.dueDate)
+      const offered = days !== null && creditDayChoices().includes(days)
+      setChosenDays(offered ? days : null)
+      setPickedDueDate(replaced.dueDate)
+    }
+    if ('customerId' in replaced) {
+      setBillTerms(replaced.terms ?? '')
+      if (!copyId) {
+        setPartyDetails({
+          partyPhone: replaced.partyPhoneSnapshot,
+          billingAddress: replaced.partyBillingAddressSnapshot,
+          shippingAddress: replaced.partyShippingAddressSnapshot,
+        })
+      }
+    }
     setPoReference(replaced.poReference)
     setTransportMode(replaced.transportMode)
     setVehicleNo(replaced.vehicleNo)
@@ -541,22 +642,18 @@ function VoucherEntryForm({
           uqc: uqcForUnit(line.unit),
           quantity: line.quantity,
           rate: line.rate,
-          discountPercent: exactDiscountPercent(line),
+          ...savedLineDiscount(line),
+          note: line.note ?? '',
+          freeQuantity: line.freeQuantity ?? '0',
           godownName: line.godownName ?? godown,
-          imeis: line.imeis ?? [],
+          // A handset is sold once, so a copy starts without its numbers.
+          imeis: copyId ? [] : (line.imeis ?? []),
         }
       }),
       emptyVoucherLine(godown),
     ])
     setPrefillApplied(true)
-  }, [
-    replacedInvoice,
-    replacedBill,
-    items,
-    companyState,
-    godown,
-    prefillApplied,
-  ])
+  }, [loadedInvoice, loadedBill, items, companyState, godown, prefillApplied])
 
   const grnDraftQuery = useQuery({
     ...trpc.purchaseGrns.buildBillDraft.queryOptions(
@@ -633,7 +730,6 @@ function VoucherEntryForm({
 
     if (isSales && 'customerId' in draft) {
       setPartyId(draft.customerId)
-      setVoucherDate(draft.documentDate)
       setNarration(draft.narration)
       setLines(
         draft.lines.map((line) => ({
@@ -646,7 +742,8 @@ function VoucherEntryForm({
           uqc: uqcForUnit(line.unit),
           quantity: line.quantity,
           rate: line.rate,
-          discountPercent: '0',
+          discountPercent: line.discountPercent,
+          note: line.note,
           godownName: godown,
         })),
       )
@@ -691,21 +788,6 @@ function VoucherEntryForm({
   const isExport =
     isSales && region === 'central' && isExportSupply(placeOfSupply)
   const showsGst = chargesGst && !isExport
-  const [columnWidths, setColumnWidths] = useVoucherColumnWidths()
-  const gridColumns: Array<{ column: VoucherColumn; label: string }> = [
-    { column: 'item', label: 'Item' },
-    { column: 'qty', label: 'Qty' },
-    { column: 'unit', label: 'Unit' },
-    { column: 'rate', label: 'Rate' },
-    { column: 'disc', label: 'Disc%' },
-  ]
-  if (showsGst) {
-    gridColumns.push(
-      { column: 'taxable', label: 'Taxable' },
-      { column: 'gst', label: region === 'local' ? 'GST' : 'IGST' },
-    )
-  }
-  gridColumns.push({ column: 'total', label: 'Total' })
   const fullLines = lines.map((line) => computeLine(line))
   const fullTotals = computeVoucherTotals(
     fullLines,
@@ -750,6 +832,146 @@ function VoucherEntryForm({
     { reverseCharge: billIsReverseCharge },
   )
 
+  const supplyState = resolvePlaceOfSupply({
+    region,
+    selectedPlaceOfSupply: placeOfSupply,
+    partyStateCode: party?.stateCode ?? '',
+    companyStateCode: companyState,
+  })
+  const gstPartyState = partyStateForRegion(region, supplyState, companyState)
+  const found = checkVoucher({
+    isSales,
+    partyId: party?.id ?? '',
+    supplierBillNumber: supplierBillNo,
+    charges: { freight, packing, roundOff, billDiscountInput },
+    placeOfSupplyProblem:
+      !party || !isValidStateCode(companyState)
+        ? undefined
+        : !isValidStateCode(supplyState)
+          ? 'Select the state the goods go to.'
+          : !isValidStateCode(gstPartyState)
+            ? region === 'central'
+              ? 'IGST needs a state other than yours.'
+              : `Add the state of this ${isSales ? 'customer' : 'supplier'}.`
+            : undefined,
+    lines,
+    tracksImei,
+  })
+  const problems = tried ? found : undefined
+
+  const stockQuery = useQuery({
+    ...trpc.inventory.listStockBalances.queryOptions(
+      companyId && isReady && isSales ? { companyId } : skipToken,
+    ),
+    // Another counter may have sold some since the last bill.
+    staleTime: 0,
+  })
+  const stock = stockQuery.data
+    ? stockForLines(
+        lines,
+        sellableStock(
+          items,
+          stockQuery.data,
+          editInvoiceId ? loadedInvoice?.lines : undefined,
+        ),
+      )
+    : {}
+
+  const gstRowSuffix = billIsReverseCharge ? ' (reverse charge)' : ''
+  const totalRows: Array<TotalRow> = [
+    ...(beforeGst && Number(billDiscount) > 0
+      ? [
+          { label: 'Subtotal', amount: fullTotals.taxableAmount },
+          { label: 'Discount before GST', amount: billDiscount, less: true },
+        ]
+      : []),
+    {
+      label: showsGst ? 'Amount before GST' : 'Subtotal',
+      amount: totals.taxableAmount,
+    },
+    ...(!showsGst
+      ? []
+      : region === 'local'
+        ? [
+            { label: `CGST${gstRowSuffix}`, amount: totals.cgstAmount },
+            { label: `SGST${gstRowSuffix}`, amount: totals.sgstAmount },
+          ]
+        : [{ label: `IGST${gstRowSuffix}`, amount: totals.igstAmount }]),
+    { label: 'Freight', amount: freight },
+    { label: 'Packing', amount: packing },
+    { label: 'Discount', amount: totals.billDiscountAmount, less: true },
+  ].filter(
+    (row) =>
+      !['Freight', 'Packing', 'Discount'].includes(row.label) ||
+      Number(row.amount),
+  )
+
+  // What the user has typed, to know whether leaving would lose anything.
+  const typed = JSON.stringify([
+    partyId,
+    supplierBillNo,
+    customInvoiceNumber,
+    narration,
+    billTerms,
+    partyDetails,
+    chosenDays,
+    pickedDueDate,
+    freight,
+    packing,
+    billDiscountInput,
+    lines
+      .filter((line) => line.itemId)
+      .map((line) => [
+        line.itemId,
+        line.quantity,
+        line.rate,
+        line.discountPercent,
+        line.discountMode,
+        line.note,
+        line.freeQuantity,
+        line.imeis?.length ?? 0,
+      ]),
+  ])
+  const [untouched, setUntouched] = React.useState(typed)
+  React.useEffect(() => {
+    // Until the first click or key, changes come from filling the form in.
+    if (!touchedRef.current) setUntouched(typed)
+  }, [typed])
+  const guard = useLeaveGuard(previewTarget === null && typed !== untouched)
+
+  /** After a save: a clean form, or the list when a bill was edited. */
+  function startBlank() {
+    if (isEditing) {
+      void navigate({ to: isSales ? '/app/sales' : '/app/purchases' })
+      return
+    }
+    void navigate({
+      replace: true,
+      search: {},
+      to: isSales ? '/app/sales/new' : '/app/purchases/new',
+    })
+    onCreateAnother()
+  }
+
+  /** Enter moves on in the header, as in the lines; it never saves early. */
+  function handleFormKeyDown(event: React.KeyboardEvent<HTMLFormElement>) {
+    if (event.key !== 'Enter' || event.defaultPrevented) return
+    if (event.ctrlKey || event.metaKey) {
+      event.preventDefault()
+      formRef.current?.requestSubmit()
+      return
+    }
+    const field = event.target
+    if (!(field instanceof HTMLInputElement)) return
+    event.preventDefault()
+    const fields = [
+      ...(formRef.current?.querySelectorAll<HTMLElement>(
+        'input:not([type=file], [aria-label="Scan barcode"]), textarea, button[data-voucher-cell], button[type=submit]',
+      ) ?? []),
+    ]
+    fields[fields.indexOf(field) + 1]?.focus()
+  }
+
   function computeLine(line: VoucherLineDraft, billDiscountShare?: string) {
     return computeVoucherLine(
       showsGst ? line : { ...line, gstRate: '0.00' },
@@ -769,11 +991,39 @@ function VoucherEntryForm({
     return next
   }
 
+  function salePriceContext(itemId: string, rateMode = taxMode) {
+    return {
+      // Without GST on the bill, a price that includes it is charged whole.
+      taxMode: chargesGst ? rateMode : ('inclusive' as const),
+      listRate: activePriceListId ? priceListRates[itemId] : undefined,
+    }
+  }
+
+  /** Sales lines still at the item's own price follow their quantity. */
+  function reprice(
+    before: Array<VoucherLineDraft>,
+    after: Array<VoucherLineDraft>,
+    nextTaxMode = taxMode,
+  ) {
+    return isSales
+      ? repriceLines(
+          before,
+          after,
+          (id) => items.find((item) => item.id === id),
+          (id) => salePriceContext(id),
+          (id) => salePriceContext(id, nextTaxMode),
+        )
+      : after
+  }
+
   function updateLine(key: string, patch: Partial<VoucherLineDraft>) {
     setLines((current) =>
       ensureTrailingEmptyRows(
-        current.map((line) =>
-          line.key === key ? { ...line, ...patch } : line,
+        reprice(
+          current,
+          current.map((line) =>
+            line.key === key ? { ...line, ...patch } : line,
+          ),
         ),
       ),
     )
@@ -812,37 +1062,61 @@ function VoucherEntryForm({
     const nextParty =
       knownParty ?? parties.find((entry) => entry.id === nextPartyId)
     setPartyId(nextPartyId)
+    setChosenDays(undefined)
+    setPartyDetails({})
     if (nextParty) {
       applyPartySupply(nextParty.stateCode)
-      if (nextParty.paymentTermsDays > 0) {
-        const due = new Date()
-        due.setDate(due.getDate() + nextParty.paymentTermsDays)
-        setDueDate(due.toISOString().slice(0, 10))
+      // A composition supplier charges no GST.
+      if (!isSales && isComposition(nextParty) !== isComposition(party)) {
+        setLines((current) =>
+          current.map((line) => {
+            const item = items.find((entry) => entry.id === line.itemId)
+            return item
+              ? { ...line, gstRate: purchaseGstRate(item, nextParty) }
+              : line
+          }),
+        )
       }
     }
   }
+
+  const initialParty =
+    initialPartyId && !partyId
+      ? parties.find((entry) => entry.id === initialPartyId)
+      : undefined
+  const initialPartyApplied = React.useRef(false)
+  React.useEffect(() => {
+    if (!initialParty || initialPartyApplied.current) return
+    initialPartyApplied.current = true
+    selectParty(initialParty.id, initialParty)
+  }, [initialParty])
 
   function applyCreatedParty(createdParty: PartyRecord) {
     selectParty(createdParty.id, createdParty)
   }
 
-  function itemLineFields(item: ItemRecord) {
-    const listRate = activePriceListId ? priceListRates[item.id] : undefined
+  function itemLineFields(item: ItemRecord, quantity = '1') {
     return {
       itemId: item.id,
       itemName: item.name,
       hsnCode: item.hsnCode,
-      gstRate: item.gstRate,
+      gstRate: isSales ? item.gstRate : purchaseGstRate(item, party),
       unit: item.baseUnit,
       uqc: uqcForUnit(item.baseUnit),
-      rate: listRate ?? (isSales ? item.saleRate : item.purchaseRate),
+      ...(isSales
+        ? {
+            ...resolveSalePrice(item, quantity, salePriceContext(item.id)),
+            discountMode: 'percent' as const,
+          }
+        : { rate: item.purchaseRate }),
       godownName: godown,
       imeis: [],
     }
   }
 
   function applyItemToLine(key: string, item: ItemRecord) {
-    updateLine(key, itemLineFields(item))
+    const line = lines.find((entry) => entry.key === key)
+    updateLine(key, itemLineFields(item, line?.quantity))
     if (!isSales && item.tracksImei) setHandsetEntry({ lineKey: key })
   }
 
@@ -857,7 +1131,7 @@ function VoucherEntryForm({
     }
     // A scan of a phone already on the bill keeps the handsets chosen.
     const next = addScannedItem(lines, itemLineFields(item))
-    setLines(ensureTrailingEmptyRows(next))
+    setLines(ensureTrailingEmptyRows(reprice(lines, next)))
     if (!isSales && item.tracksImei) {
       const line = next.find((entry, index) => entry !== lines[index])
       if (line) setHandsetEntry({ lineKey: line.key })
@@ -950,10 +1224,13 @@ function VoucherEntryForm({
       )
       if (existing) {
         const imeis = [...(existing.imeis ?? []), handset]
-        return current.map((line) =>
-          line === existing
-            ? { ...line, imeis, quantity: String(imeis.length) }
-            : line,
+        return reprice(
+          current,
+          current.map((line) =>
+            line === existing
+              ? { ...line, imeis, quantity: String(imeis.length) }
+              : line,
+          ),
         )
       }
       const added = addScannedItem(current, itemLineFields(item))
@@ -998,13 +1275,6 @@ function VoucherEntryForm({
     )
   }
 
-  function selectUnit(key: string, unit: string) {
-    updateLine(key, {
-      unit,
-      uqc: uqcForUnit(unit),
-    })
-  }
-
   function addLine() {
     setLines((current) => [...current, emptyVoucherLine(godown)])
   }
@@ -1018,71 +1288,59 @@ function VoucherEntryForm({
     })
   }
 
+  /** Opens the saved bill, or clears the form for the next one. */
+  function showSaved(target: VoucherPreviewTarget, startsNew: boolean) {
+    if (startsNew) {
+      toast.success(
+        `${isSales ? 'Sale' : 'Purchase'} ${target.number ?? ''} saved`,
+        {
+          action: {
+            label: 'Open',
+            onClick: () =>
+              void navigate({
+                to: isSales ? '/app/sales' : '/app/purchases',
+                search: { view: target.id },
+              }),
+          },
+        },
+      )
+      startBlank()
+      return
+    }
+    setPreviewTarget(target)
+    setPreviewOpen(true)
+  }
+
   async function handleSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!companyId || !company) {
       reportSaveError('Workspace is still loading. Try again in a moment.')
       return
     }
-    if (!party) {
-      reportSaveError(
-        isSales
-          ? 'Select a customer or add one from the lookup.'
-          : 'Select a supplier or add one from the lookup.',
-      )
+    if (saving || previewTarget) return
+    setTried(true)
+    if (hasVoucherProblems(found) || !party) {
+      focusFirstInvalid(formRef.current)
       return
     }
-
-    const filledLines = computedLines.filter((line) => line.itemId)
-    if (!requireVoucherLines(filledLines)) return
-    const unnumbered = filledLines.find(
-      (line) =>
-        tracksImei(line.itemId) &&
-        (isSales
-          ? Number(line.quantity) !== (line.imeis?.length ?? 0)
-          : Number(line.quantity) < (line.imeis?.length ?? 0)),
-    )
-    if (unnumbered) {
-      reportSaveError(
-        isSales
-          ? `${unnumbered.itemName}: enter IMEI numbers for every handset.`
-          : `${unnumbered.itemName}: there are more IMEI numbers than handsets.`,
-      )
+    // The message is already under the payment lines.
+    if (
+      takesPayment &&
+      settlePaymentDrafts(totals.grandTotal, payments).error
+    ) {
+      document.getElementById('sales-payment-0')?.focus()
       return
     }
-    if (![freight, packing, roundOff, billDiscountInput].every(isValidAmount)) {
-      reportSaveError(
-        `Check Freight, Packing, Round off and Bill discount. ${AMOUNT_MESSAGE}.`,
-      )
-      return
-    }
-    if (!isSales && !supplierBillNo.trim()) {
-      reportSaveError('Supplier bill no. is required')
-      return
-    }
-
-    const companyStateCode = resolveStateCode(company.stateCode)
+    const companyStateCode = companyState
     if (!isValidStateCode(companyStateCode)) {
-      reportSaveError(
-        'Set a valid company state code in Company settings before posting.',
-      )
+      reportSaveError('Add your state in business settings before saving.')
       return
     }
-
-    const resolvedPlaceOfSupply = resolvePlaceOfSupply({
-      region,
-      selectedPlaceOfSupply: placeOfSupply,
-      partyStateCode: party.stateCode,
-      companyStateCode,
-    })
-    if (!isValidStateCode(resolvedPlaceOfSupply)) {
-      reportSaveError(
-        isSales
-          ? 'Select a place of supply or set the customer state.'
-          : 'Select a place of supply or set the supplier state.',
-      )
-      return
-    }
+    const filledLines = computedLines.filter((line) => line.itemId)
+    const resolvedPlaceOfSupply = supplyState
+    const submitter = (event.nativeEvent as SubmitEvent).submitter
+    const startsNew =
+      submitter instanceof HTMLButtonElement && submitter.value === 'new'
 
     const requiredLedgers = isSales
       ? ['sales', 'output_gst', 'customer_receivable', 'cash']
@@ -1090,7 +1348,7 @@ function VoucherEntryForm({
 
     for (const key of requiredLedgers) {
       if (!ledgerBySystemKey[key]) {
-        reportSaveError(`Missing ledger mapping: ${key}`)
+        reportSaveError('Set up default accounts in Chart of accounts first.')
         return
       }
     }
@@ -1116,19 +1374,6 @@ function VoucherEntryForm({
           reportSaveError('The invoice to edit has not loaded yet.')
           return
         }
-        const gstPartyState = partyStateForRegion(
-          region,
-          resolvedPlaceOfSupply,
-          companyStateCode,
-        )
-        if (!isValidStateCode(gstPartyState)) {
-          reportSaveError(
-            region === 'central'
-              ? 'Inter-state (IGST) sale needs a place of supply outside your company state.'
-              : 'Customer state is missing. Update the customer master or place of supply.',
-          )
-          return
-        }
         const invoice = await postSales.mutateAsync({
           companyId,
           companyStateCode,
@@ -1145,12 +1390,17 @@ function VoucherEntryForm({
           invoiceNumber: customInvoiceNumber.trim() || undefined,
           invoiceDate: voucherDate,
           dueDate: dueDate || voucherDate,
+          ...partyDetails,
+          terms: billTerms,
           poReference,
           transportMode,
           vehicleNo,
           lrNumber,
           challanRef,
           paymentMode,
+          payments: takesPayment
+            ? paymentDraftInputs(totals.grandTotal, payments)
+            : undefined,
           taxMode,
           narration,
           freight,
@@ -1172,7 +1422,9 @@ function VoucherEntryForm({
             unit: line.unit,
             rate: line.rate,
             gstRate: line.gstRate,
-            discountPercent: line.discountPercent,
+            discountPercent: lineDiscountPercent(line),
+            note: line.note,
+            freeQuantity: line.freeQuantity,
             godownName: line.godownName || godown,
             imeis: tracksImei(line.itemId) ? line.imeis : undefined,
           })),
@@ -1188,40 +1440,24 @@ function VoucherEntryForm({
             queryKey: trpc.salesDocuments.list.queryKey({ companyId }),
           })
         }
-        setVoucherNoPreview(invoice.invoiceNumber)
         setCustomInvoiceNumber('')
-        await queryClient.invalidateQueries({
-          queryKey: trpc.sales.list.pathKey(),
+        void queryClient.invalidateQueries({
+          queryKey: trpc.payments.pathKey(),
         })
-        setPreviewTarget({
-          kind: 'sales',
-          id: invoice.id,
-          number: invoice.invoiceNumber,
-        })
-        setPreviewOpen(true)
+        showSaved(
+          {
+            kind: 'sales',
+            id: invoice.id,
+            number: invoice.invoiceNumber,
+          },
+          startsNew,
+        )
         void askForProductUpdates()
       } else {
         if (editBillId && !prefillApplied) {
           reportSaveError('The bill to edit has not loaded yet.')
           return
         }
-        const gstPartyState = partyStateForRegion(
-          region,
-          resolvedPlaceOfSupply,
-          companyStateCode,
-        )
-        if (!isValidStateCode(gstPartyState)) {
-          reportSaveError(
-            region === 'central'
-              ? 'Inter-state (IGST) purchase needs a supplier state outside your company state.'
-              : 'Supplier state is missing. Update the supplier master.',
-          )
-          return
-        }
-        // The agreed due date stands unless the supplier or date changed.
-        const keepsDueDate =
-          replacedBill?.supplierId === party.id &&
-          replacedBill.billDate === voucherDate
         const bill = await postPurchase.mutateAsync({
           companyId,
           companyStateCode,
@@ -1236,9 +1472,7 @@ function VoucherEntryForm({
           placeOfSupply: resolvedPlaceOfSupply,
           supplierBillNumber: supplierBillNo.trim(),
           billDate: voucherDate,
-          dueDate: keepsDueDate
-            ? replacedBill.dueDate
-            : dueDateFromTerms(voucherDate, party.paymentTermsDays),
+          dueDate: dueDate || voucherDate,
           replacesBillId: editBillId,
           poReference,
           transportMode,
@@ -1266,7 +1500,9 @@ function VoucherEntryForm({
             unit: line.unit,
             rate: line.rate,
             gstRate: line.gstRate,
-            discountPercent: line.discountPercent,
+            discountPercent: lineDiscountPercent(line),
+            note: line.note,
+            freeQuantity: line.freeQuantity,
             godownName: line.godownName || godown,
             imeis: tracksImei(line.itemId) ? line.imeis : undefined,
           })),
@@ -1300,39 +1536,33 @@ function VoucherEntryForm({
           })
           setAttachmentFile(null)
         }
-        await queryClient.invalidateQueries({
-          queryKey: trpc.purchases.list.pathKey(),
-        })
-        setPreviewTarget({
-          kind: 'purchase',
-          id: bill.id,
-          number: bill.supplierBillNumber,
-        })
-        setPreviewOpen(true)
+        showSaved(
+          {
+            kind: 'purchase',
+            id: bill.id,
+            number: bill.supplierBillNumber,
+          },
+          startsNew,
+        )
       }
-      await queryClient.invalidateQueries({
-        queryKey: trpc.inventory.pathKey(),
-      })
+      await refreshVouchers()
     } catch (error) {
-      reportSaveError(error, 'Save failed')
+      // The stock on screen may be what made the save fail.
+      void stockQuery.refetch()
+      reportSaveError(error, 'Could not save the bill')
     }
   }
 
-  const partyOptions = parties.map((entry) => ({
-    value: entry.id,
-    label: entry.name,
-    keywords: `${entry.gstin ?? ''} ${entry.stateCode}`,
-    description: `${entry.gstin ?? 'Unregistered'} · ${stateLabel(entry.stateCode)}`,
-  }))
-
-  const itemOptions = items.map((entry) => ({
+  const onBill = new Set(lines.map((line) => line.itemId))
+  const activeItems = items.filter(
+    (entry) => entry.isActive !== false || onBill.has(entry.id),
+  )
+  const itemOptions = activeItems.map((entry) => ({
     value: entry.id,
     label: entry.name,
     keywords: `${entry.hsnCode} ${entry.barcode ?? ''}`.trim(),
     description: `HSN ${entry.hsnCode} · ${entry.gstRate}% · ${entry.baseUnit}`,
   }))
-
-  const saving = postSales.isPending || postPurchase.isPending
 
   const transportFilledCount = countFilled(
     poReference,
@@ -1343,6 +1573,7 @@ function VoucherEntryForm({
   )
   const chargesFilledCount = countFilled(
     narration,
+    billTerms,
     freight !== '0.00' ? freight : '',
     packing !== '0.00' ? packing : '',
   )
@@ -1352,608 +1583,218 @@ function VoucherEntryForm({
       actions={
         <Button asChild variant="outline">
           <Link to={isSales ? '/app/sales' : '/app/purchases'}>
-            Back to list
+            {isSales ? 'All sales' : 'All purchases'}
           </Link>
         </Button>
       }
       title={
-        editInvoiceId
-          ? 'Edit sales invoice'
-          : editBillId
-            ? 'Edit purchase bill'
-            : isSales
-            ? 'New sales invoice'
-            : 'New purchase bill'
+        isEditing
+          ? isSales
+            ? 'Edit sale'
+            : 'Edit purchase'
+          : isSales
+            ? 'New sale'
+            : 'New purchase'
       }
     >
       <form
         className="flex flex-col gap-4 pb-[calc(5.75rem+env(safe-area-inset-bottom,0px))] sm:pb-24"
         onFocusCapture={stopAutoFocus}
-        onPointerDownCapture={stopAutoFocus}
+        onKeyDownCapture={() => {
+          touchedRef.current = true
+        }}
+        onPointerDownCapture={() => {
+          touchedRef.current = true
+          stopAutoFocus()
+        }}
+        noValidate
+        onKeyDown={handleFormKeyDown}
         onSubmit={handleSave}
         ref={formRef}
       >
         <div className="flex flex-col gap-4">
           <section className="flex flex-col gap-4 rounded-lg bg-card p-4 shadow-(--elevation-1)">
-            {isSales ? (
-              <div className="grid gap-4 lg:grid-cols-[minmax(0,16rem)_1fr] lg:items-start">
-                <div className="flex min-w-0 flex-col gap-1.5 self-start">
-                  <span className="text-xs text-muted-foreground">
-                    Customer
-                  </span>
-                  <MasterLookup
-                    createAction={{
-                      label: 'Add new customer…',
-                      onSelect: () => setPartyCreateOpen(true),
-                    }}
-                    emptyText="No contacts yet."
-                    cellId="party"
-                    onPicked={() => focusVoucherCell('0-item')}
-                    onValueChange={selectParty}
-                    options={partyOptions}
-                    placeholder="Select customer"
-                    searchPlaceholder="Search name / GSTIN"
-                    title="Customer lookup"
-                    value={partyId}
-                  />
-                  <RecentPartyChips
-                    createLabel="Add new customer…"
-                    onCreateNew={() => setPartyCreateOpen(true)}
-                    onSelect={selectParty}
-                    parties={parties}
-                    recentIds={recentIds}
-                    selectedId={partyId}
-                  />
-                  {party ? (
-                    <div className="flex flex-col gap-1">
-                      <div className="flex flex-col gap-0.5 text-xs text-muted-foreground">
-                        {party.gstin ? (
-                          <span className="break-all font-mono">
-                            {party.gstin}
-                          </span>
-                        ) : (
-                          <span>Unregistered</span>
-                        )}
-                        <span className="break-words">
-                          {stateLabel(placeOfSupply)}
-                        </span>
-                      </div>
-                      {showsGst ? <SupplyRegionBadge region={region} /> : null}
-                    </div>
-                  ) : null}
-                </div>
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <div className="flex flex-col gap-1.5">
-                    <Label
-                      className="text-xs font-normal text-muted-foreground"
-                      htmlFor="vch-date"
-                    >
-                      Date
-                    </Label>
-                    <DatePicker
-                      id="vch-date"
-                      onChange={setVoucherDate}
-                      required
-                      value={voucherDate}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <span className="text-xs text-muted-foreground">
-                      Payment
-                    </span>
-                    <Select
-                      onValueChange={(value) => {
-                        const nextMode = value as 'credit' | 'cash'
-                        setPaymentMode(nextMode)
-                        if (nextMode === 'cash') setDueDate('')
-                      }}
-                      value={paymentMode}
-                    >
-                      <SelectTrigger className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          <SelectItem value="credit">Credit</SelectItem>
-                          <SelectItem value="cash">Cash</SelectItem>
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  {paymentMode === 'credit' ? (
-                    <div className="flex flex-col gap-1.5">
-                      <Label
-                        className="text-xs font-normal text-muted-foreground"
-                        htmlFor="sales-due-date"
-                      >
-                        Due date
-                      </Label>
-                      <DatePicker
-                        id="sales-due-date"
-                        onChange={setDueDate}
-                        value={dueDate}
-                      />
-                    </div>
-                  ) : null}
-                </div>
-              </div>
-            ) : (
-              <div className="grid gap-4 lg:grid-cols-[minmax(0,16rem)_1fr] lg:items-start">
-                <div className="flex min-w-0 flex-col gap-1.5 self-start">
-                  <span className="text-xs text-muted-foreground">
-                    Supplier
-                  </span>
-                  <MasterLookup
-                    createAction={{
-                      label: 'Add new supplier…',
-                      onSelect: () => setPartyCreateOpen(true),
-                    }}
-                    emptyText="No contacts yet."
-                    cellId="party"
-                    onPicked={() => focusVoucherCell('0-item')}
-                    onValueChange={selectParty}
-                    options={partyOptions}
-                    placeholder="Select supplier"
-                    searchPlaceholder="Search name / GSTIN"
-                    title="Supplier lookup"
-                    value={partyId}
-                  />
-                  <RecentPartyChips
-                    createLabel="Add new supplier…"
-                    onCreateNew={() => setPartyCreateOpen(true)}
-                    onSelect={selectParty}
-                    parties={parties}
-                    recentIds={recentIds}
-                    selectedId={partyId}
-                  />
-                  {party ? (
-                    <div className="flex flex-col gap-1">
-                      <div className="flex flex-col gap-0.5 text-xs text-muted-foreground">
-                        {party.gstin ? (
-                          <span className="break-all font-mono">
-                            {party.gstin}
-                          </span>
-                        ) : (
-                          <span>Unregistered</span>
-                        )}
-                        <span className="break-words">
-                          {stateLabel(placeOfSupply)}
-                        </span>
-                      </div>
-                      {showsGst ? <SupplyRegionBadge region={region} /> : null}
-                    </div>
-                  ) : null}
-                </div>
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <div className="flex flex-col gap-1.5">
-                    <Label
-                      className="text-xs font-normal text-muted-foreground"
-                      htmlFor="vch-date"
-                    >
-                      Date
-                    </Label>
-                    <DatePicker
-                      id="vch-date"
-                      onChange={setVoucherDate}
-                      required
-                      value={voucherDate}
-                    />
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <span className="text-xs text-muted-foreground">
-                      Voucher no.
-                    </span>
-                    <Badge className="w-fit font-mono" variant="outline">
-                      {voucherNoPreview === 'Auto'
-                        ? `${series} · auto`
-                        : voucherNoPreview}
-                    </Badge>
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <Label
-                      className="text-xs font-normal text-muted-foreground"
-                      htmlFor="sup-bill"
-                    >
-                      Supplier bill no.
-                    </Label>
-                    <Input
-                      id="sup-bill"
-                      onChange={(event) =>
-                        setSupplierBillNo(event.target.value)
-                      }
-                      required
-                      value={supplierBillNo}
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-          </section>
-
-          {isSales ? (
-            <Collapsible className="group/collapsible" defaultOpen={false}>
-              <CollapsibleTrigger asChild>
-                <CollapsibleSectionTrigger title="Tax & billing" />
-              </CollapsibleTrigger>
-              <CollapsibleContent>
-                <section className="grid gap-3 pt-2 sm:grid-cols-2 lg:grid-cols-3">
-                  <div className="flex flex-col gap-1.5">
-                    <span className="text-xs text-muted-foreground">
-                      Series
-                    </span>
-                    <Select
-                      onValueChange={(value) => {
-                        if (value === NEW_SERIES) {
-                          setAddingSeries(true)
-                          return
-                        }
-                        setAddingSeries(false)
-                        setSeries(value)
-                      }}
-                      value={addingSeries ? NEW_SERIES : series}
-                    >
-                      <SelectTrigger className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          {salesSeriesChoices.map((entry) => (
-                            <SelectItem key={entry} value={entry}>
-                              {entry}
-                            </SelectItem>
-                          ))}
-                          <SelectItem value={NEW_SERIES}>
-                            New series…
-                          </SelectItem>
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
-                    {addingSeries ? (
-                      <Input
-                        aria-label="New series prefix"
-                        autoComplete="off"
-                        className="font-mono uppercase"
-                        maxLength={11}
-                        onChange={(event) => setSeriesDraft(event.target.value)}
-                        placeholder="EXP"
-                        value={seriesDraft}
-                      />
-                    ) : null}
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <span className="text-xs text-muted-foreground">
-                      Supply type
-                    </span>
-                    <Select
-                      onValueChange={(value) =>
-                        handleRegionChange(value as SupplyRegion)
-                      }
-                      value={region}
-                    >
-                      <SelectTrigger className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          <SelectItem value="local">
-                            Local (CGST + SGST)
-                          </SelectItem>
-                          <SelectItem value="central">IGST</SelectItem>
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <span className="text-xs text-muted-foreground">
-                      Place of supply
-                    </span>
-                    <Select
-                      onValueChange={setPlaceOfSupply}
-                      value={placeOfSupply}
-                    >
-                      <SelectTrigger className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          {(isExportSupply(party?.stateCode)
-                            ? supplyStates
-                            : indianStates
-                          ).map((state) => (
-                            <SelectItem key={state.code} value={state.code}>
-                              {state.name} ({state.code})
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <span className="text-xs text-muted-foreground">
-                      Tax type
-                    </span>
-                    <Select
-                      onValueChange={(value) => setTaxMode(value as TaxMode)}
-                      value={taxMode}
-                    >
-                      <SelectTrigger className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          <SelectItem value="exclusive">Exclusive</SelectItem>
-                          <SelectItem value="inclusive">Inclusive</SelectItem>
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <span className="text-xs text-muted-foreground">
-                      Godown
-                    </span>
-                    <Select
-                      onValueChange={handleHeaderGodownChange}
-                      value={godown}
-                    >
-                      <SelectTrigger className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          {godownNames.map((entry) => (
-                            <SelectItem key={entry} value={entry}>
-                              {entry}
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="flex flex-col justify-end gap-1.5">
-                    <Label
-                      className="text-xs font-normal text-muted-foreground"
-                      htmlFor="invoice-no"
-                    >
-                      Invoice no.
-                    </Label>
-                    <Input
-                      autoComplete="off"
-                      className="font-mono"
-                      id="invoice-no"
-                      maxLength={16}
-                      onChange={(event) =>
-                        setCustomInvoiceNumber(event.target.value)
-                      }
-                      placeholder={`${effectiveSeries || 'Series'} · auto`}
-                      value={customInvoiceNumber}
-                    />
-                  </div>
-                </section>
-              </CollapsibleContent>
-            </Collapsible>
-          ) : null}
-
-          {!isSales ? (
-            <Collapsible className="group/collapsible" defaultOpen={false}>
-              <CollapsibleTrigger asChild>
-                <CollapsibleSectionTrigger
-                  filledCount={billIsReverseCharge ? 1 : undefined}
-                  title="Bill options"
-                />
-              </CollapsibleTrigger>
-              <CollapsibleContent>
-                <section className="grid gap-3 pt-2 sm:grid-cols-2 lg:grid-cols-3">
-                  <div className="flex flex-col gap-1.5">
-                    <span className="text-xs text-muted-foreground">
-                      Series
-                    </span>
-                    <Select onValueChange={setSeries} value={series}>
-                      <SelectTrigger className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          {seriesOptions.map((entry) => (
-                            <SelectItem key={entry} value={entry}>
-                              {entry}
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <span className="text-xs text-muted-foreground">
-                      Place of supply
-                    </span>
-                    <Select
-                      onValueChange={setPlaceOfSupply}
-                      value={placeOfSupply}
-                    >
-                      <SelectTrigger className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          {indianStates.map((state) => (
-                            <SelectItem key={state.code} value={state.code}>
-                              {state.name} ({state.code})
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <span className="text-xs text-muted-foreground">
-                      Tax type
-                    </span>
-                    <Select
-                      onValueChange={(value) => {
-                        setReverseCharge(value === 'reverse_charge')
-                        setTaxMode(
-                          value === 'reverse_charge'
-                            ? 'exclusive'
-                            : (value as TaxMode),
-                        )
-                      }}
-                      value={reverseCharge ? 'reverse_charge' : taxMode}
-                    >
-                      <SelectTrigger className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          <SelectItem value="exclusive">Exclusive</SelectItem>
-                          <SelectItem value="inclusive">Inclusive</SelectItem>
-                          <SelectItem value="reverse_charge">
-                            Reverse charge
-                          </SelectItem>
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="flex flex-col gap-1.5">
-                    <span className="text-xs text-muted-foreground">
-                      Godown
-                    </span>
-                    <Select
-                      onValueChange={handleHeaderGodownChange}
-                      value={godown}
-                    >
-                      <SelectTrigger className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          {godownNames.map((entry) => (
-                            <SelectItem key={entry} value={entry}>
-                              {entry}
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  {party?.priceListId ? (
-                    <div className="flex flex-col gap-1 sm:col-span-2">
-                      <span className="text-xs text-muted-foreground">
-                        Price list
-                      </span>
-                      <p className="rounded-md bg-muted/40 px-2.5 py-2 text-xs text-muted-foreground">
-                        Party price list — its rates fill in when you pick an
-                        item
-                      </p>
-                    </div>
-                  ) : null}
-                  <div className="flex flex-col gap-1.5 sm:col-span-2">
-                    <Label
-                      className="text-xs font-normal text-muted-foreground"
-                      htmlFor="bill-attachment"
-                    >
-                      Bill attachment
-                    </Label>
-                    <Input
-                      accept="image/*,.pdf"
-                      id="bill-attachment"
-                      onChange={(event) =>
-                        setAttachmentFile(event.target.files?.[0] ?? null)
-                      }
-                      type="file"
-                    />
-                    {attachmentFile ? (
-                      <p className="break-all text-xs text-muted-foreground">
-                        {attachmentFile.name}
-                      </p>
-                    ) : null}
-                  </div>
-                </section>
-              </CollapsibleContent>
-            </Collapsible>
-          ) : null}
-
-          <Collapsible className="group/collapsible" defaultOpen={false}>
-            <CollapsibleTrigger asChild>
-              <CollapsibleSectionTrigger
-                filledCount={transportFilledCount}
-                title="Transport & references"
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,20rem)_1fr]">
+              <VoucherPartyField
+                error={problems?.party}
+                isSales={isSales}
+                onCreate={() => setPartyCreateOpen(true)}
+                onPicked={() => {
+                  if (isSales || supplierBillNo) focusVoucherCell('0-item')
+                  else billNumberRef.current?.focus()
+                }}
+                onSelect={selectParty}
+                parties={parties}
+                party={party}
+                onEditDetails={
+                  isSales && !detailsOpen
+                    ? () => setDetailsOpen(true)
+                    : undefined
+                }
+                placeOfSupply={placeOfSupply}
+                recentIds={recentIds}
+                region={region}
+                showsGst={showsGst}
+                value={partyId}
               />
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <section className="grid gap-3 pt-2 sm:grid-cols-2 lg:grid-cols-3">
-                <div className="flex flex-col gap-1.5">
-                  <Label
-                    className="text-xs font-normal text-muted-foreground"
-                    htmlFor="po-ref"
+              <div className="grid grid-cols-2 gap-4 self-start sm:grid-cols-3">
+                {isSales ? (
+                  <FormField label="Invoice no.">
+                    {(control) => (
+                      <Input
+                        {...control}
+                        autoComplete="off"
+                        maxLength={16}
+                        onChange={(event) =>
+                          setCustomInvoiceNumber(event.target.value)
+                        }
+                        placeholder={`${effectiveSeries || 'Series'} · auto`}
+                        value={customInvoiceNumber}
+                      />
+                    )}
+                  </FormField>
+                ) : (
+                  <FormField
+                    error={problems?.supplierBillNumber}
+                    label="Supplier bill no."
+                    required
                   >
-                    PO / order ref
-                  </Label>
-                  <Input
-                    id="po-ref"
-                    onChange={(event) => setPoReference(event.target.value)}
-                    value={poReference}
-                  />
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label
-                    className="text-xs font-normal text-muted-foreground"
-                    htmlFor="challan-ref"
-                  >
-                    Challan ref
-                  </Label>
-                  <Input
-                    id="challan-ref"
-                    onChange={(event) => setChallanRef(event.target.value)}
-                    value={challanRef}
-                  />
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label
-                    className="text-xs font-normal text-muted-foreground"
-                    htmlFor="transport-mode"
-                  >
-                    Transport
-                  </Label>
-                  <Input
-                    id="transport-mode"
-                    onChange={(event) => setTransportMode(event.target.value)}
-                    placeholder="Road / Rail"
-                    value={transportMode}
-                  />
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label
-                    className="text-xs font-normal text-muted-foreground"
-                    htmlFor="vehicle-no"
-                  >
-                    Vehicle no.
-                  </Label>
-                  <Input
-                    id="vehicle-no"
-                    onChange={(event) => setVehicleNo(event.target.value)}
-                    value={vehicleNo}
-                  />
-                </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label
-                    className="text-xs font-normal text-muted-foreground"
-                    htmlFor="lr-number"
-                  >
-                    LR / AWB
-                  </Label>
-                  <Input
-                    id="lr-number"
-                    onChange={(event) => setLrNumber(event.target.value)}
-                    value={lrNumber}
-                  />
-                </div>
-              </section>
-            </CollapsibleContent>
-          </Collapsible>
+                    {(control) => (
+                      <Input
+                        {...control}
+                        autoComplete="off"
+                        onChange={(event) =>
+                          setSupplierBillNo(event.target.value)
+                        }
+                        ref={billNumberRef}
+                        value={supplierBillNo}
+                      />
+                    )}
+                  </FormField>
+                )}
+                <FormField label={isSales ? 'Date' : 'Bill date'}>
+                  {(control) => (
+                    <DatePicker
+                      formatValue={formatMediumDate}
+                      id={control.id}
+                      onChange={setVoucherDate}
+                      value={voucherDate}
+                    />
+                  )}
+                </FormField>
+                {isSales ? (
+                  <FormField label="Payment">
+                    {(control) => (
+                      <Select
+                        onValueChange={(value) => {
+                          const nextMode = value as 'credit' | 'cash'
+                          setPaymentMode(nextMode)
+                        }}
+                        value={paymentMode}
+                      >
+                        <SelectTrigger {...control} className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectGroup>
+                            <SelectItem value="credit">Credit</SelectItem>
+                            <SelectItem value="cash">Cash</SelectItem>
+                          </SelectGroup>
+                        </SelectContent>
+                      </Select>
+                    )}
+                  </FormField>
+                ) : null}
+                {!(isSales && paymentMode === 'cash') &&
+                (settings.useDueDates || (isEditing && dueDate)) ? (
+                  <>
+                    <FormField label="Payment terms">
+                      {(control) => (
+                        <Select
+                          onValueChange={(value) => {
+                            // The select reports '' while it swaps options.
+                            if (!value) return
+                            if (value === 'custom') {
+                              setPickedDueDate(dueDate || voucherDate)
+                              setChosenDays(null)
+                            } else setChosenDays(Number(value))
+                          }}
+                          value={
+                            creditDays === null ? 'custom' : String(creditDays)
+                          }
+                        >
+                          <SelectTrigger {...control} className="w-full">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectGroup>
+                              {creditDayChoices(partyDays).map((days) => (
+                                <SelectItem key={days} value={String(days)}>
+                                  {days === 0 ? 'Same day' : `${days} days`}
+                                </SelectItem>
+                              ))}
+                              <SelectItem value="custom">Other date</SelectItem>
+                            </SelectGroup>
+                          </SelectContent>
+                        </Select>
+                      )}
+                    </FormField>
+                    <FormField label="Due date">
+                      {(control) => (
+                        <DatePicker
+                          formatValue={formatMediumDate}
+                          id={control.id}
+                          onChange={(value) => {
+                            setChosenDays(null)
+                            setPickedDueDate(value)
+                          }}
+                          value={dueDate}
+                        />
+                      )}
+                    </FormField>
+                  </>
+                ) : null}
+              </div>
+            </div>
+            {isSales && party && detailsOpen ? (
+              <BillPartyDetailsFields
+                details={partyDetails}
+                onChange={setPartyDetails}
+                party={party}
+              />
+            ) : null}
+          </section>
 
           <section className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-sm font-medium">Line items</h2>
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-medium">Items</h2>
+                {chargesGst ? (
+                  <Select
+                    disabled={billIsReverseCharge}
+                    onValueChange={(value) => {
+                        const next = value as TaxMode
+                        setTaxMode(next)
+                        setLines((current) => reprice(current, current, next))
+                      }}
+                    value={taxMode}
+                  >
+                    <SelectTrigger aria-label="Rates are" size="sm">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        <SelectItem value="exclusive">
+                          Rates without GST
+                        </SelectItem>
+                        <SelectItem value="inclusive">
+                          Rates with GST
+                        </SelectItem>
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                ) : null}
+              </div>
               <div className="flex flex-1 items-center justify-end gap-2">
                 <InputGroup className="max-w-56">
                   <InputGroupAddon>
@@ -1975,15 +1816,15 @@ function VoucherEntryForm({
                     value={scanCode}
                   />
                 </InputGroup>
-                <Button onClick={addLine} size="sm" type="button">
+                <Button onClick={addLine} type="button" variant="outline">
                   <PlusIcon data-icon="inline-start" />
                   Add row
                 </Button>
               </div>
             </div>
-            {replacedInvoice ? (
+            {editInvoiceId && loadedInvoice ? (
               <Badge className="w-fit" role="status" variant="info">
-                Replaces {replacedInvoice.invoiceNumber}
+                Replaces {loadedInvoice.invoiceNumber}
               </Badge>
             ) : null}
             {chargesGst ? null : (
@@ -1996,446 +1837,449 @@ function VoucherEntryForm({
                 Export under LUT: no GST
               </Badge>
             ) : null}
-            <div
-              className="overflow-x-auto rounded-md border border-border bg-card"
-              data-voucher-grid
-            >
-              <Table
-                style={{
-                  minWidth: gridMinWidth(
-                    columnWidths,
-                    gridColumns.map(({ column }) => column),
-                  ),
-                }}
-              >
-                <TableHeader>
-                  <TableRow className="hover:bg-transparent">
-                    {gridColumns.map(({ column, label }) => (
-                      <VoucherColumnHead
-                        column={column}
-                        key={column}
-                        label={label}
-                        onWidthsChange={setColumnWidths}
-                        widths={columnWidths}
-                      />
-                    ))}
-                    <TableHead
-                      data-voucher-col="actions"
-                      // Takes the slack once the item column has a set width.
-                      style={columnWidths.item ? { width: 'auto' } : undefined}
-                    />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {computedLines.map((line, rowIndex) => (
-                    <TableRow key={line.key}>
-                      <TableCell data-voucher-col="item" data-voucher-grid-cell>
-                        <div className="flex min-w-0 flex-col gap-0.5 py-1">
-                          <MasterLookup
-                            appearance="grid"
-                            createAction={{
-                              label: 'Add new item…',
-                              onSelect: () => openItemCreate(line.key),
-                            }}
-                            emptyText="No items yet."
-                            onFocus={() => {
-                              activeRowIndexRef.current = rowIndex
-                            }}
-                            cellId={`${rowIndex}-item`}
-                            onValueChange={(value) =>
-                              selectItem(line.key, value)
-                            }
-                            onPicked={() =>
-                              focusVoucherCell(`${rowIndex}-quantity`)
-                            }
-                            options={itemOptions}
-                            placeholder="Select item"
-                            searchPlaceholder="Search name / HSN / barcode"
-                            title="Item lookup"
-                            value={line.itemId}
-                          />
-                          {tracksImei(line.itemId) ? (
-                            <Button
-                              className="w-fit px-2"
-                              onClick={() =>
-                                setHandsetEntry({ lineKey: line.key })
-                              }
-                              size="xs"
-                              type="button"
-                              variant="link"
-                            >
-                              IMEI {line.imeis?.length ?? 0} of{' '}
-                              {line.quantity || 0}
-                            </Button>
-                          ) : null}
-                          {line.itemId && companyId ? (
-                            <ItemPricesPopover
-                              companyId={companyId}
-                              itemId={line.itemId}
-                              kind={isSales ? 'sales' : 'purchases'}
-                              onPick={(price) =>
-                                updateLine(line.key, {
-                                  rate: rateFromPrice(
-                                    price,
-                                    taxMode,
-                                    line.gstRate,
-                                  ),
-                                  discountPercent: price.discountPercent,
-                                })
-                              }
-                              partyId={partyId}
-                              unit={line.unit}
-                            />
-                          ) : null}
-                          {line.hsnCode ? (
-                            <span className="truncate px-2 font-mono text-[10px] text-muted-foreground">
-                              HSN {line.hsnCode}
-                            </span>
-                          ) : null}
-                        </div>
-                      </TableCell>
-                      <TableCell data-voucher-col="qty" data-voucher-grid-cell>
-                        <Input
-                          className="tabular-nums"
-                          data-voucher-cell={`${rowIndex}-quantity`}
-                          data-voucher-grid-control
-                          variant="grid"
-                          onChange={(event) =>
-                            updateLine(line.key, {
-                              quantity: event.target.value,
-                            })
-                          }
-                          onFocus={() => {
-                            activeRowIndexRef.current = rowIndex
-                          }}
-                          onKeyDown={(event) =>
-                            handleGridKeyDown(event, rowIndex, 'quantity')
-                          }
-                          value={line.quantity}
-                        />
-                      </TableCell>
-                      <TableCell data-voucher-col="unit" data-voucher-grid-cell>
-                        {line.itemId ? (
-                          <Select
-                            onValueChange={(value) =>
-                              selectUnit(line.key, value)
-                            }
-                            value={line.unit}
-                          >
-                            <SelectTrigger data-voucher-grid-control>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectGroup>
-                                <SelectItem value={line.unit}>
-                                  {line.unit}
-                                </SelectItem>
-                              </SelectGroup>
-                            </SelectContent>
-                          </Select>
-                        ) : (
-                          <span className="block px-2 text-muted-foreground">
-                            —
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell data-voucher-col="rate" data-voucher-grid-cell>
-                        <Input
-                          className="tabular-nums"
-                          data-voucher-cell={`${rowIndex}-rate`}
-                          data-voucher-grid-control
-                          variant="grid"
-                          onChange={(event) =>
-                            updateLine(line.key, { rate: event.target.value })
-                          }
-                          onFocus={() => {
-                            activeRowIndexRef.current = rowIndex
-                          }}
-                          onKeyDown={(event) =>
-                            handleGridKeyDown(event, rowIndex, 'rate')
-                          }
-                          value={line.rate}
-                        />
-                      </TableCell>
-                      <TableCell data-voucher-col="disc" data-voucher-grid-cell>
-                        <Input
-                          className="tabular-nums"
-                          data-voucher-cell={`${rowIndex}-discountPercent`}
-                          data-voucher-grid-control
-                          variant="grid"
-                          onChange={(event) =>
-                            updateLine(line.key, {
-                              discountPercent: event.target.value,
-                            })
-                          }
-                          onFocus={() => {
-                            activeRowIndexRef.current = rowIndex
-                          }}
-                          onKeyDown={(event) =>
-                            handleGridKeyDown(
-                              event,
-                              rowIndex,
-                              'discountPercent',
-                            )
-                          }
-                          value={line.discountPercent}
-                        />
-                      </TableCell>
-                      {showsGst ? (
-                        <TableCell
-                          className="text-sm tabular-nums"
-                          data-voucher-col="taxable"
-                        >
-                          {formatInr(line.taxableAmount)}
-                        </TableCell>
-                      ) : null}
-                      {showsGst ? (
-                        <TableCell
-                          className="text-sm tabular-nums"
-                          data-voucher-col="gst"
-                        >
-                          {formatInr(lineGstAmount(line, region))}
-                        </TableCell>
-                      ) : null}
-                      <TableCell
-                        className="text-sm font-medium tabular-nums"
-                        data-voucher-col="total"
-                      >
-                        {formatInr(
-                          billIsReverseCharge
-                            ? line.taxableAmount
-                            : line.lineTotal,
-                        )}
-                      </TableCell>
-                      <TableCell data-voucher-col="actions">
-                        <Button
-                          className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                          onClick={() => removeLine(line.key)}
-                          size="icon-sm"
-                          type="button"
-                          variant="ghost"
-                        >
-                          <Trash2Icon />
-                          <span className="sr-only">Remove row</span>
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+            <VoucherLinesGrid
+              companyId={companyId}
+              isSales={isSales}
+              itemOptions={itemOptions}
+              lines={computedLines}
+              onCellKeyDown={handleGridKeyDown}
+              onChooseHandsets={(lineKey) => setHandsetEntry({ lineKey })}
+              onCreateItem={openItemCreate}
+              onItemPicked={(row) => focusVoucherCell(`${row}-quantity`)}
+              onRemoveLine={removeLine}
+              onRowFocus={(row) => {
+                activeRowIndexRef.current = row
+              }}
+              onSelectItem={selectItem}
+              onUpdateLine={updateLine}
+              partyId={partyId}
+              problems={problems?.lines ?? {}}
+              region={region}
+              reverseCharge={billIsReverseCharge}
+              showsGst={showsGst}
+              showsLastPrices={settings.showLastPrices}
+              stock={stock}
+              taxMode={taxMode}
+              tracksImei={tracksImei}
+            />
           </section>
 
-          <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start">
-            <Collapsible
-              className="group/collapsible min-w-0"
-              defaultOpen={false}
-            >
-              <CollapsibleTrigger asChild>
-                <CollapsibleSectionTrigger
-                  filledCount={chargesFilledCount}
-                  title="Charges & notes"
-                />
-              </CollapsibleTrigger>
-              <CollapsibleContent>
-                <section className="grid gap-3 pt-2 sm:grid-cols-2 lg:grid-cols-3">
-                  <AmountField
-                    id="freight"
-                    label="Freight"
-                    onValueChange={setFreight}
-                    value={freight}
+          <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+            <div className="flex min-w-0 flex-col gap-2">
+              <Collapsible
+                className="group/collapsible min-w-0"
+                onOpenChange={setChargesOpen}
+                open={
+                  chargesOpen ||
+                  !isValidAmount(freight) ||
+                  !isValidAmount(packing)
+                }
+              >
+                <CollapsibleTrigger asChild>
+                  <CollapsibleSectionTrigger
+                    filledCount={chargesFilledCount}
+                    title="Charges & notes"
                   />
-                  <AmountField
-                    id="packing"
-                    label="Packing"
-                    onValueChange={setPacking}
-                    value={packing}
-                  />
-                  <div className="flex flex-col gap-1.5 sm:col-span-2">
-                    <Label
-                      className="text-xs font-normal text-muted-foreground"
-                      htmlFor="narration"
-                    >
-                      Narration
-                    </Label>
-                    <Textarea
-                      id="narration"
-                      onChange={(event) => setNarration(event.target.value)}
-                      placeholder="Optional notes"
-                      rows={2}
-                      value={narration}
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                  <section className="grid gap-3 pt-2 sm:grid-cols-2 lg:grid-cols-3">
+                    <AmountField
+                      id="freight"
+                      label="Freight"
+                      onValueChange={setFreight}
+                      value={freight}
                     />
-                  </div>
-                </section>
-              </CollapsibleContent>
-            </Collapsible>
+                    <AmountField
+                      id="packing"
+                      label="Packing"
+                      onValueChange={setPacking}
+                      value={packing}
+                    />
+                    <div className="flex flex-col gap-1.5 sm:col-span-2">
+                      <Label
+                        className="text-xs font-normal text-muted-foreground"
+                        htmlFor="narration"
+                      >
+                        Note
+                      </Label>
+                      <Textarea
+                        id="narration"
+                        onChange={(event) => setNarration(event.target.value)}
+                        rows={2}
+                        value={narration}
+                      />
+                    </div>
+                    {isSales ? (
+                      <div className="flex flex-col gap-1.5 sm:col-span-2">
+                        <Label
+                          className="text-xs font-normal text-muted-foreground"
+                          htmlFor="bill-terms"
+                        >
+                          Terms & conditions
+                        </Label>
+                        <Textarea
+                          id="bill-terms"
+                          maxLength={2000}
+                          onChange={(event) => setBillTerms(event.target.value)}
+                          placeholder={company?.invoiceTerms}
+                          rows={2}
+                          value={billTerms}
+                        />
+                      </div>
+                    ) : null}
+                  </section>
+                </CollapsibleContent>
+              </Collapsible>
+              <Collapsible
+                className="group/collapsible min-w-0"
+                onOpenChange={setOptionsOpen}
+                open={optionsOpen || Boolean(problems?.placeOfSupply)}
+              >
+                <CollapsibleTrigger asChild>
+                  <CollapsibleSectionTrigger
+                    filledCount={billIsReverseCharge ? 1 : undefined}
+                    title={
+                      isSales
+                        ? 'GST, godown & invoice series'
+                        : 'GST, godown & attachment'
+                    }
+                  />
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                  <section className="grid gap-3 pt-2 sm:grid-cols-2">
+                    {isSales ? (
+                      <div className="flex flex-col gap-1.5">
+                        <span className="text-xs text-muted-foreground">
+                          GST type
+                        </span>
+                        <Select
+                          onValueChange={(value) =>
+                            handleRegionChange(value as SupplyRegion)
+                          }
+                          value={region}
+                        >
+                          <SelectTrigger
+                            aria-label="GST type"
+                            className="w-full"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectGroup>
+                              <SelectItem value="local">
+                                Same state (CGST + SGST)
+                              </SelectItem>
+                              <SelectItem value="central">
+                                Other state (IGST)
+                              </SelectItem>
+                            </SelectGroup>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    ) : null}
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-xs text-muted-foreground">
+                        Place of supply
+                      </span>
+                      <Select
+                        onValueChange={setPlaceOfSupply}
+                        value={placeOfSupply}
+                      >
+                        <SelectTrigger
+                          aria-invalid={
+                            problems?.placeOfSupply ? true : undefined
+                          }
+                          aria-label="Place of supply"
+                          className="w-full"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectGroup>
+                            {(isSales && isExportSupply(party?.stateCode)
+                              ? supplyStates
+                              : indianStates
+                            ).map((state) => (
+                              <SelectItem key={state.code} value={state.code}>
+                                {state.name} ({state.code})
+                              </SelectItem>
+                            ))}
+                          </SelectGroup>
+                        </SelectContent>
+                      </Select>
+                      <FieldError>{problems?.placeOfSupply}</FieldError>
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-xs text-muted-foreground">
+                        Godown
+                      </span>
+                      <Select
+                        onValueChange={handleHeaderGodownChange}
+                        value={godown}
+                      >
+                        <SelectTrigger aria-label="Godown" className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectGroup>
+                            {godownNames.map((entry) => (
+                              <SelectItem key={entry} value={entry}>
+                                {entry}
+                              </SelectItem>
+                            ))}
+                          </SelectGroup>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    {isSales ? (
+                      <div className="flex flex-col gap-1.5">
+                        <span className="text-xs text-muted-foreground">
+                          Invoice series
+                        </span>
+                        <Select
+                          onValueChange={(value) => {
+                            setAddingSeries(value === NEW_SERIES)
+                            if (value !== NEW_SERIES) setSeries(value)
+                          }}
+                          value={addingSeries ? NEW_SERIES : series}
+                        >
+                          <SelectTrigger
+                            aria-label="Invoice series"
+                            className="w-full"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectGroup>
+                              {salesSeriesChoices.map((entry) => (
+                                <SelectItem key={entry} value={entry}>
+                                  {entry}
+                                </SelectItem>
+                              ))}
+                              <SelectItem value={NEW_SERIES}>
+                                New series…
+                              </SelectItem>
+                            </SelectGroup>
+                          </SelectContent>
+                        </Select>
+                        {addingSeries ? (
+                          <Input
+                            aria-label="New series prefix"
+                            autoComplete="off"
+                            className="font-mono uppercase"
+                            maxLength={11}
+                            onChange={(event) =>
+                              setSeriesDraft(event.target.value)
+                            }
+                            placeholder="EXP"
+                            value={seriesDraft}
+                          />
+                        ) : null}
+                      </div>
+                    ) : (
+                      <>
+                        <Label className="flex items-center gap-2 self-end py-2 text-sm font-normal">
+                          <Checkbox
+                            checked={reverseCharge}
+                            onCheckedChange={(checked) => {
+                              setReverseCharge(checked === true)
+                              if (checked) setTaxMode('exclusive')
+                            }}
+                          />
+                          Reverse charge
+                        </Label>
+                        <div className="flex flex-col gap-1.5 sm:col-span-2">
+                          <Label
+                            className="text-xs font-normal text-muted-foreground"
+                            htmlFor="bill-attachment"
+                          >
+                            Photo or PDF of the bill
+                          </Label>
+                          <Input
+                            accept="image/*,.pdf"
+                            id="bill-attachment"
+                            onChange={(event) =>
+                              setAttachmentFile(event.target.files?.[0] ?? null)
+                            }
+                            type="file"
+                          />
+                        </div>
+                      </>
+                    )}
+                  </section>
+                </CollapsibleContent>
+              </Collapsible>
+              <Collapsible className="group/collapsible" defaultOpen={false}>
+                <CollapsibleTrigger asChild>
+                  <CollapsibleSectionTrigger
+                    filledCount={transportFilledCount}
+                    title="Delivery & order details"
+                  />
+                </CollapsibleTrigger>
+                <CollapsibleContent>
+                  <section className="grid gap-3 pt-2 sm:grid-cols-2 lg:grid-cols-3">
+                    <div className="flex flex-col gap-1.5">
+                      <Label
+                        className="text-xs font-normal text-muted-foreground"
+                        htmlFor="po-ref"
+                      >
+                        {isSales ? "Customer's order no." : 'Our order no.'}
+                      </Label>
+                      <Input
+                        id="po-ref"
+                        onChange={(event) => setPoReference(event.target.value)}
+                        value={poReference}
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <Label
+                        className="text-xs font-normal text-muted-foreground"
+                        htmlFor="challan-ref"
+                      >
+                        Challan no.
+                      </Label>
+                      <Input
+                        id="challan-ref"
+                        onChange={(event) => setChallanRef(event.target.value)}
+                        value={challanRef}
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <Label
+                        className="text-xs font-normal text-muted-foreground"
+                        htmlFor="transport-mode"
+                      >
+                        Sent by
+                      </Label>
+                      <Input
+                        id="transport-mode"
+                        onChange={(event) =>
+                          setTransportMode(event.target.value)
+                        }
+                        placeholder="Road / Rail"
+                        value={transportMode}
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <Label
+                        className="text-xs font-normal text-muted-foreground"
+                        htmlFor="vehicle-no"
+                      >
+                        Vehicle no.
+                      </Label>
+                      <Input
+                        id="vehicle-no"
+                        onChange={(event) => setVehicleNo(event.target.value)}
+                        value={vehicleNo}
+                      />
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      <Label
+                        className="text-xs font-normal text-muted-foreground"
+                        htmlFor="lr-number"
+                      >
+                        LR / tracking no.
+                      </Label>
+                      <Input
+                        id="lr-number"
+                        onChange={(event) => setLrNumber(event.target.value)}
+                        value={lrNumber}
+                      />
+                    </div>
+                  </section>
+                </CollapsibleContent>
+              </Collapsible>
+            </div>
 
-            <div className="flex flex-col gap-2 rounded-lg bg-card p-4 text-sm shadow-(--elevation-1) sm:ml-auto sm:w-full sm:max-w-sm">
-              <div className="flex flex-col gap-0.5">
-                <h2 className="text-sm font-medium">
-                  {showsGst ? 'GST summary' : 'Bill summary'}
-                </h2>
-                {showsGst ? (
-                  <p className="text-xs text-muted-foreground">
-                    {region === 'local' ? 'CGST + SGST' : 'IGST'}
-                  </p>
-                ) : null}
-              </div>
-              <div className="flex flex-col gap-2">
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-muted-foreground">Total quantity</span>
-                  <span className="text-right tabular-nums">
-                    {formatTotalQuantity(lines)}
-                  </span>
-                </div>
-                {beforeGst && Number(billDiscount) > 0 ? (
-                  <>
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-muted-foreground">Subtotal</span>
-                      <span className="tabular-nums">
-                        {formatInr(fullTotals.taxableAmount)}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-muted-foreground">Discount</span>
-                      <span className="tabular-nums">
-                        −{formatInr(billDiscount)}
-                      </span>
-                    </div>
-                  </>
-                ) : null}
-                <div className="flex items-center justify-between gap-3">
-                  <span className="text-muted-foreground">
-                    {showsGst ? 'Taxable' : 'Subtotal'}
-                  </span>
-                  <span className="font-medium tabular-nums">
-                    {formatInr(totals.taxableAmount)}
-                  </span>
-                </div>
-                {!showsGst ? null : region === 'local' ? (
-                  <>
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-muted-foreground">
-                        {billIsReverseCharge ? 'CGST (reverse charge)' : 'CGST'}
-                      </span>
-                      <span className="tabular-nums">
-                        {formatInr(totals.cgstAmount)}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-muted-foreground">
-                        {billIsReverseCharge ? 'SGST (reverse charge)' : 'SGST'}
-                      </span>
-                      <span className="tabular-nums">
-                        {formatInr(totals.sgstAmount)}
-                      </span>
-                    </div>
-                  </>
-                ) : (
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-muted-foreground">
-                      {billIsReverseCharge ? 'IGST (reverse charge)' : 'IGST'}
-                    </span>
-                    <span className="tabular-nums">
-                      {formatInr(totals.igstAmount)}
-                    </span>
-                  </div>
-                )}
-                {[
-                  { label: 'Freight', amount: freight },
-                  { label: 'Packing', amount: packing },
-                ]
-                  .filter(({ amount }) => Number(amount))
-                  .map(({ label, amount }) => (
-                    <div
-                      className="flex items-center justify-between gap-3"
-                      key={label}
-                    >
-                      <span className="text-muted-foreground">{label}</span>
-                      <span className="tabular-nums">{formatInr(amount)}</span>
-                    </div>
-                  ))}
-                <AmountField
-                  action={
-                    <ToggleGroup
-                      aria-label="Round off to a whole rupee"
-                      onValueChange={(next) => {
-                        // Pressing the active one again clears the round off.
-                        if (!next) setRoundOffInput('0.00')
-                        setRoundOffMode((next || 'manual') as RoundOffMode)
-                      }}
-                      size="sm"
-                      spacing={0}
-                      type="single"
-                      value={roundOffMode === 'manual' ? '' : roundOffMode}
-                      variant="outline"
-                    >
-                      <ToggleGroupItem aria-label="Round down" value="down">
-                        −
-                      </ToggleGroupItem>
-                      <ToggleGroupItem aria-label="Round up" value="up">
-                        +
-                      </ToggleGroupItem>
-                    </ToggleGroup>
-                  }
-                  id="roundoff"
-                  label="Round off"
+            <VoucherTotals
+              grandTotal={totals.grandTotal}
+              quantity={formatTotalQuantity(lines)}
+              rows={totalRows}
+              footer={
+                <>
+                  {isSales && settings.showProfit ? (
+                    <BillProfit
+                      billDiscount={totals.billDiscountAmount}
+                      items={items}
+                      lines={computedLines}
+                      stock={stockQuery.data ?? []}
+                    />
+                  ) : null}
+                  {takesPayment ? (
+                    <PaymentReceived
+                      drafts={payments}
+                      onChange={setPayments}
+                      total={totals.grandTotal}
+                    />
+                  ) : null}
+                </>
+              }
+            >
+              <AmountField
+                id="bill-discount"
+                label="Bill discount"
+                mode={billDiscountMode}
+                onModeChange={setBillDiscountMode}
+                onValueChange={setBillDiscountInput}
+                value={billDiscountInput}
+              />
+              {isSales ? null : (
+                <ToggleGroup
+                  aria-label="Discount applies"
+                  className="w-full"
                   onValueChange={(next) => {
-                    setRoundOffMode('manual')
-                    setRoundOffInput(next)
+                    if (next) setDiscountBeforeGst(next === 'before')
                   }}
-                  value={roundOff}
-                />
-                <AmountField
-                  id="bill-discount"
-                  label="Bill discount"
-                  mode={billDiscountMode}
-                  onModeChange={setBillDiscountMode}
-                  onValueChange={setBillDiscountInput}
-                  value={billDiscountInput}
-                />
-                {isSales ? null : (
+                  size="sm"
+                  spacing={0}
+                  type="single"
+                  value={beforeGst ? 'before' : 'after'}
+                  variant="outline"
+                >
+                  <ToggleGroupItem className="flex-1" value="before">
+                    Before GST
+                  </ToggleGroupItem>
+                  <ToggleGroupItem className="flex-1" value="after">
+                    After GST
+                  </ToggleGroupItem>
+                </ToggleGroup>
+              )}
+              <AmountField
+                action={
                   <ToggleGroup
-                    aria-label="Discount applies"
-                    className="w-full"
+                    aria-label="Round off to a whole rupee"
                     onValueChange={(next) => {
-                      if (next) setDiscountBeforeGst(next === 'before')
+                      // Pressing the active one again clears the round off.
+                      if (!next) setRoundOffInput('0.00')
+                      setRoundOffMode((next || 'manual') as RoundOffMode)
                     }}
                     size="sm"
                     spacing={0}
                     type="single"
-                    value={beforeGst ? 'before' : 'after'}
+                    value={
+                      roundOffMode === 'down' || roundOffMode === 'up'
+                        ? roundOffMode
+                        : ''
+                    }
                     variant="outline"
                   >
-                    <ToggleGroupItem className="flex-1" value="before">
-                      Before GST
+                    <ToggleGroupItem aria-label="Round down" value="down">
+                      −
                     </ToggleGroupItem>
-                    <ToggleGroupItem className="flex-1" value="after">
-                      After GST
+                    <ToggleGroupItem aria-label="Round up" value="up">
+                      +
                     </ToggleGroupItem>
                   </ToggleGroup>
-                )}
-                {Number(totals.billDiscountAmount) > 0 ? (
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-muted-foreground">Discount</span>
-                    <span className="tabular-nums">
-                      −{formatInr(totals.billDiscountAmount)}
-                    </span>
-                  </div>
-                ) : null}
-                <div className="flex items-center justify-between gap-3 border-t pt-3 text-base">
-                  <span className="font-medium">Grand total</span>
-                  <span
-                    className={cn(
-                      'font-semibold tabular-nums',
-                      isSales ? 'text-money-in' : 'text-money-out',
-                    )}
-                  >
-                    {formatInr(totals.grandTotal)}
-                  </span>
-                </div>
-              </div>
-            </div>
+                }
+                id="roundoff"
+                label="Round off"
+                onValueChange={(next) => {
+                  setRoundOffMode('manual')
+                  setRoundOffInput(next)
+                }}
+                value={roundOff}
+              />
+            </VoucherTotals>
           </section>
         </div>
 
@@ -2443,65 +2287,41 @@ function VoucherEntryForm({
           className="fixed inset-x-0 bottom-0 z-40 border-t bg-background/95 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] backdrop-blur supports-[backdrop-filter]:bg-background/80 print:hidden md:right-2 md:left-[var(--sidebar-width)] md:transition-[left] md:duration-200 md:ease-linear group-has-data-[state=collapsed]/sidebar-wrapper:md:left-[var(--sidebar-width-icon)]"
           data-ui="chrome"
         >
-          <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-end sm:gap-4">
-            <div className="flex items-center justify-between gap-4 rounded-lg bg-muted/50 px-3 py-2 sm:hidden">
-              {showsGst ? (
-                <>
-                  <div className="flex flex-col gap-0.5">
-                    <span className="text-xs text-muted-foreground">
-                      Taxable
-                    </span>
-                    <span className="text-sm font-medium tabular-nums">
-                      {formatInr(totals.taxableAmount)}
-                    </span>
-                  </div>
-                  <div className="flex flex-col gap-0.5">
-                    <span className="text-xs text-muted-foreground">
-                      {billIsReverseCharge ? 'GST (RCM)' : 'GST'}
-                    </span>
-                    <span className="text-sm font-medium tabular-nums">
-                      {formatInr(
-                        region === 'local'
-                          ? Number(totals.cgstAmount) +
-                              Number(totals.sgstAmount)
-                          : Number(totals.igstAmount),
-                      )}
-                    </span>
-                  </div>
-                </>
-              ) : null}
-              <div className="ml-auto flex flex-col items-end gap-0.5">
-                <span className="text-xs text-muted-foreground">Total</span>
-                <span className="text-sm font-semibold tabular-nums">
-                  {formatInr(totals.grandTotal)}
-                </span>
-              </div>
-            </div>
-            <div className="hidden flex-col items-end gap-0.5 sm:flex">
-              <span className="text-xs text-muted-foreground">Grand total</span>
-              <span
-                className={cn(
-                  'text-lg font-semibold tabular-nums',
-                  isSales ? 'text-money-in' : 'text-money-out',
-                )}
-              >
+          <div className="flex w-full items-center justify-between gap-3">
+            <div className="flex min-w-0 flex-col">
+              <span className="text-xs text-muted-foreground">Total</span>
+              <span className="truncate text-lg font-semibold tabular-nums">
                 {formatInr(totals.grandTotal)}
               </span>
             </div>
-            <Button
-              className="w-full sm:w-auto"
-              disabled={saving}
-              type="submit"
-            >
-              {saving ? 'Saving…' : 'Save bill'}
-            </Button>
+            <div className="flex shrink-0 gap-2">
+              {isEditing ? null : (
+                <Button
+                  disabled={saving}
+                  ref={saveAndNewRef}
+                  size="lg"
+                  type="submit"
+                  value="new"
+                  variant="outline"
+                >
+                  Save & new
+                </Button>
+              )}
+              <Button disabled={saving} size="lg" type="submit">
+                {saving ? 'Saving…' : 'Save'}
+              </Button>
+            </div>
           </div>
         </div>
       </form>
 
       <VoucherPreviewSheet
         onCreateAnother={onCreateAnother}
-        onOpenChange={setPreviewOpen}
+        onOpenChange={(open) => {
+          setPreviewOpen(open)
+          // The bill is saved, so its form must not be there to save again.
+          if (!open) startBlank()
+        }}
         open={previewOpen}
         target={previewTarget}
       />
@@ -2579,6 +2399,7 @@ function VoucherEntryForm({
         }}
         open={itemCreateOpen}
       />
+      {guard.dialog}
     </WorkspacePage>
   )
 }

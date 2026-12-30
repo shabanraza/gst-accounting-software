@@ -1,6 +1,8 @@
+import { exactDiscountPercent } from '#/features/accounting/voucher-math.ts'
 import { DomainError } from '#/lib/domain-error.ts'
 
 import { salesSeriesOptions } from '#/features/app-shell/data/india-masters.ts'
+import { SERIES_MAX_LENGTH } from '#/features/sales/invoice-number.ts'
 
 import type { TaxMode } from '#/features/accounting/voucher-math.ts'
 import type {
@@ -28,6 +30,7 @@ export type RecurringInvoiceTemplate = {
   billDiscount: string
   godownName: string | null
   poReference: string
+  terms?: string
   lines: Array<SalesInvoiceLineInput>
 }
 
@@ -154,8 +157,8 @@ export function isRecurringDue(record: RecurringInvoiceRecord, today: string) {
 }
 
 function seriesOf(invoiceNumber: string) {
-  const prefix = invoiceNumber.slice(0, invoiceNumber.lastIndexOf('-'))
-  return (salesSeriesOptions as ReadonlyArray<string>).includes(prefix)
+  const prefix = /^([A-Z0-9/-]+)-\d+$/.exec(invoiceNumber)?.[1]
+  return prefix && prefix.length <= SERIES_MAX_LENGTH
     ? prefix
     : salesSeriesOptions[0]
 }
@@ -225,6 +228,7 @@ export async function createRecurringInvoice(
       billDiscount: invoice.billDiscount,
       godownName: invoice.godownName,
       poReference: invoice.poReference,
+      terms: invoice.terms,
       lines: invoice.lines.map((line) => ({
         itemId: line.itemId,
         description: line.description,
@@ -232,8 +236,10 @@ export async function createRecurringInvoice(
         unit: line.unit,
         rate: line.rate,
         gstRate: line.gstRate,
-        discountPercent: line.discountPercent,
+        discountPercent: exactDiscountPercent(line),
         godownName: line.godownName,
+        note: line.note,
+        freeQuantity: line.freeQuantity,
       })),
     },
     lastInvoiceId: null,
@@ -338,6 +344,7 @@ export async function generateRecurringInvoice(
     billDiscount: template.billDiscount,
     godownName: template.godownName,
     poReference: template.poReference,
+    terms: template.terms,
     salesAccountId: ledgers.sales!,
     outputGstAccountId: ledgers.output_gst!,
     receivableAccountId: ledgers.customer_receivable!,

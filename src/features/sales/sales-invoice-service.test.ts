@@ -22,6 +22,7 @@ import {
   cancelSalesInvoice,
   postSalesInvoice,
 } from '#/features/sales/sales-invoice-service.ts'
+import { defaultCompanySettings } from '#/features/settings/company-settings.ts'
 import type {
   SalesInvoiceRecord,
   SalesInvoiceRepository,
@@ -243,6 +244,66 @@ describe('postSalesInvoice', () => {
     expect(
       movements.filter((movement) => movement.itemId === unstocked.id),
     ).toEqual([])
+  })
+
+  test('sells without stock when the company allows it, at the purchase rate', async () => {
+    const context = await seedSalesContext()
+    const unstocked = await createItem(context.items, {
+      companyId: context.companyId,
+      name: 'Silk Blend',
+      hsnCode: '5007',
+      gstRate: '5.00',
+      baseUnit: 'meter',
+      purchaseRate: '200.00',
+      saleRate: '260.00',
+      tracksInventory: true,
+    })
+
+    await postSalesInvoice(
+      {
+        invoices: context.invoices,
+        posting: context.ledgerPosting,
+        stock: context.stock,
+        items: context.items,
+        parties: context.parties,
+        settings: {
+          find: async () => ({
+            ...defaultCompanySettings,
+            blockNegativeStock: false,
+          }),
+        },
+      },
+      {
+        companyId: context.companyId,
+        companyStateCode: '27',
+        customerId: context.customer.id,
+        customerStateCode: '27',
+        invoiceNumber: 'INV-2001',
+        invoiceDate: '2026-07-11',
+        paymentMode: 'cash',
+        salesAccountId: context.salesAccountId,
+        outputGstAccountId: context.outputGstAccountId,
+        receivableAccountId: context.receivableAccountId,
+        cashAccountId: context.cashAccountId,
+        lines: [
+          {
+            itemId: unstocked.id,
+            description: 'Silk Blend',
+            quantity: '5',
+            unit: 'meter',
+            rate: '260.00',
+            gstRate: '5.00',
+          },
+        ],
+      },
+    )
+
+    expect(
+      await context.stock.getBalance(context.companyId, unstocked.id),
+    ).toBe('-5')
+    expect(await context.stock.getValue(context.companyId, unstocked.id)).toBe(
+      '-1000.00',
+    )
   })
 
   test('posts credit sales invoice for 20 meters at Rs. 120 with 5% GST', async () => {
@@ -843,5 +904,63 @@ describe('sales cost of goods sold', () => {
     expect(await context.stock.getValue(context.companyId, item.id)).toBe(
       '2500.00',
     )
+  })
+})
+
+describe('what a sale line and party can carry', () => {
+  test('free goods leave stock without being charged, and come back on cancel', async () => {
+    const context = await seedSalesContext()
+    const deps = {
+      invoices: context.invoices,
+      posting: context.ledgerPosting,
+      stock: context.stock,
+      items: context.items,
+      parties: context.parties,
+    }
+    const invoice = await postSalesInvoice(deps, {
+      companyId: context.companyId,
+      companyStateCode: '27',
+      customerId: context.customer.id,
+      customerStateCode: '27',
+      invoiceNumber: 'INV-FREE',
+      invoiceDate: '2026-07-11',
+      paymentMode: 'credit',
+      salesAccountId: context.salesAccountId,
+      outputGstAccountId: context.outputGstAccountId,
+      receivableAccountId: context.receivableAccountId,
+      cashAccountId: context.cashAccountId,
+      partyPhone: '9000000001',
+      shippingAddress: 'Godown 4, Pune',
+      terms: 'No returns',
+      lines: [
+        {
+          itemId: context.item.id,
+          description: 'Cotton Fabric',
+          note: 'Blue',
+          freeQuantity: '2',
+          quantity: '10',
+          unit: 'meter',
+          rate: '100.00',
+          gstRate: '5.00',
+        },
+      ],
+    })
+    expect(invoice.totalAmount).toBe('1050.00')
+    expect(invoice.lines[0]).toMatchObject({ note: 'Blue', freeQuantity: '2' })
+    expect(invoice).toMatchObject({
+      terms: 'No returns',
+      partyPhoneSnapshot: '9000000001',
+      partyShippingAddressSnapshot: 'Godown 4, Pune',
+      partyBillingAddressSnapshot: '12 Market Road, Surat',
+    })
+    const left = () =>
+      getCurrentStock(context.stock, context.companyId, context.item.id)
+    expect(Number(await left())).toBe(88)
+
+    await cancelSalesInvoice(
+      { ...deps, creditDebitNotes: new InMemoryCreditDebitNoteRepository() },
+      { companyId: context.companyId, invoiceId: invoice.id },
+    )
+    expect(Number(await left())).toBe(100)
   })
 })

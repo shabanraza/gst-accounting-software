@@ -5,6 +5,7 @@ import {
   buildPartyStatement,
   partyStatementToCsv,
 } from '#/features/parties/party-statement-service.ts'
+import { buildPartyBalances } from '#/features/parties/party-balance-service.ts'
 import { PartyNotFoundError } from '#/features/parties/party-service.ts'
 
 import type { LedgerEntryRecord } from '#/features/accounting/posting-engine.ts'
@@ -249,6 +250,22 @@ describe('buildPartyStatement', () => {
     expect(statement.totalDebit).toBe('1180.00')
     expect(statement.totalCredit).toBe('618.00')
     expect(statement.closingBalance).toEqual({ amount: '562.00', side: 'Dr' })
+  })
+
+  test('counts a return against an unpaid invoice once', async () => {
+    const statement = await buildPartyStatement(
+      deps({
+        invoices: [invoice({ outstandingAmount: '1062.00' })],
+        notes: [note({})],
+      }),
+      { companyId: COMPANY, partyId: 'party-1', ...period },
+    )
+
+    expect(statement.rows.map((row) => row.kind)).toEqual([
+      'sales_invoice',
+      'credit_note',
+    ])
+    expect(statement.closingBalance).toEqual({ amount: '1062.00', side: 'Dr' })
   })
 
   test('rolls earlier transactions into the opening balance and drops later ones', async () => {
@@ -608,5 +625,69 @@ describe('partyStatementToCsv', () => {
       ',,,Total,1180.00,0.00,',
       '2026-03-31,,,Closing balance,,,1180.00 Dr',
     ])
+  })
+})
+
+describe('buildPartyBalances', () => {
+  const data = {
+    parties: [party(), party({ id: 'party-2', partyType: 'supplier' })],
+    invoices: [
+      // Returned in part, received in part: 1180 - 118 - 500.
+      invoice({ outstandingAmount: '562.00' }),
+      invoice({
+        id: 'inv-cash',
+        invoiceNumber: 'INV-2',
+        paymentMode: 'cash',
+        outstandingAmount: '0.00',
+      }),
+      invoice({ id: 'inv-x', invoiceNumber: 'INV-3', status: 'cancelled' }),
+    ],
+    bills: [bill({ outstandingAmount: '390.00' })],
+    notes: [
+      note({}),
+      note({ id: 'note-2', noteNumber: 'CN-2', referenceDocumentId: 'inv-cash' }),
+    ],
+    vouchers: [
+      voucher({}),
+      voucher({ id: 'voucher-x', status: 'cancelled', voucherNumber: 'RCT-2' }),
+      voucher({
+        id: 'voucher-advance',
+        voucherNumber: 'PAY-1',
+        kind: 'payment',
+        partyId: 'party-2',
+        amount: '50.00',
+        unallocatedAmount: '50.00',
+        allocations: [],
+      }),
+    ],
+  }
+
+  test('equals the closing balance of every statement', async () => {
+    const statementDeps = deps(data)
+    const balances = await buildPartyBalances(
+      {
+        ...statementDeps,
+        parties: { listByCompanyId: async () => data.parties },
+        openingBalances: { listByCompanyId: async () => [] },
+      },
+      COMPANY,
+    )
+    // The cash sale's return is still owed back to the customer.
+    expect(balances).toEqual([
+      { partyId: 'party-1', balance: '444.00' },
+      { partyId: 'party-2', balance: '-340.00' },
+    ])
+    for (const { partyId, balance } of balances) {
+      const { closingBalance } = await buildPartyStatement(statementDeps, {
+        companyId: COMPANY,
+        partyId,
+        from: '2026-01-01',
+        to: '2026-12-31',
+      })
+      const signed = Number(closingBalance.amount)
+      expect(closingBalance.side === 'Dr' ? signed : -signed).toBe(
+        Number(balance),
+      )
+    }
   })
 })

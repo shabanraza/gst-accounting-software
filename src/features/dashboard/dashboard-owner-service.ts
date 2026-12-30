@@ -4,6 +4,7 @@ import {
   buildPayablesAgeing,
   buildReceivablesAgeing,
 } from '#/features/accounting/ageing-service.ts'
+import { isCashOrBankLedger } from '#/features/accounting/chart-of-accounts.ts'
 import { buildAttentionQueue } from '#/features/dashboard/attention-queue.ts'
 import {
   getDashboardSummary,
@@ -293,10 +294,7 @@ async function cashAccountIds(
   const accounts = await ledgers.listByCompanyId(companyId)
   return new Set(
     accounts
-      .filter(
-        (account) =>
-          account.systemKey === 'cash' || account.systemKey === 'bank',
-      )
+      .filter(isCashOrBankLedger)
       .map((account) => account.id),
   )
 }
@@ -657,7 +655,10 @@ export async function getOwnerDashboardSnapshot(
   ])
 
   const phoneByParty = new Map(
-    parties.map((party) => [party.id, party.contactPhone?.trim() ?? '']),
+    parties.map((party) => [
+      party.id,
+      (party.whatsappNumber || party.contactPhone)?.trim() ?? '',
+    ]),
   )
   const withPhone = (signals: Array<OverduePartySignal>) =>
     signals.map((signal) => {

@@ -1,6 +1,8 @@
 import Decimal from 'decimal.js'
 
 import { nextDocumentNumber } from '#/features/documents/document-sequence-service.ts'
+import { documentPrefix } from '#/features/settings/company-settings.ts'
+import type { CompanySettingsReader } from '#/features/settings/company-settings.ts'
 import {
   calculateGst,
   calculateInclusiveGst,
@@ -41,6 +43,7 @@ export interface CreditDebitNoteRepository {
 export type NoteNumberDependencies = {
   sequences: DocumentSequenceRepository
   financialYears: FinancialYearRepository
+  settings?: CompanySettingsReader
 }
 
 export class MissingFinancialYearError extends DomainError {
@@ -212,11 +215,6 @@ export async function applyNoteToDocument(
   return { outstandingAmount: outstanding.toFixed(2), paymentStatus }
 }
 
-const noteSeries: Record<CreditDebitNoteType, string> = {
-  credit: 'CN',
-  debit: 'DN',
-}
-
 /**
  * Reserves the next CN-0001 / DN-0001 style number in the financial year that
  * contains the note date (falling back to the active year).
@@ -244,8 +242,13 @@ export async function allocateNoteNumber(
     companyId: input.companyId,
     financialYearId: financialYear.id,
     voucherType: `${input.noteType}_note`,
-    series: noteSeries[input.noteType],
+    series: await documentPrefix(
+      deps.settings,
+      input.companyId,
+      `${input.noteType}_note`,
+    ),
     padLength: 4,
+    restartsYearly: true,
   })
 }
 

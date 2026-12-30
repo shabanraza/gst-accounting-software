@@ -20,12 +20,20 @@ const documentTypeSchema = z.enum([
   'delivery_challan',
 ])
 
+const percentSchema = z
+  .string()
+  .regex(/^\d*\.?\d+$/)
+  .refine((value) => Number(value) <= 100)
+
 const lineSchema = z.object({
   itemId: z.string().uuid(),
   description: z.string().min(1),
   quantity: z.string().min(1),
   unit: z.string().min(1),
   rate: z.string().min(1),
+  discountPercent: percentSchema.optional(),
+  gstRate: percentSchema.optional(),
+  note: z.string().max(500).optional(),
 })
 
 const createInputSchema = z.object({
@@ -35,6 +43,7 @@ const createInputSchema = z.object({
   financialYearId: z.string().uuid().optional(),
   documentDate: z.string().min(1),
   customerId: z.string().uuid(),
+  dueDate: z.union([z.string().date(), z.literal('')]).optional(),
   narration: z.string().optional(),
   lines: z.array(lineSchema).min(1),
 })

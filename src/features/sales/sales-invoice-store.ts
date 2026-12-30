@@ -1,4 +1,5 @@
 import { and, desc, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm'
+import type { SQL } from 'drizzle-orm'
 
 import { getDb } from '#/db/client.ts'
 import * as schema from '#/db/schema.ts'
@@ -11,6 +12,13 @@ import {
 } from '#/lib/list-query.ts'
 import type { ListQueryOptions } from '#/lib/list-query.ts'
 
+import {
+  summarizeVouchers,
+  summarizeVoucherTable,
+} from '#/features/documents/voucher-list-summary.ts'
+import type { VoucherSummaryOptions } from '#/features/documents/voucher-list-summary.ts'
+import { creditDebitNoteRepository } from '#/features/returns/credit-debit-note-store.ts'
+import type { CreditDebitNoteRepository } from '#/features/returns/credit-debit-note-service.ts'
 import { collectItemPrices } from '#/features/accounting/item-price-history.ts'
 import type {
   ItemPriceQuery,
@@ -28,6 +36,10 @@ import type {
 
 export class InMemorySalesInvoiceRepository implements SalesInvoiceRepository {
   private readonly invoices: Array<SalesInvoiceRecord> = []
+
+  constructor(
+    private readonly notes: CreditDebitNoteRepository = creditDebitNoteRepository,
+  ) {}
 
   async create(invoice: SalesInvoiceRecord) {
     this.invoices.push(invoice)
@@ -80,7 +92,15 @@ export class InMemorySalesInvoiceRepository implements SalesInvoiceRepository {
 
   async listByCompanyId(companyId: string, options?: ListQueryOptions) {
     return applyInMemoryListFilters(
-      this.invoices.filter((invoice) => invoice.companyId === companyId),
+      this.invoices.filter(
+        (invoice) =>
+          invoice.companyId === companyId &&
+          (invoice.status !== 'cancelled' ||
+            !(options?.paymentStatus || options?.dueBefore)) &&
+          (!options?.dueBefore ||
+            (Number(invoice.outstandingAmount) > 0 &&
+              invoice.dueDate < options.dueBefore)),
+      ),
       options,
       (invoice) => invoice.invoiceDate,
       (invoice) => invoice.customerId,
@@ -88,6 +108,23 @@ export class InMemorySalesInvoiceRepository implements SalesInvoiceRepository {
       (invoice) => invoice.paymentStatus,
     ).map((invoice) =>
       options?.includeLines === false ? { ...invoice, lines: [] } : invoice,
+    )
+  }
+
+  async summarizeByCompanyId(
+    companyId: string,
+    options: VoucherSummaryOptions,
+  ) {
+    const rows = await this.listByCompanyId(companyId, {
+      ...options,
+      cursor: undefined,
+      limit: undefined,
+    })
+    return summarizeVouchers(
+      rows.filter((row) => row.status !== 'cancelled'),
+      this.notes,
+      companyId,
+      options.asOf,
     )
   }
 
@@ -129,6 +166,7 @@ function mapRowsToSalesInvoiceRecord(
     reverseCharge: invoice.reverseCharge,
     paymentMode: invoice.paymentMode as PaymentMode,
     paymentStatus: invoice.paymentStatus as PaymentStatus,
+    payments: invoice.payments,
     taxMode: invoice.taxMode as TaxMode,
     narration: invoice.narration || '',
     freight: invoice.freight || '0.00',
@@ -142,6 +180,7 @@ function mapRowsToSalesInvoiceRecord(
     vehicleNo: invoice.vehicleNo || '',
     lrNumber: invoice.lrNumber || '',
     challanRef: invoice.challanRef || '',
+    terms: invoice.terms,
     status: invoice.status as SalesInvoiceStatus,
     partyNameSnapshot: invoice.partyNameSnapshot || '',
     partyGstinSnapshot: invoice.partyGstinSnapshot ?? null,
@@ -171,6 +210,8 @@ function mapRowsToSalesInvoiceRecord(
       gstAmount: line.gstAmount,
       lineTotal: line.lineTotal,
       imeis: line.imeis,
+      note: line.note,
+      freeQuantity: line.freeQuantity,
       godownName: line.godownName ?? null,
     })),
   }
@@ -192,6 +233,7 @@ export class DrizzleSalesInvoiceRepository implements SalesInvoiceRepository {
         reverseCharge: invoice.reverseCharge,
         paymentMode: invoice.paymentMode,
         paymentStatus: invoice.paymentStatus,
+        payments: invoice.payments ?? null,
         taxMode: invoice.taxMode,
         narration: invoice.narration,
         freight: invoice.freight,
@@ -205,6 +247,7 @@ export class DrizzleSalesInvoiceRepository implements SalesInvoiceRepository {
         vehicleNo: invoice.vehicleNo,
         lrNumber: invoice.lrNumber,
         challanRef: invoice.challanRef,
+        terms: invoice.terms ?? '',
         status: invoice.status,
         partyNameSnapshot: invoice.partyNameSnapshot,
         partyGstinSnapshot: invoice.partyGstinSnapshot,
@@ -242,6 +285,8 @@ export class DrizzleSalesInvoiceRepository implements SalesInvoiceRepository {
           gstAmount: line.gstAmount,
           lineTotal: line.lineTotal,
           imeis: line.imeis ?? null,
+          note: line.note ?? '',
+          freeQuantity: line.freeQuantity ?? '0',
         })),
       )
       .returning()
@@ -328,6 +373,7 @@ export class DrizzleSalesInvoiceRepository implements SalesInvoiceRepository {
         paymentStatus: invoice.paymentStatus,
         outstandingAmount: invoice.outstandingAmount,
         status: invoice.status,
+        payments: invoice.payments ?? null,
       })
       .where(eq(schema.salesInvoices.id, invoice.id))
 
@@ -378,8 +424,18 @@ export class DrizzleSalesInvoiceRepository implements SalesInvoiceRepository {
     return rows.map((row) => ({ ...row, taxMode: row.taxMode as TaxMode }))
   }
 
-  async listByCompanyId(companyId: string, options?: ListQueryOptions) {
-    const conditions = [eq(schema.salesInvoices.companyId, companyId)]
+  /** What a list and its totals are filtered by, paging aside. */
+  private listConditions(
+    companyId: string,
+    options?: ListQueryOptions,
+  ): Array<SQL> {
+    const conditions: Array<SQL> = [
+      eq(schema.salesInvoices.companyId, companyId),
+    ]
+    // A cancelled invoice is neither paid nor waiting to be paid.
+    if (options?.paymentStatus || options?.dueBefore) {
+      conditions.push(ne(schema.salesInvoices.status, 'cancelled'))
+    }
     if (options?.partyId) {
       conditions.push(eq(schema.salesInvoices.customerId, options.partyId))
     }
@@ -402,15 +458,43 @@ export class DrizzleSalesInvoiceRepository implements SalesInvoiceRepository {
     if (options?.endDate) {
       conditions.push(lte(schema.salesInvoices.invoiceDate, options.endDate))
     }
+    if (options?.dueBefore) {
+      conditions.push(
+        sql`${schema.salesInvoices.outstandingAmount}::numeric > 0`,
+        sql`coalesce(nullif(${schema.salesInvoices.dueDate}, ''), ${schema.salesInvoices.invoiceDate}) < ${options.dueBefore}`,
+      )
+    }
+    return conditions
+  }
+
+  async summarizeByCompanyId(
+    companyId: string,
+    options: VoucherSummaryOptions,
+  ) {
+    return summarizeVoucherTable(
+      this.database,
+      schema.salesInvoices,
+      schema.salesInvoices.invoiceDate,
+      companyId,
+      [
+        ...this.listConditions(companyId, options),
+        ne(schema.salesInvoices.status, 'cancelled'),
+      ],
+      options.asOf,
+    )
+  }
+
+  async listByCompanyId(companyId: string, options?: ListQueryOptions) {
+    const conditions = this.listConditions(companyId, options)
 
     const cursor = parseListCursor(options?.cursor)
     if (cursor) {
       conditions.push(
-        keysetBeforeCursorCondition(
-          cursor,
-          schema.salesInvoices.invoiceDate,
-          schema.salesInvoices.id,
-        ),
+        keysetBeforeCursorCondition(cursor, schema.salesInvoices, {
+          date: schema.salesInvoices.invoiceDate,
+          createdAt: schema.salesInvoices.createdAt,
+          id: schema.salesInvoices.id,
+        }),
       )
     }
 
@@ -421,6 +505,7 @@ export class DrizzleSalesInvoiceRepository implements SalesInvoiceRepository {
       .where(and(...conditions))
       .orderBy(
         desc(schema.salesInvoices.invoiceDate),
+        desc(schema.salesInvoices.createdAt),
         desc(schema.salesInvoices.id),
       )
       .$dynamic()

@@ -590,13 +590,28 @@ body {
 }
 
 /* Free invoice generator: print only the invoice paper, not the page around it. */
+/* The copy printPaper() makes, alone on the printed page. */
+[data-print-paper] {
+  display: none;
+}
+
+@media print {
+  body:has(> [data-print-paper]) > :not([data-print-paper]) {
+    display: none !important;
+  }
+
+  [data-print-paper] {
+    display: block;
+  }
+}
+
 @media print {
   body:has([data-print-root]) * {
     visibility: hidden;
   }
 
-  [data-print-root],
-  [data-print-root] * {
+  body [data-print-root],
+  body [data-print-root] * {
     visibility: visible;
   }
 

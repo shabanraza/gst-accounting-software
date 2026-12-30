@@ -25,6 +25,7 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from '#/components/ui/dropdown-menu.tsx'
 import {
@@ -33,7 +34,6 @@ import {
   SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarHeader,
   SidebarInset,
   SidebarMenu,
@@ -63,15 +63,42 @@ import { CommandPalette } from '#/features/app-shell/components/command-palette.
 import { useTheme } from '#/features/app-shell/use-theme.ts'
 import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
 import { clearAppAccess } from '#/features/app-shell/app-access.ts'
+import { visibleQuickActions } from '#/features/app-shell/quick-actions.ts'
 import { useQuickActionShortcuts } from '#/features/app-shell/components/quick-actions.tsx'
 import { HelpMenu } from '#/features/support/components/help-menu.tsx'
 import { useAskAiShortcut } from '#/features/assistant/components/use-ask-ai-shortcut.ts'
+import { currentFinancialYearStart } from '#/lib/gst-period.ts'
+import { financialYearLabel } from '#/lib/list-period.ts'
 import { authClient } from '#/lib/auth-client.ts'
 
+/** The "+" beside a menu entry that starts a new one. */
+function NavCreateLink({
+  capabilities,
+  create,
+}: {
+  capabilities: Array<Capability>
+  create: AppNavItem['create']
+}) {
+  return create && capabilities.includes(create.capability) ? (
+    <SidebarMenuAction asChild>
+      <Link
+        aria-label={create.label}
+        search={create.search}
+        title={create.label}
+        to={create.to}
+      >
+        <PlusIcon />
+      </Link>
+    </SidebarMenuAction>
+  ) : null
+}
+
 function NavItemButton({
+  capabilities,
   item,
   pathname,
 }: {
+  capabilities: Array<Capability>
   item: AppNavItem
   pathname: string
 }) {
@@ -89,6 +116,7 @@ function NavItemButton({
           <span>{item.label}</span>
         </Link>
       </SidebarMenuButton>
+      <NavCreateLink capabilities={capabilities} create={item.create} />
     </SidebarMenuItem>
   )
 }
@@ -147,19 +175,10 @@ function CollapsibleNavGroup({
                       <span>{item.label}</span>
                     </Link>
                   </SidebarMenuSubButton>
-                  {item.create &&
-                  capabilities.includes(item.create.capability) ? (
-                    <SidebarMenuAction asChild>
-                      <Link
-                        aria-label={item.create.label}
-                        search={item.create.search}
-                        title={item.create.label}
-                        to={item.create.to}
-                      >
-                        <PlusIcon />
-                      </Link>
-                    </SidebarMenuAction>
-                  ) : null}
+                  <NavCreateLink
+                    capabilities={capabilities}
+                    create={item.create}
+                  />
                 </SidebarMenuSubItem>
               )
             })}
@@ -242,18 +261,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <SidebarMenuItem>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <SidebarMenuButton size="lg" tooltip="Company switcher">
+                    <SidebarMenuButton size="lg" tooltip="Switch business">
                       <div className="grid size-8 shrink-0 place-items-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
                         <Building2Icon className="size-4" />
                       </div>
                       <div className="grid flex-1 text-left leading-tight">
                         <span className="truncate font-medium">
                           {displayCompany?.tradeName ??
-                            (isReady ? 'No company' : 'Loading…')}
+                            (isReady ? 'No business' : 'Loading…')}
                         </span>
                         <span className="truncate text-muted-foreground">
                           {displayCompany
-                            ? `FY ${displayCompany.financialYearStart}`
+                            ? financialYearLabel(currentFinancialYearStart())
                             : 'Workspace'}
                         </span>
                       </div>
@@ -274,7 +293,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     <DropdownMenuSeparator />
                     <DropdownMenuGroup>
                       <DropdownMenuItem asChild>
-                        <Link to="/onboarding">Create company</Link>
+                        <Link to="/onboarding">Add a business</Link>
                       </DropdownMenuItem>
                     </DropdownMenuGroup>
                   </DropdownMenuContent>
@@ -285,12 +304,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <SidebarSeparator />
           <SidebarContent>
             <SidebarGroup>
-              <SidebarGroupLabel>Navigation</SidebarGroupLabel>
               <SidebarGroupContent>
                 <SidebarMenu>
                   {visibleNav.map((section) =>
                     section.kind === 'link' ? (
                       <NavItemButton
+                        capabilities={capabilities}
                         key={section.path}
                         item={section}
                         pathname={pathname}
@@ -334,7 +353,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       <DropdownMenuItem asChild>
                         <Link to="/app/settings">Account</Link>
                       </DropdownMenuItem>
-                      <DropdownMenuItem>Billing</DropdownMenuItem>
                     </DropdownMenuGroup>
                     <DropdownMenuSeparator />
                     <DropdownMenuGroup>
@@ -392,23 +410,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <HelpMenu />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button aria-label="New bill" variant="default">
+                <Button aria-label="New" variant="default">
                   <PlusIcon data-icon="inline-start" />
-                  <span className="hidden sm:inline">New bill</span>
+                  <span className="hidden sm:inline">New</span>
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-52">
                 <DropdownMenuGroup>
-                  <DropdownMenuItem asChild>
-                    <Link to="/app/sales/new">New sales invoice</Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link to="/app/purchases/new">New purchase bill</Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem asChild>
-                    <Link to="/app/payments">Record payment</Link>
-                  </DropdownMenuItem>
+                  {visibleQuickActions(capabilities).map((action) => (
+                    <DropdownMenuItem asChild key={action.key}>
+                      <Link search={action.search} to={action.to}>
+                        {action.label}
+                        <DropdownMenuShortcut>
+                          {action.shortcut}
+                        </DropdownMenuShortcut>
+                      </Link>
+                    </DropdownMenuItem>
+                  ))}
                 </DropdownMenuGroup>
               </DropdownMenuContent>
             </DropdownMenu>

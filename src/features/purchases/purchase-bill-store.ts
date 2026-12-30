@@ -1,4 +1,5 @@
-import { and, desc, eq, gte, inArray, lte, ne } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm'
+import type { SQL } from 'drizzle-orm'
 
 import { getDb } from '#/db/client.ts'
 import * as schema from '#/db/schema.ts'
@@ -11,6 +12,13 @@ import {
 } from '#/lib/list-query.ts'
 import type { ListQueryOptions } from '#/lib/list-query.ts'
 
+import {
+  summarizeVouchers,
+  summarizeVoucherTable,
+} from '#/features/documents/voucher-list-summary.ts'
+import type { VoucherSummaryOptions } from '#/features/documents/voucher-list-summary.ts'
+import { creditDebitNoteRepository } from '#/features/returns/credit-debit-note-store.ts'
+import type { CreditDebitNoteRepository } from '#/features/returns/credit-debit-note-service.ts'
 import { collectItemPrices } from '#/features/accounting/item-price-history.ts'
 import type {
   ItemPriceQuery,
@@ -25,6 +33,10 @@ import type {
 
 export class InMemoryPurchaseBillRepository implements PurchaseBillRepository {
   private readonly bills: Array<PurchaseBillRecord> = []
+
+  constructor(
+    private readonly notes: CreditDebitNoteRepository = creditDebitNoteRepository,
+  ) {}
 
   async findBySupplierBillNumber(input: {
     companyId: string
@@ -97,12 +109,32 @@ export class InMemoryPurchaseBillRepository implements PurchaseBillRepository {
     )
   }
 
+  async summarizeByCompanyId(
+    companyId: string,
+    options: VoucherSummaryOptions,
+  ) {
+    const rows = await this.listByCompanyId(companyId, {
+      ...options,
+      cursor: undefined,
+      limit: undefined,
+    })
+    return summarizeVouchers(
+      rows.filter((row) => row.status !== 'cancelled'),
+      this.notes,
+      companyId,
+      options.asOf,
+    )
+  }
+
   async listByCompanyId(companyId: string, options?: ListQueryOptions) {
     return applyInMemoryListFilters(
       this.bills.filter(
         (bill) =>
           bill.companyId === companyId &&
-          (options?.includeCancelled || bill.status !== 'cancelled'),
+          (options?.includeCancelled || bill.status !== 'cancelled') &&
+          (!options?.dueBefore ||
+            (Number(bill.outstandingAmount) > 0 &&
+              bill.dueDate < options.dueBefore)),
       ),
       options,
       (bill) => bill.billDate,
@@ -174,6 +206,8 @@ function mapRowsToPurchaseBillRecord(
       gstAmount: line.gstAmount,
       lineTotal: line.lineTotal,
       imeis: line.imeis,
+      note: line.note,
+      freeQuantity: line.freeQuantity,
       godownName: line.godownName ?? null,
     })),
   }
@@ -277,6 +311,8 @@ export class DrizzlePurchaseBillRepository implements PurchaseBillRepository {
           gstAmount: line.gstAmount,
           lineTotal: line.lineTotal,
           imeis: line.imeis ?? null,
+          note: line.note ?? '',
+          freeQuantity: line.freeQuantity ?? '0',
         })),
       )
       .returning()
@@ -386,8 +422,14 @@ export class DrizzlePurchaseBillRepository implements PurchaseBillRepository {
     return rows.map((row) => ({ ...row, taxMode: row.taxMode as TaxMode }))
   }
 
-  async listByCompanyId(companyId: string, options?: ListQueryOptions) {
-    const conditions = [eq(schema.purchaseBills.companyId, companyId)]
+  /** What a list and its totals are filtered by, paging aside. */
+  private listConditions(
+    companyId: string,
+    options?: ListQueryOptions,
+  ): Array<SQL> {
+    const conditions: Array<SQL> = [
+      eq(schema.purchaseBills.companyId, companyId),
+    ]
     if (!options?.includeCancelled) {
       conditions.push(ne(schema.purchaseBills.status, 'cancelled'))
     }
@@ -413,15 +455,43 @@ export class DrizzlePurchaseBillRepository implements PurchaseBillRepository {
     if (options?.endDate) {
       conditions.push(lte(schema.purchaseBills.billDate, options.endDate))
     }
+    if (options?.dueBefore) {
+      conditions.push(
+        sql`${schema.purchaseBills.outstandingAmount}::numeric > 0`,
+        sql`coalesce(nullif(${schema.purchaseBills.dueDate}, ''), ${schema.purchaseBills.billDate}) < ${options.dueBefore}`,
+      )
+    }
+    return conditions
+  }
+
+  async summarizeByCompanyId(
+    companyId: string,
+    options: VoucherSummaryOptions,
+  ) {
+    return summarizeVoucherTable(
+      this.database,
+      schema.purchaseBills,
+      schema.purchaseBills.billDate,
+      companyId,
+      [
+        ...this.listConditions(companyId, options),
+        ne(schema.purchaseBills.status, 'cancelled'),
+      ],
+      options.asOf,
+    )
+  }
+
+  async listByCompanyId(companyId: string, options?: ListQueryOptions) {
+    const conditions = this.listConditions(companyId, options)
 
     const cursor = parseListCursor(options?.cursor)
     if (cursor) {
       conditions.push(
-        keysetBeforeCursorCondition(
-          cursor,
-          schema.purchaseBills.billDate,
-          schema.purchaseBills.id,
-        ),
+        keysetBeforeCursorCondition(cursor, schema.purchaseBills, {
+          date: schema.purchaseBills.billDate,
+          createdAt: schema.purchaseBills.createdAt,
+          id: schema.purchaseBills.id,
+        }),
       )
     }
 
@@ -432,6 +502,7 @@ export class DrizzlePurchaseBillRepository implements PurchaseBillRepository {
       .where(and(...conditions))
       .orderBy(
         desc(schema.purchaseBills.billDate),
+        desc(schema.purchaseBills.createdAt),
         desc(schema.purchaseBills.id),
       )
       .$dynamic()

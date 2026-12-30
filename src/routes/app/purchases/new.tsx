@@ -7,6 +7,8 @@ import { consumeGstr2bPurchasePrefill } from '#/features/gst/gstr2b-purchase-pre
 const searchSchema = z.object({
   fromGrn: z.string().uuid().optional().catch(undefined),
   edit: z.string().uuid().optional().catch(undefined),
+  copy: z.string().uuid().optional().catch(undefined),
+  party: z.string().uuid().optional().catch(undefined),
   supplierBillNumber: z.string().optional(),
   billDate: z.string().optional(),
   taxableAmount: z.string().optional(),
@@ -33,9 +35,11 @@ function NewPurchaseVoucherRoute() {
 
   return (
     <VoucherEntryPage
+      copyId={search.copy}
       editBillId={search.edit}
       gstr2bPrefill={gstr2bPrefill}
-      key={search.edit}
+      initialPartyId={search.party}
+      key={search.edit ?? search.copy ?? 'new'}
       mode="purchase"
       sourceGrnId={search.fromGrn}
     />

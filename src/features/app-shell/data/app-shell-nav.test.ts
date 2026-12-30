@@ -82,9 +82,11 @@ describe('new entry shortcuts', () => {
         'manage_masters',
       ]),
     ).toEqual([
-      'New sales invoice',
-      'New purchase bill',
+      'New sale',
+      'New purchase',
       'New receipt',
+      'New bank account',
+      'New loan',
       'New expense',
       'New item',
       'New party',
@@ -93,7 +95,7 @@ describe('new entry shortcuts', () => {
 
   test('a member only sees what their role may save', () => {
     expect(labels(['post_sales', 'post_payment', 'view'])).toEqual([
-      'New sales invoice',
+      'New sale',
       'New receipt',
     ])
   })

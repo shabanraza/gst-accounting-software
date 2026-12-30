@@ -37,6 +37,7 @@ import {
   TableRow,
 } from '#/components/ui/table.tsx'
 import { WorkspacePage } from '#/features/app-shell/components/workspace-page.tsx'
+import { isCashOrBankLedger } from '#/features/accounting/chart-of-accounts.ts'
 import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
 import { formatInr } from '#/lib/format-inr.ts'
 import { bankReconciliationBadgeIntent } from '#/lib/badge-intent.ts'
@@ -66,10 +67,7 @@ export function BankReconciliationPanel() {
 
   const bankAccounts = React.useMemo(
     () =>
-      (ledgersQuery.data ?? []).filter(
-        (account) =>
-          account.systemKey === 'bank' || account.systemKey === 'cash',
-      ),
+      (ledgersQuery.data ?? []).filter(isCashOrBankLedger),
     [ledgersQuery.data],
   )
 

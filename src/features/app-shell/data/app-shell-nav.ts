@@ -6,32 +6,35 @@ import {
   BriefcaseBusinessIcon,
   Building2Icon,
   ClipboardListIcon,
-  ContactIcon,
+  CoinsIcon,
   CreditCardIcon,
-  DatabaseIcon,
   FileBarChartIcon,
   FileSignatureIcon,
   FileTextIcon,
+  HandCoinsIcon,
   LandmarkIcon,
   LayersIcon,
   LayoutDashboardIcon,
+  ListChecksIcon,
   ListTreeIcon,
   PackageCheckIcon,
   PackageIcon,
   Repeat2Icon,
   ReceiptIcon,
   ReceiptIndianRupeeIcon,
+  ScanBarcodeIcon,
   ScanTextIcon,
   Settings2Icon,
   ShoppingCartIcon,
   SparklesIcon,
+  StoreIcon,
+  TicketCheckIcon,
   TrendingUpIcon,
   Undo2Icon,
   UploadIcon,
   UsersIcon,
   WalletIcon,
   WarehouseIcon,
-  WrenchIcon,
 } from 'lucide-react'
 
 import type { Capability } from '#/features/companies/membership-service.ts'
@@ -47,12 +50,17 @@ export type AppNavPath =
   | '/app/masters/godowns'
   | '/app/accounting/journal'
   | '/app/sales'
+  | '/app/sales/counter'
   | '/app/sales/documents'
   | '/app/sales/recurring'
   | '/app/purchases'
   | '/app/purchase-orders'
   | '/app/purchase-grns'
   | '/app/payments'
+  | '/app/bank-accounts'
+  | '/app/cash-in-hand'
+  | '/app/cheques'
+  | '/app/loans'
   | '/app/bank-reconciliation'
   | '/app/expenses'
   | '/app/returns'
@@ -70,6 +78,8 @@ export type NavCreateAction = {
     | '/app/purchases/new'
     | '/app/payments'
     | '/app/expenses'
+    | '/app/bank-accounts'
+    | '/app/loans'
     | '/app/masters/items'
     | '/app/masters/parties'
   search?: { new: true; mode?: 'receipts' }
@@ -113,26 +123,32 @@ export const appNav: Array<AppNavSection> = [
     icon: TrendingUpIcon,
     items: [
       {
-        label: 'Sales invoices',
+        label: 'Sale invoices',
         path: '/app/sales',
         icon: FileTextIcon,
         create: {
-          label: 'New sales invoice',
+          label: 'New sale',
           to: '/app/sales/new',
           capability: 'post_sales',
         },
+      },
+      {
+        label: 'Counter billing',
+        path: '/app/sales/counter',
+        icon: ScanBarcodeIcon,
+        requiredCapability: 'post_sales',
       },
       {
         label: 'Quotations & orders',
         path: '/app/sales/documents',
         icon: FileSignatureIcon,
       },
+      { label: 'Returns', path: '/app/returns', icon: Undo2Icon },
       {
-        label: 'Recurring invoices',
+        label: 'Recurring sales',
         path: '/app/sales/recurring',
         icon: Repeat2Icon,
       },
-      { label: 'Returns', path: '/app/returns', icon: Undo2Icon },
     ],
   },
   {
@@ -145,27 +161,27 @@ export const appNav: Array<AppNavSection> = [
         path: '/app/purchases',
         icon: ReceiptIcon,
         create: {
-          label: 'New purchase bill',
+          label: 'New purchase',
           to: '/app/purchases/new',
           capability: 'post_purchase',
         },
       },
-      { label: 'Scanned bills', path: '/app/ocr', icon: ScanTextIcon },
       {
         label: 'Purchase orders',
         path: '/app/purchase-orders',
         icon: ClipboardListIcon,
       },
       {
-        label: 'Goods receipt (GRN)',
+        label: 'Goods received',
         path: '/app/purchase-grns',
         icon: PackageCheckIcon,
       },
+      { label: 'Scanned bills', path: '/app/ocr', icon: ScanTextIcon },
     ],
   },
   {
     kind: 'group',
-    label: 'Payments & banking',
+    label: 'Cash & bank',
     icon: WalletIcon,
     items: [
       {
@@ -180,10 +196,28 @@ export const appNav: Array<AppNavSection> = [
         },
       },
       {
-        label: 'Bank reconciliation',
-        path: '/app/bank-reconciliation',
+        label: 'Bank accounts',
+        path: '/app/bank-accounts',
         icon: LandmarkIcon,
-        requiredCapability: 'reconcile_bank',
+        create: {
+          label: 'New bank account',
+          to: '/app/bank-accounts',
+          search: { new: true },
+          capability: 'post_voucher',
+        },
+      },
+      { label: 'Cash in hand', path: '/app/cash-in-hand', icon: CoinsIcon },
+      { label: 'Cheques', path: '/app/cheques', icon: TicketCheckIcon },
+      {
+        label: 'Loan accounts',
+        path: '/app/loans',
+        icon: HandCoinsIcon,
+        create: {
+          label: 'New loan',
+          to: '/app/loans',
+          search: { new: true },
+          capability: 'post_voucher',
+        },
       },
       {
         label: 'Expenses',
@@ -196,11 +230,17 @@ export const appNav: Array<AppNavSection> = [
           capability: 'post_voucher',
         },
       },
+      {
+        label: 'Bank reconciliation',
+        path: '/app/bank-reconciliation',
+        icon: ListChecksIcon,
+        requiredCapability: 'reconcile_bank',
+      },
     ],
   },
   {
     kind: 'group',
-    label: 'Inventory',
+    label: 'Items & stock',
     icon: BoxesIcon,
     items: [
       {
@@ -214,27 +254,21 @@ export const appNav: Array<AppNavSection> = [
           capability: 'manage_inventory',
         },
       },
-      { label: 'Godowns', path: '/app/masters/godowns', icon: WarehouseIcon },
       { label: 'Stock', path: '/app/inventory', icon: LayersIcon },
+      { label: 'Godowns', path: '/app/masters/godowns', icon: WarehouseIcon },
     ],
   },
   {
-    kind: 'group',
-    label: 'Parties',
+    kind: 'link',
+    label: 'Customers & suppliers',
+    path: '/app/masters/parties',
     icon: UsersIcon,
-    items: [
-      {
-        label: 'Customers & suppliers',
-        path: '/app/masters/parties',
-        icon: ContactIcon,
-        create: {
-          label: 'New party',
-          to: '/app/masters/parties',
-          search: { new: true },
-          capability: 'manage_masters',
-        },
-      },
-    ],
+    create: {
+      label: 'New party',
+      to: '/app/masters/parties',
+      search: { new: true },
+      capability: 'manage_masters',
+    },
   },
   {
     kind: 'group',
@@ -247,31 +281,26 @@ export const appNav: Array<AppNavSection> = [
   },
   {
     kind: 'group',
-    label: 'Masters',
-    icon: DatabaseIcon,
+    label: 'My business',
+    icon: BriefcaseBusinessIcon,
     items: [
+      {
+        label: 'Business profile',
+        path: '/app/masters/company-profile',
+        icon: Building2Icon,
+      },
+      {
+        label: 'All businesses',
+        path: '/app/masters/companies',
+        icon: StoreIcon,
+      },
       {
         label: 'Chart of accounts',
         path: '/app/masters/chart-of-accounts',
         icon: ListTreeIcon,
       },
-      {
-        label: 'Company profile',
-        path: '/app/masters/company-profile',
-        icon: Building2Icon,
-      },
-      {
-        label: 'Companies',
-        path: '/app/masters/companies',
-        icon: BriefcaseBusinessIcon,
-      },
+      { label: 'Import data', path: '/app/imports', icon: UploadIcon },
     ],
-  },
-  {
-    kind: 'group',
-    label: 'Utilities',
-    icon: WrenchIcon,
-    items: [{ label: 'Import data', path: '/app/imports', icon: UploadIcon }],
   },
   {
     kind: 'link',
@@ -340,6 +369,7 @@ export function isAppNavPathActive(pathname: string, path: AppNavPath) {
     return (
       normalizedPathname === path ||
       (normalizedPathname.startsWith('/app/sales/') &&
+        !normalizedPathname.startsWith('/app/sales/counter') &&
         !normalizedPathname.startsWith('/app/sales/documents') &&
         !normalizedPathname.startsWith('/app/sales/recurring'))
     )

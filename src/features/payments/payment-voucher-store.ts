@@ -13,6 +13,7 @@ import type {
   PaymentVoucherRecord,
   PaymentVoucherRepository,
   PaymentVoucherStatus,
+  VoucherCheque,
 } from '#/features/payments/payment-voucher-service.ts'
 
 function byNewestFirst(a: PaymentVoucherRecord, b: PaymentVoucherRecord) {
@@ -106,10 +107,28 @@ function mapVoucher(
     status: row.status as PaymentVoucherStatus,
     ledgerEntryId: row.ledgerEntryId,
     cancelLedgerEntryId: row.cancelLedgerEntryId,
+    cheque:
+      row.chequeStatus === ''
+        ? null
+        : {
+            status: row.chequeStatus as VoucherCheque['status'],
+            clearedDate: row.chequeClearedDate,
+            accountId: row.chequeAccountId,
+            ledgerEntryId: row.chequeLedgerEntryId,
+          },
     createdAt: row.createdAt,
     allocations: allocations
       .filter((allocation) => allocation.voucherId === row.id)
       .map(mapAllocation),
+  }
+}
+
+function chequeValues(cheque: VoucherCheque | null | undefined) {
+  return {
+    chequeStatus: cheque?.status ?? '',
+    chequeClearedDate: cheque?.clearedDate ?? null,
+    chequeAccountId: cheque?.accountId ?? null,
+    chequeLedgerEntryId: cheque?.ledgerEntryId ?? null,
   }
 }
 
@@ -147,6 +166,7 @@ export class DrizzlePaymentVoucherRepository implements PaymentVoucherRepository
       status: voucher.status,
       ledgerEntryId: voucher.ledgerEntryId,
       cancelLedgerEntryId: voucher.cancelLedgerEntryId,
+      ...chequeValues(voucher.cheque),
       createdAt: voucher.createdAt,
     })
     if (voucher.allocations.length > 0) {
@@ -198,6 +218,7 @@ export class DrizzlePaymentVoucherRepository implements PaymentVoucherRepository
         unallocatedAmount: voucher.unallocatedAmount,
         status: voucher.status,
         cancelLedgerEntryId: voucher.cancelLedgerEntryId,
+        ...chequeValues(voucher.cheque),
       })
       .where(
         and(

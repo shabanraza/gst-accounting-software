@@ -42,6 +42,10 @@ type MasterLookupProps = {
     label: string
     onSelect: () => void
   }
+  id?: string
+  'aria-invalid'?: true
+  'aria-describedby'?: string
+  'aria-label'?: string
 }
 
 export function MasterLookup({
@@ -59,6 +63,7 @@ export function MasterLookup({
   onPicked,
   cellId,
   createAction,
+  ...control
 }: MasterLookupProps) {
   const [open, setOpen] = React.useState(false)
   const buttonRef = React.useRef<HTMLButtonElement>(null)
@@ -85,6 +90,7 @@ export function MasterLookup({
   return (
     <>
       <Button
+        {...control}
         className={cn(
           'w-full justify-between font-normal',
           isGrid && 'h-9 rounded-none px-2 shadow-none',
@@ -105,7 +111,7 @@ export function MasterLookup({
           {selected?.label ?? placeholder}
         </span>
         <span className="flex shrink-0 items-center gap-1 text-muted-foreground">
-          <Kbd>F2</Kbd>
+          <Kbd className="max-sm:hidden">F2</Kbd>
           <ChevronsUpDownIcon className="size-3.5 opacity-50" />
         </span>
       </Button>

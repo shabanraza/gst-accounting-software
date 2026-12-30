@@ -1,5 +1,7 @@
 import Decimal from 'decimal.js'
 
+import { isCashOrBankLedger } from '#/features/accounting/chart-of-accounts.ts'
+
 import type { LedgerAccountRepository } from '#/features/accounting/chart-of-accounts.ts'
 import type { LedgerPostingRepository } from '#/features/accounting/posting-engine.ts'
 import type { DayBookPeriod } from '#/features/accounting/day-book-service.ts'
@@ -40,10 +42,7 @@ export async function buildCashBook(
 
   const cashAccountIds = new Set(
     accounts
-      .filter(
-        (account) =>
-          account.systemKey === 'cash' || account.systemKey === 'bank',
-      )
+      .filter(isCashOrBankLedger)
       .map((account) => account.id),
   )
   const accountNameById = new Map(

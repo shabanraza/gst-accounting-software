@@ -20,7 +20,13 @@ export type VoucherLineDraft = {
   uqc: string
   quantity: string
   rate: string
+  /** The discount as typed: a percent, or rupees when `discountMode` says so. */
   discountPercent: string
+  discountMode?: BillDiscountMode
+  /** Printed under the item. */
+  note?: string
+  /** Goods given without charge, on top of the quantity. */
+  freeQuantity?: string
   godownName: string
   /** Handsets on the line, for an IMEI-tracked item. */
   imeis?: Array<{ imei1: string; imei2?: string }>
@@ -130,6 +136,57 @@ export function partyStateForRegion(
 }
 
 /**
+ * The discount of a line as a percent, which is what is stored. A rupee
+ * discount keeps enough decimals to give the same rupees back.
+ */
+export function lineDiscountPercent(
+  line: Pick<
+    VoucherLineDraft,
+    'quantity' | 'rate' | 'discountPercent' | 'discountMode'
+  >,
+): string {
+  if (line.discountMode !== 'amount') return line.discountPercent
+  const gross = money(line.quantity).mul(money(line.rate))
+  if (!gross.gt(0)) return '0'
+  return money(line.discountPercent)
+    .div(gross)
+    .mul(100)
+    .toDecimalPlaces(12)
+    .toString()
+}
+
+/** How a saved line's discount is shown for editing. */
+export function savedLineDiscount(line: {
+  quantity: string
+  rate: string
+  discountPercent: string
+  discountAmount: string
+}): Pick<VoucherLineDraft, 'discountPercent' | 'discountMode'> {
+  const percent = exactDiscountPercent(line)
+  return percent === new Decimal(line.discountPercent).toString()
+    ? { discountPercent: percent, discountMode: 'percent' }
+    : { discountPercent: line.discountAmount, discountMode: 'amount' }
+}
+
+/** Credit days offered for a bill, with the party's own when it differs. */
+export function creditDayChoices(partyDays = 0): Array<number> {
+  return [...new Set([0, 7, 15, 30, 45, 60, 90, partyDays])].sort(
+    (left, right) => left - right,
+  )
+}
+
+/** The credit days between two dates, or null when the due date is earlier. */
+export function creditDaysBetween(
+  billDate: string,
+  dueDate: string,
+): number | null {
+  const days =
+    (Date.parse(`${dueDate}T00:00:00Z`) - Date.parse(`${billDate}T00:00:00Z`)) /
+    86_400_000
+  return days >= 0 ? days : null
+}
+
+/**
  * Splits a discount given before GST over the lines by their taxable value.
  * The shares add up to the discount exactly, and never to more than the lines
  * are worth.
@@ -167,7 +224,7 @@ export function computeVoucherLine(
 ): ComputedVoucherLine {
   const qty = money(line.quantity)
   const rate = money(line.rate)
-  const discountPercent = money(line.discountPercent)
+  const discountPercent = money(lineDiscountPercent(line))
   const gstRate = money(line.gstRate || '0')
   const grossAmount = qty.mul(rate)
   const discountAmount = grossAmount.mul(discountPercent).div(100)
@@ -301,7 +358,7 @@ export function dueDateFromTerms(billDate: string, creditDays: number): string {
   return due.toISOString().slice(0, 10)
 }
 
-export type RoundOffMode = 'manual' | 'down' | 'up'
+export type RoundOffMode = 'manual' | 'down' | 'up' | 'nearest'
 
 /** The round off that brings `total` to a whole rupee, or the amount typed. */
 export function resolveRoundOff(
@@ -311,7 +368,12 @@ export function resolveRoundOff(
 ): string {
   if (mode === 'manual') return input
   const amount = money(total)
-  const whole = mode === 'down' ? amount.floor() : amount.ceil()
+  const whole =
+    mode === 'nearest'
+      ? amount.toDecimalPlaces(0, Decimal.ROUND_HALF_UP)
+      : mode === 'down'
+        ? amount.floor()
+        : amount.ceil()
   return format(whole.minus(amount))
 }
 

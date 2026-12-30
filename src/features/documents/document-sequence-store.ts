@@ -32,9 +32,19 @@ export class InMemoryDocumentSequenceRepository implements DocumentSequenceRepos
     return [...found].sort()
   }
 
-  async allocateNext(scope: DocumentSequenceScope) {
+  async allocateNext(
+    scope: DocumentSequenceScope & { restartsYearly?: boolean },
+  ) {
     const key = scopeKey(scope)
-    const value = this.nextNumbers.get(key) ?? 1
+    const sameSeries = [scope.companyId, scope.voucherType, scope.series]
+    let value = 1
+    for (const [otherKey, next] of this.nextNumbers) {
+      const [company, year, type, series] = otherKey.split('|')
+      if (scope.restartsYearly && year !== scope.financialYearId) continue
+      if ([company, type, series].join('|') === sameSeries.join('|')) {
+        value = Math.max(value, next)
+      }
+    }
     this.nextNumbers.set(key, value + 1)
     return value
   }
@@ -59,9 +69,14 @@ export class DrizzleDocumentSequenceRepository implements DocumentSequenceReposi
   /**
    * One upsert statement: Postgres row-locks the scope row, so concurrent
    * callers each get a distinct number (no SELECT-then-UPDATE race).
+   * Most numbers are unique per company, so a new financial year carries on from
+   * the highest number any year has reached in the series.
    */
-  async allocateNext(scope: DocumentSequenceScope) {
+  async allocateNext(
+    scope: DocumentSequenceScope & { restartsYearly?: boolean },
+  ) {
     const now = new Date()
+    const highest = sql`(select coalesce(max(other.next_number), 1) from document_sequences other where other.company_id = ${scope.companyId} and other.voucher_type = ${scope.voucherType} and other.series = ${scope.series}${scope.restartsYearly ? sql` and other.financial_year_id = ${scope.financialYearId}` : sql``})`
     const [row] = await this.database
       .insert(schema.documentSequences)
       .values({
@@ -69,7 +84,7 @@ export class DrizzleDocumentSequenceRepository implements DocumentSequenceReposi
         financialYearId: scope.financialYearId,
         voucherType: scope.voucherType,
         series: scope.series,
-        nextNumber: 2,
+        nextNumber: sql`${highest} + 1`,
         updatedAt: now,
       })
       .onConflictDoUpdate({
@@ -80,7 +95,7 @@ export class DrizzleDocumentSequenceRepository implements DocumentSequenceReposi
           schema.documentSequences.series,
         ],
         set: {
-          nextNumber: sql.raw('"document_sequences"."next_number" + 1'),
+          nextNumber: sql`greatest("document_sequences"."next_number", ${highest}) + 1`,
           updatedAt: now,
         },
       })

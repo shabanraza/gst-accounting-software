@@ -21,10 +21,12 @@ export function paymentReminderLink(input: {
   partyName: string
   amount: string
   companyName: string
+  /** False for a balance that may not have reached its due date. */
+  isOverdue?: boolean
 }): string | null {
   const number = whatsappNumber(input.phone)
   if (!number) return null
 
-  const text = `Hello ${input.partyName}, this is a reminder from ${input.companyName} that ${formatInr(input.amount)} is overdue on your account. Please arrange the payment at your earliest convenience. Thank you.`
+  const text = `Hello ${input.partyName}, this is a reminder from ${input.companyName} that ${formatInr(input.amount)} is ${input.isOverdue === false ? 'due' : 'overdue'} on your account. Please arrange the payment at your earliest convenience. Thank you.`
   return `https://wa.me/${number}?text=${encodeURIComponent(text)}`
 }

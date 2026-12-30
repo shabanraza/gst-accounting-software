@@ -1,6 +1,11 @@
 import { DomainError } from '#/lib/domain-error.ts'
 import Decimal from 'decimal.js'
 
+import { orderAmounts } from '#/features/documents/order-amounts.ts'
+import { nextDocumentNumber } from '#/features/documents/document-sequence-service.ts'
+
+import type { DocumentSequenceRepository } from '#/features/documents/document-sequence-service.ts'
+
 export type PurchaseOrderStatus = 'open' | 'closed' | 'cancelled'
 
 export type PurchaseOrderLineInput = {
@@ -10,6 +15,7 @@ export type PurchaseOrderLineInput = {
   unit: string
   rate: string
   gstRate: string
+  note?: string
 }
 
 export type CreatePurchaseOrderInput = {
@@ -17,6 +23,8 @@ export type CreatePurchaseOrderInput = {
   supplierId: string
   orderNumber: string
   orderDate: string
+  /** When the goods are expected. */
+  dueDate?: string
   narration?: string
   lines: Array<PurchaseOrderLineInput>
 }
@@ -32,6 +40,7 @@ export type PurchaseOrderRecord = {
   supplierId: string
   orderNumber: string
   orderDate: string
+  dueDate?: string
   status: PurchaseOrderStatus
   narration: string
   totalAmount: string
@@ -81,9 +90,7 @@ export async function createPurchaseOrder(
     }
   })
 
-  const totalAmount = lines
-    .reduce((sum, line) => sum.plus(line.lineTotal), new Decimal(0))
-    .toFixed(2)
+  const { totalAmount } = orderAmounts(lines)
 
   return repository.create({
     id: crypto.randomUUID(),
@@ -91,6 +98,7 @@ export async function createPurchaseOrder(
     supplierId: input.supplierId,
     orderNumber: input.orderNumber.trim(),
     orderDate: input.orderDate,
+    dueDate: input.dueDate ?? '',
     status: 'open',
     narration: input.narration?.trim() ?? '',
     totalAmount,
@@ -118,4 +126,55 @@ export async function getPurchaseOrderById(
   }
 
   return order
+}
+
+/** The number typed for an order or goods receipt, or the next in its series. */
+export async function resolvePurchaseDocumentNumber(
+  sequences: DocumentSequenceRepository,
+  input: {
+    companyId: string
+    financialYearId: string | undefined
+    series: 'PO' | 'GRN'
+    typed: string | undefined
+    used: Array<string>
+  },
+): Promise<string> {
+  const used = new Set(input.used)
+  const typed = input.typed?.trim()
+  if (typed) {
+    if (used.has(typed)) {
+      throw new InvalidPurchaseOrderError(
+        `${typed} is already used. Enter another number or leave it blank.`,
+      )
+    }
+    return typed
+  }
+  if (!input.financialYearId) {
+    throw new InvalidPurchaseOrderError(
+      'Set up a financial year before creating purchase documents.',
+    )
+  }
+  let number: string
+  do {
+    number = await nextDocumentNumber(sequences, {
+      companyId: input.companyId,
+      financialYearId: input.financialYearId,
+      voucherType: 'purchase',
+      series: input.series,
+      padLength: 4,
+    })
+  } while (used.has(number))
+  return number
+}
+
+export async function cancelPurchaseOrder(
+  repository: PurchaseOrderRepository,
+  companyId: string,
+  orderId: string,
+) {
+  const order = await getPurchaseOrderById(repository, companyId, orderId)
+  if (order.status !== 'open') {
+    throw new InvalidPurchaseOrderError('Only an open order can be cancelled.')
+  }
+  return repository.updateStatus(companyId, orderId, 'cancelled')
 }

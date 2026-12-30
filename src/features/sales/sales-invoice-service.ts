@@ -1,8 +1,28 @@
 import { DomainError } from '#/lib/domain-error.ts'
 import {
+  billLineExtras,
+  suppliedQuantity,
+} from '#/features/documents/bill-line-extras.ts'
+import type { BillLineExtras } from '#/features/documents/bill-line-extras.ts'
+import { cancelPaymentVoucher } from '#/features/payments/payment-voucher-service.ts'
+import {
+  activeSalePayments,
+  hasLaterSettlement,
+  resolveSalePayments,
+  sumSalePayments,
+} from '#/features/sales/sale-payments.ts'
+import type {
+  SalePaymentInput,
+  SalePaymentRecord,
+} from '#/features/sales/sale-payments.ts'
+import type { PaymentVoucherRepository } from '#/features/payments/payment-voucher-service.ts'
+import type { PartyOpeningBalanceRepository } from '#/features/parties/party-opening-balance-service.ts'
+import type { PurchaseBillRepository } from '#/features/purchases/purchase-bill-service.ts'
+import {
   releaseSoldHandsets,
   sellHandsets,
 } from '#/features/inventory/item-unit-service.ts'
+import type { CompanySettingsReader } from '#/features/settings/company-settings.ts'
 import type {
   ItemPriceQuery,
   ItemPriceRecord,
@@ -37,8 +57,15 @@ import type {
 } from '#/features/inventory/stock-movement-service.ts'
 import type { ItemRepository } from '#/features/inventory/item-service.ts'
 import type { PartyRepository } from '#/features/parties/party-service.ts'
-import type { InvoicePartySnapshot } from '#/features/gst/tax-invoice-compliance.ts'
+import type {
+  BillPartyDetails,
+  InvoicePartySnapshot,
+} from '#/features/gst/tax-invoice-compliance.ts'
 
+import type {
+  VoucherListSummary,
+  VoucherSummaryOptions,
+} from '#/features/documents/voucher-list-summary.ts'
 import type { ListQueryOptions } from '#/lib/list-query.ts'
 import type { CreditDebitNoteRepository } from '#/features/returns/credit-debit-note-service.ts'
 import type { EWayBillRepository } from '#/features/eway-bill/eway-bill-service.ts'
@@ -47,7 +74,7 @@ export type PaymentMode = 'credit' | 'cash'
 export type PaymentStatus = 'Paid' | 'Part paid' | 'Pending'
 export type SalesInvoiceStatus = 'posted' | 'cancelled'
 
-export type SalesInvoiceLineInput = {
+export type SalesInvoiceLineInput = BillLineExtras & {
   itemId: string
   description: string
   quantity: string
@@ -60,7 +87,7 @@ export type SalesInvoiceLineInput = {
   imeis?: Array<ImeiPair> | null
 }
 
-export type PostSalesInvoiceInput = {
+export type PostSalesInvoiceInput = BillPartyDetails & {
   companyId: string
   companyStateCode: string
   companyGstin?: string | null
@@ -75,6 +102,12 @@ export type PostSalesInvoiceInput = {
   placeOfSupply?: string
   reverseCharge?: boolean
   paymentMode: PaymentMode
+  /**
+   * Money received with the bill; anything left is owed by the customer. When
+   * given, it decides the payment mode. `postSalesInvoiceWithEffects` posts
+   * the receipts.
+   */
+  payments?: Array<SalePaymentInput>
   taxMode?: TaxMode
   narration?: string
   freight?: string
@@ -88,6 +121,8 @@ export type PostSalesInvoiceInput = {
   vehicleNo?: string
   lrNumber?: string
   challanRef?: string
+  /** Printed on this bill instead of the company's terms. */
+  terms?: string
   salesAccountId: string
   outputGstAccountId: string
   receivableAccountId: string
@@ -117,6 +152,8 @@ export type SalesInvoiceRecord = {
   reverseCharge: boolean
   paymentMode: PaymentMode
   paymentStatus: PaymentStatus
+  /** Money taken with the bill, each held by a receipt voucher. */
+  payments?: Array<SalePaymentRecord> | null
   taxMode: TaxMode
   narration: string
   freight: string
@@ -130,6 +167,7 @@ export type SalesInvoiceRecord = {
   vehicleNo: string
   lrNumber: string
   challanRef: string
+  terms?: string
   status: SalesInvoiceStatus
   taxableAmount: string
   totalGstAmount: string
@@ -155,6 +193,11 @@ export interface SalesInvoiceRepository {
     companyId: string,
     options?: ListQueryOptions,
   ) => Promise<Array<SalesInvoiceRecord>>
+  /** Totals of all live documents a list filter matches, paging aside. */
+  summarizeByCompanyId?: (
+    companyId: string,
+    options: VoucherSummaryOptions,
+  ) => Promise<VoucherListSummary>
   /** Invoices of the company with these ids, with their lines. */
   listByIds?: (
     companyId: string,
@@ -178,11 +221,16 @@ export type SalesInvoiceDependencies = {
   items: ItemRepository
   parties: PartyRepository
   units?: ItemUnitRepository
+  settings?: CompanySettingsReader
 }
 
 export type CancelSalesInvoiceDependencies = SalesInvoiceDependencies & {
   creditDebitNotes: Pick<CreditDebitNoteRepository, 'listByReference'>
   dashboard?: DashboardSummaryRepository
+  /** Needed to cancel an invoice that was paid while it was made. */
+  bills?: PurchaseBillRepository
+  paymentVouchers?: PaymentVoucherRepository
+  openingBalances?: PartyOpeningBalanceRepository
 }
 
 export type CancelSalesInvoiceInput = {
@@ -197,6 +245,33 @@ export class CreditLimitExceededError extends DomainError {
     )
     this.name = 'CreditLimitExceededError'
   }
+}
+
+export class WalkInCreditError extends DomainError {
+  constructor() {
+    super(
+      'A walk-in customer has to pay in full. Pick or add the customer to keep a balance due.',
+    )
+    this.name = 'WalkInCreditError'
+  }
+}
+
+/** Cash for the whole bill is a plain cash sale and needs no receipt. */
+function isFullCashSale(
+  due: string,
+  applied: Array<SalePaymentInput>,
+  cashAccountId: string,
+) {
+  return (
+    money(due).isZero() &&
+    applied.length > 0 &&
+    applied.every(
+      (payment) =>
+        payment.mode === 'cash' &&
+        !payment.reference?.trim() &&
+        (payment.accountId ?? cashAccountId) === cashAccountId,
+    )
+  )
 }
 
 async function projectedCustomerOutstanding(
@@ -285,6 +360,7 @@ export async function postSalesInvoice(
 
     return {
       ...line,
+      ...billLineExtras(line),
       gstRate: lineGstRate,
       id: crypto.randomUUID(),
       discountPercent: formatMoney(discountPercent),
@@ -303,7 +379,15 @@ export async function postSalesInvoice(
   const sundryNet = freight.plus(packing).plus(roundOff).minus(billDiscount)
   const totalAmount = taxableTotal.plus(gstTotal).plus(sundryNet)
   const invoiceId = crypto.randomUUID()
-  const isCash = input.paymentMode === 'cash'
+  const settlement = input.payments
+    ? resolveSalePayments(formatMoney(totalAmount), input.payments)
+    : null
+  const isCash = settlement
+    ? isFullCashSale(settlement.due, settlement.applied, input.cashAccountId)
+    : input.paymentMode === 'cash'
+  const amountDue = isCash
+    ? new Decimal(0)
+    : money(settlement?.due ?? formatMoney(totalAmount))
 
   assertTaxInvoiceCompanyAddress({
     gstin: input.companyGstin ?? null,
@@ -325,7 +409,7 @@ export async function postSalesInvoice(
     throw new ExportCustomerError()
   }
 
-  const partySnapshot = buildInvoicePartySnapshot(customer)
+  const partySnapshot = buildInvoicePartySnapshot(customer, input)
   assertTaxInvoicePartyAddress({
     partyName: customer.name,
     partyGstin: customer.gstin,
@@ -333,7 +417,11 @@ export async function postSalesInvoice(
     invoiceTotal: formatMoney(totalAmount),
   })
 
-  if (!isCash) {
+  if (customer.isWalkIn && amountDue.gt(0)) {
+    throw new WalkInCreditError()
+  }
+
+  if (amountDue.gt(0)) {
     if (customer.creditLimit) {
       const limit = new Decimal(customer.creditLimit)
       if (limit.gt(0)) {
@@ -341,7 +429,7 @@ export async function postSalesInvoice(
           deps.invoices,
           input.companyId,
           input.customerId,
-          totalAmount,
+          amountDue,
         )
         if (projected.gt(limit)) {
           throw new CreditLimitExceededError(
@@ -387,12 +475,14 @@ export async function postSalesInvoice(
     return lookup
   }
 
+  const allowsShortage =
+    (await deps.settings?.find(input.companyId))?.blockNegativeStock === false
   const stockLines: Array<RecordStockMovementInput> = []
   for (const line of lines) {
     const item = await findItem(line.itemId)
     if (item) {
       const sold = await sellHandsets(deps.units, item, {
-        quantity: line.quantity,
+        quantity: suppliedQuantity(line),
         unit: line.unit,
         imeis: line.imeis ?? undefined,
         godownName: line.godownName,
@@ -409,12 +499,13 @@ export async function postSalesInvoice(
       itemId: line.itemId,
       itemName: item?.name ?? line.description,
       movementType: 'sale_out',
-      quantity: line.quantity,
+      quantity: suppliedQuantity(line),
       unit: line.unit,
       referenceType: 'sales_invoice',
       referenceId: invoiceId,
       occurredOn: input.invoiceDate,
       godownName: line.godownName,
+      shortageRate: allowsShortage ? (item?.purchaseRate ?? '0') : undefined,
     })
   }
   for (const movement of await recordStockMovements(
@@ -457,7 +548,7 @@ export async function postSalesInvoice(
     invoiceDate: input.invoiceDate,
     placeOfSupply: input.placeOfSupply ?? input.customerStateCode,
     reverseCharge: input.reverseCharge ?? false,
-    paymentMode: input.paymentMode,
+    paymentMode: isCash ? 'cash' : 'credit',
     paymentStatus: isCash ? 'Paid' : 'Pending',
     taxMode,
     narration: input.narration?.trim() || '',
@@ -472,6 +563,7 @@ export async function postSalesInvoice(
     vehicleNo: input.vehicleNo?.trim() || '',
     lrNumber: input.lrNumber?.trim() || '',
     challanRef: input.challanRef?.trim() || '',
+    terms: input.terms?.trim() || '',
     status: 'posted',
     ...partySnapshot,
     taxableAmount: formatMoney(taxableTotal),
@@ -544,10 +636,8 @@ async function recordedAgainst(
     invoice.companyId,
     invoice.id,
   )
-  const paid =
-    invoice.paymentMode === 'credit' &&
-    !money(invoice.outstandingAmount).eq(money(invoice.totalAmount))
-  return { notes, paid }
+  // Money taken with the bill is cancelled along with it.
+  return { notes, paid: hasLaterSettlement(invoice) }
 }
 
 /**
@@ -618,6 +708,8 @@ export async function cancelSalesInvoice(
     )
   }
 
+  const cancelledInvoice = await cancelSaleReceipts(deps, invoice)
+
   const originalEntry = deps.posting.findById
     ? await deps.posting.findById(invoice.ledgerEntryId)
     : (await deps.posting.listByCompanyId(invoice.companyId)).find(
@@ -668,7 +760,7 @@ export async function cancelSalesInvoice(
       companyId: invoice.companyId,
       itemId: line.itemId,
       movementType: 'sales_return_in',
-      quantity: line.quantity,
+      quantity: suppliedQuantity(line),
       unit: line.unit,
       referenceType: 'sales_invoice_cancel',
       referenceId: invoice.id,
@@ -685,17 +777,45 @@ export async function cancelSalesInvoice(
 
   if (deps.dashboard) {
     const stockOutQuantity = invoice.lines
-      .reduce((sum, line) => sum + Number(line.quantity), 0)
+      .reduce((sum, line) => sum + Number(suppliedQuantity(line)), 0)
       .toFixed(0)
 
     await reverseSalesSummary(deps.dashboard, {
       companyId: invoice.companyId,
       summaryDate: invoice.invoiceDate,
       salesAmount: invoice.totalAmount,
-      receivableAmount: invoice.outstandingAmount,
+      // What the sale itself added: a receipt cancelled later did not touch it.
+      receivableAmount:
+        invoice.paymentMode === 'cash'
+          ? invoice.outstandingAmount
+          : formatMoney(
+              money(invoice.totalAmount).minus(
+                sumSalePayments(invoice.payments ?? []),
+              ),
+            ),
       stockOutQuantity,
     })
   }
 
-  return deps.invoices.save({ ...invoice, status: 'cancelled' })
+  return deps.invoices.save({ ...cancelledInvoice, status: 'cancelled' })
+}
+
+/** Cancels the receipts taken with the bill and returns the invoice after it. */
+async function cancelSaleReceipts(
+  deps: CancelSalesInvoiceDependencies,
+  invoice: SalesInvoiceRecord,
+): Promise<SalesInvoiceRecord> {
+  const payments = activeSalePayments(invoice.payments)
+  if (payments.length === 0) return invoice
+  const { bills, paymentVouchers } = deps
+  if (!bills || !paymentVouchers) {
+    throw new Error('Receipts are needed to cancel a paid sales invoice')
+  }
+  for (const payment of payments) {
+    await cancelPaymentVoucher(
+      { ...deps, bills, paymentVouchers },
+      { companyId: invoice.companyId, voucherId: payment.voucherId },
+    )
+  }
+  return (await deps.invoices.findById(invoice.id)) ?? invoice
 }

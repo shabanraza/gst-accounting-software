@@ -381,6 +381,12 @@ describe('resolveRoundOff', () => {
     expect(resolveRoundOff('up', '9.99', '38690.40')).toBe('0.60')
   })
 
+  test('nearest goes to the closer rupee, half a rupee up', () => {
+    expect(resolveRoundOff('nearest', '', '38690.40')).toBe('-0.40')
+    expect(resolveRoundOff('nearest', '', '38690.60')).toBe('0.40')
+    expect(resolveRoundOff('nearest', '', '10.50')).toBe('0.50')
+  })
+
   test('a whole total needs no rounding', () => {
     expect(resolveRoundOff('down', '', '500.00')).toBe('0.00')
     expect(resolveRoundOff('up', '', '500.00')).toBe('0.00')

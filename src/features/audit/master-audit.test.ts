@@ -192,7 +192,7 @@ async function seed() {
       ledgers,
       financialYears: new InMemoryFinancialYearRepository(),
       openingBalances: repositories.openingBalances,
-    }),
+    }, {} as Parameters<typeof createPartiesRouter>[3]),
     inventory: createInventoryRouter(
       repositories.items,
       repositories.stock,
@@ -219,8 +219,6 @@ async function seed() {
       audit,
     }),
     imports: createImportsRouter(
-      repositories.parties,
-      repositories.items,
       ledgers,
       repositories.posting,
       transaction,

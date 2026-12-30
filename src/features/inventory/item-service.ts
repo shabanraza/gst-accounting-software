@@ -23,11 +23,34 @@ export type CreateItemInput = {
   tracksInventory: boolean
   /** Each piece is a handset with its own IMEI. Stock items only. */
   tracksImei?: boolean
+  /** The sale and wholesale rates already include GST. */
+  saleRateInclusive?: boolean
+  wholesaleRate?: string
+  /** Quantity the wholesale rate starts at; 0 for never. */
+  wholesaleMinQuantity?: string
+  saleDiscountPercent?: string
+  location?: string
+  description?: string
+  /** Missing means active. */
+  isActive?: boolean
 }
 
 export type UpdateItemInput = CreateItemInput & {
   itemId: string
 }
+
+type SellingFields = Required<
+  Pick<
+    CreateItemInput,
+    | 'saleRateInclusive'
+    | 'wholesaleRate'
+    | 'wholesaleMinQuantity'
+    | 'saleDiscountPercent'
+    | 'location'
+    | 'description'
+    | 'isActive'
+  >
+>
 
 export type ItemRecord = CreateItemInput & {
   id: string
@@ -86,6 +109,38 @@ async function assertNameAvailable(
   }
 }
 
+/** The newer fields; one an older client leaves out keeps its saved value. */
+function resolveSellingFields(
+  input: CreateItemInput,
+  existing?: ItemRecord,
+): SellingFields {
+  const wholesaleRate =
+    (input.wholesaleRate ?? existing?.wholesaleRate)?.trim() || '0.00'
+  const wholesaleMinQuantity =
+    (input.wholesaleMinQuantity ?? existing?.wholesaleMinQuantity)?.trim() ||
+    '0'
+  const saleDiscountPercent =
+    (input.saleDiscountPercent ?? existing?.saleDiscountPercent)?.trim() || '0'
+  if (Number(saleDiscountPercent) > 100) {
+    throw new InvalidItemError('Sale discount cannot be more than 100%.')
+  }
+  if (Number(wholesaleRate) > 0 && !(Number(wholesaleMinQuantity) > 0)) {
+    throw new InvalidItemError(
+      'Enter the minimum quantity for the wholesale rate.',
+    )
+  }
+  return {
+    saleRateInclusive:
+      input.saleRateInclusive ?? existing?.saleRateInclusive ?? false,
+    wholesaleRate,
+    wholesaleMinQuantity,
+    saleDiscountPercent,
+    location: (input.location ?? existing?.location)?.trim() ?? '',
+    description: (input.description ?? existing?.description)?.trim() ?? '',
+    isActive: input.isActive ?? existing?.isActive ?? true,
+  }
+}
+
 async function resolveBarcode(
   repository: ItemRepository,
   companyId: string,
@@ -136,6 +191,7 @@ export async function createItem(
 
   return repository.create({
     ...input,
+    ...resolveSellingFields(input),
     name,
     alias: input.alias?.trim() ?? '',
     barcode,
@@ -199,6 +255,7 @@ export async function updateItem(
 
   return repository.update({
     ...existing,
+    ...resolveSellingFields(input, existing),
     tracksImei,
     name,
     alias: input.alias?.trim() ?? '',

@@ -28,6 +28,25 @@ import { UploadIcon } from 'lucide-react'
 
 type ImportMode = 'parties' | 'stock' | 'items' | 'openingBalances'
 type ImportFormat = 'tally' | 'csv' | 'busy' | 'json'
+type ImportOutcome = {
+  summary: string
+  errors: Array<{ rowNumber: number; messages: Array<string> }>
+}
+
+function countOf(count: number, noun: string) {
+  return `${count} ${count === 1 ? noun : `${noun}s`}`
+}
+
+function importedText(
+  report: { createdCount: number; skippedCount: number },
+  one: string,
+  many: string,
+) {
+  const imported = `${report.createdCount} ${report.createdCount === 1 ? one : many} imported`
+  return report.skippedCount > 0
+    ? `${imported}, ${report.skippedCount} skipped because the name is already in your list.`
+    : `${imported}.`
+}
 
 const sampleTally = `<ENVELOPE>
   <LEDGER NAME="Party name"><PARENT>Sundry Debtors</PARENT></LEDGER>
@@ -76,7 +95,7 @@ export function ImportsPanel() {
   const [mode, setMode] = React.useState<ImportMode>('parties')
   const [format, setFormat] = React.useState<ImportFormat>('tally')
   const [jsonText, setJsonText] = React.useState('')
-  const [result, setResult] = React.useState<string | null>(null)
+  const [result, setResult] = React.useState<ImportOutcome | null>(null)
   const [dryRunComplete, setDryRunComplete] = React.useState(false)
   const companyStateCode = company?.stateCode ?? '27'
 
@@ -106,7 +125,14 @@ export function ImportsPanel() {
     if (format === 'csv') {
       return parseCsvRows(text)
     }
-    return JSON.parse(text) as Array<Record<string, unknown>>
+    let rows: unknown
+    try {
+      rows = JSON.parse(text)
+    } catch {
+      throw new Error('This is not valid JSON. Choose the type of your file.')
+    }
+    if (!Array.isArray(rows)) throw new Error('The JSON must be a list of rows')
+    return rows as Array<Record<string, unknown>>
   }
 
   function sampleTextFor(nextMode: ImportMode, nextFormat: ImportFormat) {
@@ -151,6 +177,12 @@ export function ImportsPanel() {
     trpc.imports.commitOpeningBalances.mutationOptions(),
   )
 
+  const importing =
+    commitParties.isPending ||
+    commitStock.isPending ||
+    commitItems.isPending ||
+    commitOpeningBalances.isPending
+
   async function handleFileUpload(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
     if (!file) return
@@ -159,7 +191,10 @@ export function ImportsPanel() {
     try {
       setJsonText(await readImportFile(file))
       if (/\.xml$/i.test(file.name)) setFormat('tally')
-      else if (/\.xlsx$/i.test(file.name) && format !== 'busy') setFormat('csv')
+      else if (/\.json$/i.test(file.name)) setFormat('json')
+      else if (/\.(xlsx|csv|tsv)$/i.test(file.name) && format !== 'busy') {
+        setFormat('csv')
+      }
     } catch {
       toast.error('Could not read the selected file')
     } finally {
@@ -181,33 +216,35 @@ export function ImportsPanel() {
             : mode === 'items'
               ? await dryRunItems.mutateAsync({ rows: rows as never })
               : await dryRunOpeningBalances.mutateAsync({ rows: rows as never })
-      setDryRunComplete(true)
-      const rowErrors = report.errors
-        .slice(0, 5)
-        .map((error) =>
-          error.rowNumber > 0
-            ? `Row ${error.rowNumber}: ${error.messages.join('; ')}`
-            : error.messages.join('; '),
-        )
-      if (report.errors.length > 5) {
-        rowErrors.push(`…and ${report.errors.length - 5} more rows`)
-      }
-      setResult(
-        [
-          `${report.validCount} rows ready, ${report.errors.length} with problems. Nothing is saved yet.`,
-          ...rowErrors,
-        ].join('\n'),
-      )
-      if (report.errors.length > 0) {
-        toast.error(
-          `${report.errors.length} row(s) have problems. Fix them before importing.`,
-        )
-      } else {
-        toast.success('File looks good. You can import it now.')
-      }
+      setDryRunComplete(report.errors.length === 0)
+      setResult({
+        summary:
+          report.errors.length > 0
+            ? `Fix ${countOf(report.errors.length, 'row')} before importing. ${report.validCount} ready.`
+            : `${countOf(report.validCount, 'row')} ready to import.`,
+        errors: report.errors,
+      })
     } catch (err) {
       toastActionError(err, 'Could not check the file')
     }
+  }
+
+  function showReport(
+    report: {
+      createdCount: number
+      skippedCount: number
+      errors: ImportOutcome['errors']
+    },
+    one: string,
+    many: string,
+  ) {
+    const failed = report.errors.length > 0
+    const summary = failed
+      ? `Nothing was imported. Fix ${countOf(report.errors.length, 'row')} first.`
+      : importedText(report, one, many)
+    setResult({ summary, errors: report.errors })
+    if (failed) toast.error(summary)
+    else toast.success(summary)
   }
 
   async function handleCommit() {
@@ -234,13 +271,8 @@ export function ImportsPanel() {
           receivableAccountId: ledgerBySystemKey.customer_receivable,
           payableAccountId: ledgerBySystemKey.supplier_payable,
         })
-        await queryClient.invalidateQueries({
-          queryKey: trpc.parties.list.queryKey({ companyId }),
-        })
-        setResult(
-          `Imported ${report.createdCount} parties (${report.errors.length} rows with problems)`,
-        )
-        toast.success(`Imported ${report.createdCount} parties.`)
+        await queryClient.invalidateQueries(trpc.parties.pathFilter())
+        showReport(report, 'party', 'parties')
       } else if (mode === 'stock') {
         const report = await commitStock.mutateAsync({
           companyId,
@@ -253,10 +285,7 @@ export function ImportsPanel() {
         await queryClient.invalidateQueries({
           queryKey: trpc.inventory.listStockBalances.queryKey({ companyId }),
         })
-        setResult(
-          `Imported ${report.createdCount} opening stock rows (${report.errors.length} rows with problems)`,
-        )
-        toast.success(`Imported ${report.createdCount} opening stock rows.`)
+        showReport(report, 'opening stock row', 'opening stock rows')
       } else if (mode === 'items') {
         const report = await commitItems.mutateAsync({
           companyId,
@@ -265,20 +294,14 @@ export function ImportsPanel() {
         await queryClient.invalidateQueries({
           queryKey: trpc.inventory.listItems.queryKey({ companyId }),
         })
-        setResult(
-          `Imported ${report.createdCount} items (${report.errors.length} rows with problems)`,
-        )
-        toast.success(`Imported ${report.createdCount} items.`)
+        showReport(report, 'item', 'items')
       } else {
         const report = await commitOpeningBalances.mutateAsync({
           companyId,
           entryDate: new Date().toISOString().slice(0, 10),
           rows: rows as never,
         })
-        setResult(
-          `Imported ${report.createdCount} opening balances (${report.errors.length} rows with problems)`,
-        )
-        toast.success(`Imported ${report.createdCount} opening balances.`)
+        showReport(report, 'opening balance', 'opening balances')
       }
       setDryRunComplete(false)
     } catch (err) {
@@ -361,14 +384,37 @@ export function ImportsPanel() {
             <Button onClick={handleDryRun} type="button" variant="outline">
               Check file
             </Button>
-            <Button disabled={!companyId} onClick={handleCommit} type="button">
-              Import
+            <Button
+              disabled={!companyId || importing}
+              onClick={handleCommit}
+              type="button"
+            >
+              {importing ? 'Importing…' : 'Import'}
             </Button>
           </div>
           {result ? (
-            <p className="text-sm whitespace-pre-line text-muted-foreground">
-              {result}
-            </p>
+            <div className="flex flex-col gap-2" role="status">
+              <p className="text-sm font-medium">{result.summary}</p>
+              {result.errors.length > 0 ? (
+                <ul className="flex max-h-72 flex-col divide-y overflow-y-auto rounded-md border text-sm">
+                  {result.errors.map((error) => (
+                    <li
+                      className="flex gap-3 px-3 py-2"
+                      key={`${error.rowNumber}-${error.messages[0]}`}
+                    >
+                      {error.rowNumber > 0 ? (
+                        <span className="w-16 shrink-0 text-muted-foreground tabular-nums">
+                          Row {error.rowNumber}
+                        </span>
+                      ) : null}
+                      <span className="min-w-0 text-destructive">
+                        {error.messages.join('. ')}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
           ) : null}
         </CardContent>
       </Card>

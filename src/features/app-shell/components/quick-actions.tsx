@@ -31,7 +31,7 @@ const TONES: Record<QuickActionKey, string> = {
 }
 
 /** Typing in a field or working in a dialog must never navigate away. */
-function isBusyTarget(target: EventTarget | null) {
+export function isBusyTarget(target: EventTarget | null) {
   const element = target as HTMLElement | null
   if (element?.closest('input, textarea, select, [contenteditable="true"]')) {
     return true

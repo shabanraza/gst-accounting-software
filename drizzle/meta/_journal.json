@@ -190,6 +190,13 @@
       "when": 1798629055825,
       "tag": "0026_purchase_bill_cancel",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1798661087290,
+      "tag": "0027_vyapar_parity",
+      "breakpoints": true
     }
   ]
 }

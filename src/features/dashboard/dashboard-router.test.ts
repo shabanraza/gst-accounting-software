@@ -28,6 +28,14 @@ import type { TRPCContext } from '#/integrations/trpc/init.ts'
 class InMemoryExpenseRepository implements ExpenseRepository {
   private readonly rows: Array<ExpenseRecord> = []
 
+  async lockById() {
+    return null
+  }
+
+  async markCancelled(expense: ExpenseRecord) {
+    return expense
+  }
+
   async create(expense: ExpenseRecord) {
     this.rows.push(expense)
     return expense

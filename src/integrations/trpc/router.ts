@@ -4,6 +4,8 @@ import { assistantUsageRepository } from '#/features/assistant/assistant-usage-s
 import { getWorkersAi } from '#/features/assistant/workers-ai-binding.ts'
 import { createAuditRouter } from '#/features/audit/audit-router.ts'
 import { createBankingRouter } from '#/features/banking/banking-router.ts'
+import { createCashBankRouter } from '#/features/banking/cash-bank-router.ts'
+import { cashBankRepository } from '#/features/banking/cash-bank-store.ts'
 import { bankReconciliationRepository } from '#/features/banking/bank-reconciliation-store.ts'
 import { auditLogRepository } from '#/features/audit/audit-store.ts'
 import { createAccountingRouter } from '#/features/accounting/accounting-router.ts'
@@ -17,6 +19,7 @@ import { createMembershipRepository } from '#/features/companies/membership-stor
 import { createDashboardRouter } from '#/features/dashboard/dashboard-router.ts'
 import { dashboardSummaryRepository } from '#/features/dashboard/dashboard-store.ts'
 import { createDocumentsRouter } from '#/features/documents/documents-router.ts'
+import { createVoucherHistoryRouter } from '#/features/documents/voucher-history-router.ts'
 import { documentAttachmentRepository } from '#/features/documents/document-attachment-store.ts'
 import { documentSequenceRepository } from '#/features/documents/document-sequence-store.ts'
 import { createFixedWindowRateLimiter } from '#/features/documents/public-rate-limit.ts'
@@ -46,8 +49,8 @@ import { grnRepository } from '#/features/purchases/grn-store.ts'
 import { createPurchasesRouter } from '#/features/purchases/purchase-router.ts'
 import { purchaseBillRepository } from '#/features/purchases/purchase-bill-store.ts'
 import { createReportsRouter } from '#/features/gst/reports-router.ts'
-import { createSalesAnalysisRouter } from '#/features/reports-analysis/sales-analysis-router.ts'
-import { createSalesAnalysisRepository } from '#/features/reports-analysis/sales-analysis-store.ts'
+import { createReportCentreRouter } from '#/features/reports/report-router.ts'
+import { createReportRepository } from '#/features/reports/report-store.ts'
 import { creditDebitNoteRepository } from '#/features/returns/credit-debit-note-store.ts'
 import { createReturnsRouter } from '#/features/returns/returns-router.ts'
 import { createSalesRouter } from '#/features/sales/sales-router.ts'
@@ -61,6 +64,8 @@ import { salesDocumentRepository } from '#/features/sales-documents/sales-docume
 import { salesInvoiceRepository } from '#/features/sales/sales-invoice-store.ts'
 import { createEWayBillRouter } from '#/features/eway-bill/eway-bill-router.ts'
 import { createEWayBillRepository } from '#/features/eway-bill/eway-bill-store.ts'
+import { createSettingsRouter } from '#/features/settings/settings-router.ts'
+import { companySettingsRepository } from '#/features/settings/company-settings-store.ts'
 import { createSupportRouter } from '#/features/support/support-router.ts'
 import { preferenceStore } from '#/features/product-updates/preference-store.ts'
 import { createPreferencesRouter } from '#/features/product-updates/preferences-router.ts'
@@ -89,6 +94,9 @@ const postingTransaction = createPostingTransaction({
   recurringInvoices: recurringInvoiceRepository,
   creditDebitNotes: creditDebitNoteRepository,
   audit: auditLogRepository,
+  settings: companySettingsRepository,
+  ledgers: ledgerAccountRepository,
+  cashBank: cashBankRepository,
 })
 
 const eWayBillRepository = createEWayBillRepository()
@@ -97,6 +105,7 @@ export const trpcRouter = createTRPCRouter({
   health: {
     ping: publicProcedure.query(() => ({ ok: true })),
   },
+  settings: createSettingsRouter(companySettingsRepository, auditLogRepository),
   audit: createAuditRouter(auditLogRepository, userDirectory),
   marketing: createMarketingRouter(submissionRepository),
   companies: createCompaniesRouter({
@@ -117,6 +126,12 @@ export const trpcRouter = createTRPCRouter({
     ledgers: ledgerAccountRepository,
     financialYears: financialYearRepository,
     openingBalances: partyOpeningBalanceRepository,
+  }, {
+    invoices: salesInvoiceRepository,
+    bills: purchaseBillRepository,
+    notes: creditDebitNoteRepository,
+    vouchers: paymentVoucherRepository,
+    postings: ledgerPostingRepository,
   }),
   inventory: createInventoryRouter(
     itemRepository,
@@ -140,12 +155,16 @@ export const trpcRouter = createTRPCRouter({
     ledgerAccountRepository,
     grnRepository,
   ),
-  purchaseOrders: createPurchaseOrdersRouter(purchaseOrderRepository),
+  purchaseOrders: createPurchaseOrdersRouter(
+    purchaseOrderRepository,
+    documentSequenceRepository,
+  ),
   purchaseGrns: createGrnRouter(
     grnRepository,
     purchaseOrderRepository,
     stockStore,
     itemRepository,
+    documentSequenceRepository,
   ),
   sales: createSalesRouter(
     salesInvoiceRepository,
@@ -161,6 +180,7 @@ export const trpcRouter = createTRPCRouter({
       }),
     },
     eWayBillRepository,
+    { ledgers: ledgerAccountRepository, financialYears: financialYearRepository },
   ),
   recurringInvoices: createRecurringInvoicesRouter({
     transaction: postingTransaction,
@@ -191,6 +211,18 @@ export const trpcRouter = createTRPCRouter({
     transaction: postingTransaction,
     expenses: expenseRepository,
     ledgers: ledgerAccountRepository,
+    financialYears: financialYearRepository,
+  }),
+  cashBank: createCashBankRouter({
+    transaction: postingTransaction,
+    cashBank: cashBankRepository,
+    ledgers: ledgerAccountRepository,
+    postings: ledgerPostingRepository,
+    financialYears: financialYearRepository,
+    companies: companyRepository,
+    vouchers: paymentVoucherRepository,
+    expenses: expenseRepository,
+    parties: partyRepository,
   }),
   reports: createReportsRouter({
     invoices: salesInvoiceRepository,
@@ -206,13 +238,22 @@ export const trpcRouter = createTRPCRouter({
     openingBalances: partyOpeningBalanceRepository,
     expenses: expenseRepository,
   }),
-  analysis: createSalesAnalysisRouter(
-    createSalesAnalysisRepository({
+  reportCentre: createReportCentreRouter(
+    createReportRepository({
       invoices: salesInvoiceRepository,
-      stock: stockStore,
+      bills: purchaseBillRepository,
       notes: creditDebitNoteRepository,
+      stock: stockStore,
       items: itemRepository,
       parties: partyRepository,
+      ledgers: ledgerAccountRepository,
+      postings: ledgerPostingRepository,
+      vouchers: paymentVoucherRepository,
+      openingBalances: partyOpeningBalanceRepository,
+      expenses: expenseRepository,
+      cashBank: cashBankRepository,
+      salesDocuments: salesDocumentRepository,
+      purchaseOrders: purchaseOrderRepository,
     }),
   ),
   assistant: createAssistantRouter({
@@ -242,14 +283,18 @@ export const trpcRouter = createTRPCRouter({
     notes: creditDebitNoteRepository,
     openingBalances: partyOpeningBalanceRepository,
   }),
+  voucherHistory: createVoucherHistoryRouter({
+    invoices: salesInvoiceRepository,
+    bills: purchaseBillRepository,
+    vouchers: paymentVoucherRepository,
+    notes: creditDebitNoteRepository,
+  }),
   documents: createDocumentsRouter(
     documentSequenceRepository,
     documentAttachmentRepository,
     purchaseBillRepository,
   ),
   imports: createImportsRouter(
-    partyRepository,
-    itemRepository,
     ledgerAccountRepository,
     ledgerPostingRepository,
     postingTransaction,

@@ -19,6 +19,11 @@ export function paymentVoucherStatusBadgeIntent(status: string): BadgeIntent {
   return status === 'cancelled' ? 'destructive' : 'success'
 }
 
+/** A cheque waiting to reach the bank, or already there. */
+export function chequeBadgeIntent(status: string | undefined): BadgeIntent {
+  return status === 'cleared' ? 'success' : 'warning'
+}
+
 export function invoiceStatusBadgeIntent(input: {
   cancelled?: boolean
   paymentStatus: string
