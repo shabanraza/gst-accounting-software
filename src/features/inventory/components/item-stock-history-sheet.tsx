@@ -31,7 +31,8 @@ const movementLabels: Record<string, string> = {
   transfer_in: 'Transfer in',
 }
 
-function documentLabel(row: {
+/** What moved the stock, in plain words. */
+export function stockMovementLabel(row: {
   movementType: string
   referenceType: string
   referenceId: string
@@ -118,7 +119,7 @@ export function ItemStockHistorySheet({
                     </TableCell>
                     <TableCell>
                       <div className="flex min-w-0 flex-col">
-                        <span className="truncate">{documentLabel(row)}</span>
+                        <span className="truncate">{stockMovementLabel(row)}</span>
                         {row.godownName ? (
                           <span className="truncate text-muted-foreground">
                             {row.godownName}

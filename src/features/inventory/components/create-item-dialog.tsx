@@ -1,315 +1,292 @@
 import * as React from 'react'
-import { PlusIcon } from 'lucide-react'
-import { HandsetDialog } from '#/features/inventory/components/handset-dialog.tsx'
-import type { ImeiPair } from '#/features/inventory/item-unit-service.ts'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  skipToken,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import { toast } from 'sonner'
 
 import { Button } from '#/components/ui/button.tsx'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '#/components/ui/dialog.tsx'
+import { Checkbox } from '#/components/ui/checkbox.tsx'
+import { DatePicker } from '#/components/ui/date-picker.tsx'
 import { Input } from '#/components/ui/input.tsx'
 import { Label } from '#/components/ui/label.tsx'
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectSeparator,
-  SelectTrigger,
-  SelectValue,
-} from '#/components/ui/select.tsx'
-import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
+import { Textarea } from '#/components/ui/textarea.tsx'
 import {
   formatGstRateLabel,
   gstRateOptions,
   unitOptions,
-  uqcForUnit,
 } from '#/features/app-shell/data/india-masters.ts'
 import { getFormErrorMessage } from '#/features/app-shell/form-error.ts'
-import { unsignedNumberSchema } from '#/lib/amount-schema.ts'
-import { failForm } from '#/lib/form-validation.ts'
-import { quantitySchema } from '#/lib/quantity-schema.ts'
-import { useTRPC } from '#/integrations/trpc/react.ts'
+import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
 import {
-  findItemGroup,
-  listItemGroups,
-} from '#/features/inventory/item-groups.ts'
+  Field,
+  FormDialog,
+  MoneyField,
+  OptionSelect,
+  TextField,
+  errorProps,
+  useFormProblems,
+} from '#/features/banking/components/cash-bank-form.tsx'
+import { HandsetDialog } from '#/features/inventory/components/handset-dialog.tsx'
+import {
+  itemFormProblems,
+  itemFormToInput,
+  itemToForm,
+  newItemForm,
+} from '#/features/inventory/item-form.ts'
+import { listItemGroups } from '#/features/inventory/item-groups.ts'
+import { ChoiceToggle } from '#/features/masters/components/choice-toggle.tsx'
+import { FormSection } from '#/features/masters/components/form-section.tsx'
+import { GroupField } from '#/features/masters/components/group-field.tsx'
+import { useItemsList } from '#/features/masters/use-master-data.ts'
+import { useTRPC } from '#/integrations/trpc/react.ts'
+import { formatMediumDate, localCalendarDate } from '#/lib/calendar-date.ts'
+
+import type { ItemFormValues } from '#/features/inventory/item-form.ts'
 import type { ItemRecord } from '#/features/inventory/item-service.ts'
-
-const ADD_GROUP = '__add_group__'
-
-const emptyForm = {
-  name: '',
-  alias: '',
-  barcode: '',
-  group: 'Fabrics',
-  hsnCode: '',
-  gstRate: '5.00',
-  baseUnit: 'Meter',
-  uqc: 'MTR',
-  altUnit: 'none',
-  conversionFactor: '',
-  purchaseRate: '',
-  saleRate: '',
-  mrp: '',
-  reorderLevel: '',
-  openingQuantity: '',
-  openingGodown: '',
-  tracksInventory: 'yes',
-  tracksImei: 'no',
-}
-
-function formFromItem(item: ItemRecord): typeof emptyForm {
-  return {
-    ...emptyForm,
-    name: item.name,
-    alias: item.alias,
-    barcode: item.barcode ?? '',
-    group: item.itemGroup,
-    hsnCode: item.hsnCode,
-    gstRate: item.gstRate,
-    baseUnit: item.baseUnit,
-    uqc: uqcForUnit(item.baseUnit),
-    altUnit: item.alternateUnit || 'none',
-    conversionFactor: item.alternateUnit ? item.conversionFactor : '',
-    purchaseRate: item.purchaseRate,
-    saleRate: item.saleRate,
-    mrp: item.mrp,
-    reorderLevel: item.reorderLevel,
-    tracksInventory: item.tracksInventory ? 'yes' : 'no',
-    tracksImei: item.tracksImei ? 'yes' : 'no',
-  }
-}
+import type { ImeiPair } from '#/features/inventory/item-unit-service.ts'
 
 type CreateItemDialogProps = {
-  open?: boolean
-  onOpenChange?: (open: boolean) => void
-  trigger?: React.ReactNode
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** Called with the saved item; the form then closes. */
   onCreated?: (item: ItemRecord) => void
   /** Edits this item instead of creating a new one. */
-  item?: ItemRecord
+  item?: ItemRecord | null
 }
 
-export function CreateItemDialog({
-  open: controlledOpen,
-  onOpenChange: controlledOnOpenChange,
-  trigger,
+type Section = 'selling' | 'stock' | 'more'
+
+/** Which folded section holds a field, so a problem there opens it. */
+const sectionOf: Partial<Record<string, Section>> = {
+  'item-mrp': 'selling',
+  'item-discount': 'selling',
+  'item-wholesale': 'selling',
+  'item-wholesale-min': 'selling',
+  'item-reorder': 'stock',
+  'item-conv': 'stock',
+  'item-barcode': 'more',
+}
+
+const kindOptions = [
+  { value: 'product', label: 'Product' },
+  { value: 'service', label: 'Service' },
+] as const
+
+const taxOptions = [
+  { value: 'without', label: 'Without GST' },
+  { value: 'with', label: 'With GST' },
+] as const
+
+const countFilled = (...values: Array<string>) =>
+  values.filter((value) => value.trim()).length
+
+export function CreateItemDialog(props: CreateItemDialogProps) {
+  // A new form each time it opens, and after "Save & new".
+  const [round, setRound] = React.useState(0)
+  const itemsQuery = useItemsList()
+  // A new item copies its group and unit from the last one, so wait for it.
+  if (!props.open || itemsQuery.isLoading) return null
+  return (
+    <ItemForm
+      key={`${props.item?.id ?? 'new'}-${round}`}
+      {...props}
+      items={itemsQuery.data}
+      onSavedAndNew={() => setRound((current) => current + 1)}
+    />
+  )
+}
+
+function ItemForm({
+  open,
+  onOpenChange,
   onCreated,
+  onSavedAndNew,
   item,
-}: CreateItemDialogProps) {
+  items,
+}: CreateItemDialogProps & {
+  items: Array<ItemRecord>
+  onSavedAndNew: () => void
+}) {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
-  const { companyId, isReady, error: workspaceError, godowns } = useWorkspace()
-  const godownNames = godowns.map((entry) => entry.name)
+  const {
+    companyId,
+    company,
+    godowns,
+    isReady,
+    error: workspaceError,
+  } = useWorkspace()
   const defaultGodown =
     (godowns.find((entry) => entry.isDefault) ?? godowns.at(0))?.name ?? ''
 
-  const [internalOpen, setInternalOpen] = React.useState(false)
-  const open = controlledOpen ?? internalOpen
-  const setOpen = controlledOnOpenChange ?? setInternalOpen
-
-  const [form, setForm] = React.useState(() =>
-    item ? formFromItem(item) : emptyForm,
+  const [initial] = React.useState(() =>
+    item ? itemToForm(item) : newItemForm(items),
   )
+  const [form, setForm] = React.useState(initial)
+  const [openingDate, setOpeningDate] = React.useState(localCalendarDate())
+  const [openingGodown, setOpeningGodown] = React.useState(defaultGodown)
   const [openingImeis, setOpeningImeis] = React.useState<Array<ImeiPair>>([])
   const [handsetsOpen, setHandsetsOpen] = React.useState(false)
-  const [formError, setFormError] = React.useState<string | null>(null)
-
-  const itemsQuery = useQuery({
-    ...trpc.inventory.listItems.queryOptions({ companyId: companyId ?? '' }),
-    enabled: Boolean(open && companyId),
-  })
-  const [addedGroups, setAddedGroups] = React.useState<Array<string>>([])
-  // The name being typed for a new group; null while picking from the list.
-  const [newGroup, setNewGroup] = React.useState<string | null>(null)
-  const newGroupRef = React.useRef<HTMLInputElement>(null)
-  const groups = listItemGroups([
-    ...(itemsQuery.data ?? []).map((entry) => entry.itemGroup),
-    ...addedGroups,
-    form.group,
-  ])
-
-  const createItem = useMutation(
-    trpc.inventory.createItemWithOpening.mutationOptions(),
-  )
-  const updateItem = useMutation(trpc.inventory.updateItem.mutationOptions())
-  const numberStock = useMutation(trpc.inventory.numberStock.mutationOptions())
-  // Handsets already in stock that still need their numbers, by godown.
-  const gapsQuery = useQuery({
-    ...trpc.inventory.handsetGaps.queryOptions({
-      companyId: companyId ?? '',
-      itemId: item?.id ?? '',
-    }),
-    enabled: Boolean(open && item && companyId),
-  })
-  const gaps = item ? (gapsQuery.data ?? []) : []
   const [stockImeis, setStockImeis] = React.useState<
     Record<string, Array<ImeiPair> | undefined>
   >({})
   const [numberingGodown, setNumberingGodown] = React.useState<string | null>(
     null,
   )
-  const isSaving = createItem.isPending || updateItem.isPending
+  const [sections, setSections] = React.useState<Record<Section, boolean>>({
+    selling: false,
+    stock: false,
+    more: false,
+  })
+  const [formError, setFormError] = React.useState<string | null>(null)
 
-  function updateForm(field: string, value: string) {
-    setForm((current) => {
-      const next = { ...current, [field]: value }
-      // A phone is counted in pieces, taxed at 18% and tracked by IMEI.
-      if (field === 'group' && value === 'Mobiles' && !item) {
-        next.tracksImei = 'yes'
-        next.baseUnit = 'Nos'
-        next.gstRate = '18.00'
-      }
-      next.uqc = uqcForUnit(next.baseUnit)
-      return next
+  const set = (values: Partial<ItemFormValues>) =>
+    setForm((current) => ({ ...current, ...values }))
+  const toggleSection = (section: Section) => (next: boolean) =>
+    setSections((current) => ({ ...current, [section]: next }))
+
+  const createItem = useMutation(
+    trpc.inventory.createItemWithOpening.mutationOptions(),
+  )
+  const updateItem = useMutation(trpc.inventory.updateItem.mutationOptions())
+  const numberStock = useMutation(trpc.inventory.numberStock.mutationOptions())
+  const pending =
+    createItem.isPending || updateItem.isPending || numberStock.isPending
+
+  // Handsets already in stock that still need their numbers, by godown.
+  const gapsQuery = useQuery(
+    trpc.inventory.handsetGaps.queryOptions(
+      item && companyId && isReady ? { companyId, itemId: item.id } : skipToken,
+    ),
+  )
+  const gaps = gapsQuery.data ?? []
+  const historyQuery = useQuery(
+    trpc.inventory.itemStockHistory.queryOptions(
+      item?.tracksInventory && companyId && isReady
+        ? { companyId, itemId: item.id }
+        : skipToken,
+    ),
+  )
+  // Turning an item with stock into a service would lose the stock.
+  const kindLocked = Boolean(
+    item?.tracksInventory && historyQuery.data?.rows.length !== 0,
+  )
+
+  const needsHsn = Boolean(company?.gstin)
+  const problems = itemFormProblems(form, {
+    items,
+    itemId: item?.id,
+    needsHsn,
+  })
+  // A code saved before this check is left as it is.
+  if (item && form.hsnCode === initial.hsnCode) problems['item-hsn'] = null
+  const { error, validate } = useFormProblems(problems)
+  const dirty =
+    JSON.stringify(form) !== JSON.stringify(initial) ||
+    openingImeis.length > 0 ||
+    Object.keys(stockImeis).length > 0
+
+  const opening = Number(form.openingQuantity) > 0
+  const codeLabel = form.isService ? 'SAC code' : 'HSN code'
+  const units = unitOptions.map((unit) => ({
+    value: unit.label as string,
+    label: unit.label as string,
+  }))
+  if (!units.some((unit) => unit.value === form.baseUnit)) {
+    units.push({ value: form.baseUnit, label: form.baseUnit })
+  }
+
+  function changeGroup(itemGroup: string) {
+    // A phone is counted in pieces, taxed at 18% and tracked by IMEI.
+    if (itemGroup === 'Mobiles' && !item) {
+      set({
+        itemGroup,
+        tracksImei: true,
+        baseUnit: 'Nos',
+        gstRate: '18.00',
+      })
+    } else {
+      set({ itemGroup })
+    }
+  }
+
+  function changeKind(kind: 'product' | 'service') {
+    if (item) set({ isService: kind === 'service' })
+    else if (kind === 'service')
+      set({ isService: true, baseUnit: 'Job', itemGroup: 'Services' })
+    else
+      set({
+        isService: false,
+        baseUnit: initial.baseUnit,
+        itemGroup: initial.itemGroup,
+      })
+  }
+
+  function handsetProblem(tracksImei: boolean) {
+    if (!tracksImei) return null
+    if (!item) {
+      return Number(form.openingQuantity || 0) === openingImeis.length
+        ? null
+        : 'Enter IMEI numbers for every handset in the opening stock.'
+    }
+    const wrong = gaps.some((gap) => {
+      const entered = stockImeis[gap.godownName]?.length ?? 0
+      // An item already tracked can be numbered a few at a time.
+      return item.tracksImei ? entered > gap.missing : entered !== gap.missing
     })
+    if (!wrong) return null
+    return item.tracksImei
+      ? 'There are more IMEI numbers than handsets in stock.'
+      : 'Enter IMEI numbers for every handset in stock.'
   }
 
-  /** Selects the typed group; an empty name keeps the one chosen before. */
-  function commitNewGroup() {
-    const group = findItemGroup(groups, newGroup ?? '')
-    setNewGroup(null)
-    if (!group) return
-    setAddedGroups((current) => [...current, group])
-    updateForm('group', group)
-  }
-
-  function resetForm() {
-    setNewGroup(null)
-    setAddedGroups([])
-    setForm(item ? formFromItem(item) : emptyForm)
+  async function submit(addAnother: boolean) {
     setFormError(null)
-    setOpeningImeis([])
-    setStockImeis({})
-  }
-
-  function handleOpenChange(next: boolean) {
-    setOpen(next)
-    if (!next) resetForm()
-  }
-
-  async function handleCreate(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
     if (!companyId) {
       setFormError(
-        isReady
-          ? (workspaceError ??
-              'No active company. Open Companies and create one.')
-          : 'Workspace is still loading. Try again in a moment.',
+        workspaceError ?? 'Workspace is still loading. Try again in a moment.',
       )
       return
     }
-    if (!form.name.trim()) {
-      return failForm(setFormError, 'Item name is required.')
-    }
-    if (!form.hsnCode.trim()) {
-      return failForm(setFormError, 'HSN code is required.')
-    }
-    const numberFields = [
-      form.altUnit !== 'none' && {
-        label: 'Conversion',
-        value: form.conversionFactor,
-        schema: unsignedNumberSchema,
-      },
-      {
-        label: 'Purchase rate',
-        value: form.purchaseRate,
-        schema: unsignedNumberSchema,
-      },
-      {
-        label: 'Sale rate',
-        value: form.saleRate,
-        schema: unsignedNumberSchema,
-      },
-      { label: 'MRP', value: form.mrp, schema: unsignedNumberSchema },
-      {
-        label: 'Reorder level',
-        value: form.reorderLevel,
-        schema: quantitySchema,
-      },
-      !item &&
-        form.tracksInventory === 'yes' && {
-          label: 'Opening stock qty',
-          value: form.openingQuantity,
-          schema: quantitySchema,
-        },
-    ]
-    for (const field of numberFields) {
-      if (!field) continue
-      const error = field.schema.safeParse(field.value).error?.issues[0]
-      if (error) {
-        return failForm(setFormError, `${field.label}: ${error.message}.`)
-      }
-    }
-
-    const tracksImei =
-      form.tracksInventory === 'yes' && form.tracksImei === 'yes'
-    if (
-      !item &&
-      tracksImei &&
-      Number(form.openingQuantity || 0) !== openingImeis.length
-    ) {
-      return failForm(
-        setFormError,
-        'Enter IMEI numbers for every handset in the opening stock.',
-      )
-    }
-
-    const numbering = Boolean(item) && tracksImei && gaps.length > 0
-    if (
-      numbering &&
-      gaps.some((gap) => {
-        const entered = stockImeis[gap.godownName]?.length ?? 0
-        // An item already tracked can be numbered a few at a time.
-        return item?.tracksImei
-          ? entered > gap.missing
-          : entered !== gap.missing
+    if (!validate()) {
+      const wrong = Object.entries(problems).filter(([, problem]) => problem)
+      setSections((current) => {
+        const next = { ...current }
+        for (const [id] of wrong) {
+          const section = sectionOf[id]
+          if (section) next[section] = true
+        }
+        return next
       })
-    ) {
-      return failForm(
-        setFormError,
-        item?.tracksImei
-          ? 'There are more IMEI numbers than handsets in stock.'
-          : 'Enter IMEI numbers for every handset in stock.',
-      )
+      // The field may be in a section that is only opening now.
+      const first = wrong.at(0)?.[0]
+      if (first) {
+        setTimeout(() => document.getElementById(first)?.focus(), 0)
+      }
+      return
+    }
+    const details = { companyId, ...itemFormToInput(form) }
+    const imeiProblem = handsetProblem(details.tracksImei)
+    if (imeiProblem) {
+      setFormError(imeiProblem)
+      return
     }
 
-    setFormError(null)
-    const details = {
-      companyId,
-      name: form.name.trim(),
-      alias: form.alias.trim(),
-      barcode: form.barcode.trim(),
-      itemGroup: form.group,
-      hsnCode: form.hsnCode.trim(),
-      gstRate: form.gstRate,
-      baseUnit: form.baseUnit,
-      alternateUnit: form.altUnit === 'none' ? '' : form.altUnit,
-      conversionFactor:
-        form.altUnit === 'none' ? '1' : form.conversionFactor || '1',
-      mrp: form.mrp || '0.00',
-      reorderLevel: form.reorderLevel || '0',
-      purchaseRate: form.purchaseRate || '0.00',
-      saleRate: form.saleRate || '0.00',
-      tracksInventory: form.tracksInventory === 'yes',
-      tracksImei,
-    }
     try {
+      let created: ItemRecord | undefined
       if (item) {
-        const numberNow = numbering && Object.keys(stockImeis).length > 0
+        const numberNow =
+          details.tracksImei &&
+          gaps.length > 0 &&
+          Object.keys(stockImeis).length > 0
         await updateItem.mutateAsync({
           ...details,
           itemId: item.id,
           // Numbering the stock is what switches tracking on.
-          tracksImei: numberNow ? item.tracksImei : tracksImei,
+          tracksImei: numberNow ? item.tracksImei : details.tracksImei,
         })
         if (numberNow) {
           await numberStock.mutateAsync({
@@ -325,367 +302,333 @@ export function CreateItemDialog({
         const result = await createItem.mutateAsync({
           ...details,
           openingQuantity:
-            form.tracksInventory === 'yes' && form.openingQuantity.trim()
+            details.tracksInventory && opening
               ? form.openingQuantity.trim()
               : null,
-          openingOccurredOn: new Date().toISOString().slice(0, 10),
-          openingGodown: form.openingGodown || defaultGodown,
-          openingImeis: tracksImei ? openingImeis : undefined,
+          openingOccurredOn: openingDate,
+          openingRate: form.openingRate.trim() || undefined,
+          openingGodown,
+          openingImeis: details.tracksImei ? openingImeis : undefined,
         })
-        onCreated?.(result.item)
+        created = result.item
       }
       await queryClient.invalidateQueries({
         queryKey: trpc.inventory.pathKey(),
       })
-      resetForm()
-      setOpen(false)
       toast.success(item ? 'Item updated.' : 'Item created.')
-    } catch (error) {
-      setFormError(getFormErrorMessage(error))
+      if (created) onCreated?.(created)
+      if (addAnother) onSavedAndNew()
+      else onOpenChange(false)
+    } catch (caught) {
+      setFormError(getFormErrorMessage(caught))
     }
   }
 
-  const dialog = (
-    <DialogContent
-      className="max-h-[90vh] overflow-y-auto sm:max-w-2xl"
-      onEscapeKeyDown={(event) => {
-        // Escape leaves the new group first, not the whole form.
-        if (newGroup === null) return
-        event.preventDefault()
-        setNewGroup(null)
-      }}
-    >
-      <DialogHeader>
-        <DialogTitle>{item ? 'Edit item' : 'New item'}</DialogTitle>
-        <DialogDescription>
-          {item
-            ? 'Barcode, HSN, GST rate, units and rates.'
-            : 'HSN, GST rate, units, rates and any stock you already have.'}
-        </DialogDescription>
-      </DialogHeader>
-      <form className="flex flex-col gap-4" onSubmit={handleCreate}>
+  const sale = Number(form.saleRate)
+  const mrp = Number(form.mrp)
+  const purchase = Number(form.purchaseRate)
+
+  return (
+    <>
+      <FormDialog
+        dirty={dirty}
+        onOpenChange={onOpenChange}
+        onSubmit={() => void submit(false)}
+        onSubmitAndNew={item || onCreated ? undefined : () => void submit(true)}
+        open={open}
+        pending={pending}
+        submitLabel="Save item"
+        title={item ? 'Edit item' : 'New item'}
+        wide="xl"
+      >
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="flex flex-col gap-1.5 sm:col-span-2">
-            <Label className="text-sm" htmlFor="item-name">
-              Item name
-            </Label>
-            <Input
-              id="item-name"
-              onChange={(event) => updateForm('name', event.target.value)}
-              required
-              value={form.name}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label className="text-sm" htmlFor="item-alias">
-              Alias / code
-            </Label>
-            <Input
-              id="item-alias"
-              onChange={(event) => updateForm('alias', event.target.value)}
-              value={form.alias}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label className="text-sm" htmlFor="item-barcode">
-              Barcode (EAN / UPC)
-            </Label>
-            <Input
-              id="item-barcode"
-              inputMode="numeric"
-              onChange={(event) => updateForm('barcode', event.target.value)}
-              onKeyDown={(event) => {
-                // Scanners end with Enter; keep it from submitting the form.
-                if (event.key === 'Enter') event.preventDefault()
-              }}
-              placeholder="Optional"
-              value={form.barcode}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <span className="text-sm font-medium">Item group</span>
-            {newGroup === null ? (
-              <Select
-                onValueChange={(value) =>
-                  value === ADD_GROUP
-                    ? setNewGroup('')
-                    : updateForm('group', value)
-                }
-                value={form.group}
-              >
-                <SelectTrigger aria-label="Item group" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent
-                  onCloseAutoFocus={(event) => {
-                    if (!newGroupRef.current) return
-                    event.preventDefault()
-                    newGroupRef.current.focus()
-                  }}
-                >
-                  <SelectGroup>
-                    {groups.map((group) => (
-                      <SelectItem key={group} value={group}>
-                        {group}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                  <SelectSeparator />
-                  <SelectGroup>
-                    <SelectItem value={ADD_GROUP}>
-                      <PlusIcon className="text-muted-foreground" />
-                      Add new group…
-                    </SelectItem>
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            ) : (
-              <Input
-                aria-label="New item group"
-                autoFocus
-                maxLength={60}
-                onBlur={commitNewGroup}
-                onChange={(event) => setNewGroup(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    event.preventDefault()
-                    commitNewGroup()
-                  }
-                }}
-                placeholder="Group name"
-                ref={newGroupRef}
-                value={newGroup}
-              />
-            )}
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label className="text-sm" htmlFor="item-hsn">
-              HSN / SAC
-            </Label>
-            <Input
-              id="item-hsn"
-              onChange={(event) => updateForm('hsnCode', event.target.value)}
-              required
-              value={form.hsnCode}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <span className="text-sm font-medium">GST tax slab</span>
-            <Select
-              onValueChange={(value) => updateForm('gstRate', value)}
-              value={form.gstRate}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {gstRateOptions.map((rate) => (
-                    <SelectItem key={rate} value={rate}>
-                      {formatGstRateLabel(rate)}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <span className="text-sm font-medium">Main unit</span>
-            <Select
-              onValueChange={(value) => updateForm('baseUnit', value)}
+          <ChoiceToggle
+            className="sm:col-span-2"
+            disabled={kindLocked}
+            label="Item type"
+            onValueChange={changeKind}
+            options={kindOptions}
+            value={form.isService ? 'service' : 'product'}
+          />
+          <TextField
+            autoFocus
+            className="sm:col-span-2"
+            error={error('item-name')}
+            id="item-name"
+            label="Item name"
+            maxLength={120}
+            onValueChange={(name) => set({ name })}
+            value={form.name}
+          />
+          <GroupField
+            groups={listItemGroups([
+              ...items.map((entry) => entry.itemGroup),
+              form.itemGroup,
+            ])}
+            id="item-group"
+            label="Group"
+            onValueChange={changeGroup}
+            value={form.itemGroup}
+          />
+          <Field id="item-unit" label="Unit">
+            <OptionSelect
+              id="item-unit"
+              onValueChange={(baseUnit) =>
+                set({
+                  baseUnit,
+                  ...(baseUnit === form.alternateUnit
+                    ? { alternateUnit: '', conversionFactor: '' }
+                    : {}),
+                })
+              }
+              options={units}
               value={form.baseUnit}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {unitOptions.map((unit) => (
-                    <SelectItem key={unit.label} value={unit.label}>
-                      {unit.label}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <span className="text-sm font-medium">UQC (GST return)</span>
-            <Input readOnly value={form.uqc} />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <span className="text-sm font-medium">Alternate unit</span>
-            <Select
-              onValueChange={(value) => updateForm('altUnit', value)}
-              value={form.altUnit}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value="none">None</SelectItem>
-                  {unitOptions
-                    .filter((unit) => unit.label !== form.baseUnit)
-                    .map((unit) => (
-                      <SelectItem key={unit.label} value={unit.label}>
-                        {unit.label}
-                      </SelectItem>
-                    ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label className="text-sm" htmlFor="item-conv">
-              Conversion (1 alt = ? main)
-            </Label>
-            <Input
-              disabled={form.altUnit === 'none'}
-              id="item-conv"
-              onChange={(event) =>
-                updateForm('conversionFactor', event.target.value)
-              }
-              placeholder="e.g. 50"
-              value={form.conversionFactor}
             />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label className="text-sm" htmlFor="item-pur">
-              Purchase rate
-            </Label>
-            <Input
-              id="item-pur"
-              onChange={(event) =>
-                updateForm('purchaseRate', event.target.value)
-              }
-              value={form.purchaseRate}
+          </Field>
+          <Field
+            className="sm:col-span-2"
+            error={error('item-sale')}
+            hint={
+              mrp > 0 && sale > mrp
+                ? 'More than the MRP'
+                : sale > 0 && purchase > sale
+                  ? 'Less than the purchase price'
+                  : undefined
+            }
+            id="item-sale"
+            label="Sale price"
+          >
+            <div className="flex gap-2">
+              <Input
+                autoComplete="off"
+                className="min-w-0 flex-1 font-mono tabular-nums"
+                id="item-sale"
+                inputMode="decimal"
+                onChange={(event) => set({ saleRate: event.target.value })}
+                placeholder="0.00"
+                value={form.saleRate}
+                {...errorProps('item-sale', error('item-sale'))}
+              />
+              <ChoiceToggle
+                label="Sale price is"
+                onValueChange={(value) =>
+                  set({ saleRateInclusive: value === 'with' })
+                }
+                options={taxOptions}
+                value={form.saleRateInclusive ? 'with' : 'without'}
+              />
+            </div>
+          </Field>
+          <MoneyField
+            error={error('item-pur')}
+            id="item-pur"
+            label={
+              form.isService
+                ? 'Cost (without GST)'
+                : 'Purchase price (without GST)'
+            }
+            onValueChange={(purchaseRate) => set({ purchaseRate })}
+            value={form.purchaseRate}
+          />
+          <Field id="item-gst" label="GST rate">
+            <OptionSelect
+              id="item-gst"
+              onValueChange={(gstRate) => set({ gstRate })}
+              options={gstRateOptions.map((rate) => ({
+                value: rate,
+                label: formatGstRateLabel(rate),
+              }))}
+              value={form.gstRate}
             />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label className="text-sm" htmlFor="item-sale">
-              Sale rate
-            </Label>
-            <Input
-              id="item-sale"
-              onChange={(event) => updateForm('saleRate', event.target.value)}
-              value={form.saleRate}
+          </Field>
+          <TextField
+            error={error('item-hsn')}
+            id="item-hsn"
+            inputClassName="font-mono"
+            inputMode="numeric"
+            label={codeLabel}
+            maxLength={8}
+            onValueChange={(hsnCode) => set({ hsnCode })}
+            placeholder={needsHsn ? undefined : 'Optional'}
+            value={form.hsnCode}
+          />
+          {item || form.isService ? null : (
+            <TextField
+              error={error('item-open')}
+              id="item-open"
+              inputClassName="font-mono tabular-nums"
+              inputMode="decimal"
+              label="Opening stock"
+              onValueChange={(openingQuantity) => set({ openingQuantity })}
+              placeholder="0"
+              value={form.openingQuantity}
             />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label className="text-sm" htmlFor="item-mrp">
-              MRP
-            </Label>
-            <Input
-              id="item-mrp"
-              onChange={(event) => updateForm('mrp', event.target.value)}
-              placeholder="Optional"
-              value={form.mrp}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label className="text-sm" htmlFor="item-reorder">
-              Reorder level
-            </Label>
-            <Input
+          )}
+          {!item && !form.isService && opening ? (
+            <>
+              <MoneyField
+                error={error('item-open-rate')}
+                id="item-open-rate"
+                label={`Cost per ${form.baseUnit}`}
+                onValueChange={(openingRate) => set({ openingRate })}
+                placeholder={form.purchaseRate.trim() || '0.00'}
+                value={form.openingRate}
+              />
+              <Field id="item-open-date" label="As of">
+                <DatePicker
+                  formatValue={formatMediumDate}
+                  id="item-open-date"
+                  max={localCalendarDate()}
+                  onChange={setOpeningDate}
+                  value={openingDate}
+                />
+              </Field>
+              {godowns.length > 1 ? (
+                <Field id="item-open-godown" label="Kept in">
+                  <OptionSelect
+                    id="item-open-godown"
+                    onValueChange={setOpeningGodown}
+                    options={godowns.map((godown) => ({
+                      value: godown.name,
+                      label: godown.name,
+                    }))}
+                    value={openingGodown}
+                  />
+                </Field>
+              ) : null}
+              {form.tracksImei ? (
+                <Button
+                  className="self-end justify-self-start"
+                  onClick={() => setHandsetsOpen(true)}
+                  type="button"
+                  variant="outline"
+                >
+                  IMEI {openingImeis.length} of {form.openingQuantity}
+                </Button>
+              ) : null}
+            </>
+          ) : null}
+        </div>
+
+        <FormSection
+          filled={countFilled(
+            form.mrp,
+            form.saleDiscountPercent,
+            form.wholesaleRate,
+          )}
+          onOpenChange={toggleSection('selling')}
+          open={sections.selling}
+          title="Wholesale price, discount and MRP"
+        >
+          <MoneyField
+            error={error('item-wholesale')}
+            id="item-wholesale"
+            label={`Wholesale price (${form.saleRateInclusive ? 'with' : 'without'} GST)`}
+            onValueChange={(wholesaleRate) => set({ wholesaleRate })}
+            value={form.wholesaleRate}
+          />
+          <TextField
+            error={error('item-wholesale-min')}
+            id="item-wholesale-min"
+            inputClassName="font-mono tabular-nums"
+            inputMode="decimal"
+            label={`From quantity (${form.baseUnit})`}
+            onValueChange={(wholesaleMinQuantity) =>
+              set({ wholesaleMinQuantity })
+            }
+            placeholder="10"
+            value={form.wholesaleMinQuantity}
+          />
+          <TextField
+            error={error('item-discount')}
+            id="item-discount"
+            inputClassName="font-mono tabular-nums"
+            inputMode="decimal"
+            label="Discount on sale price (%)"
+            onValueChange={(saleDiscountPercent) =>
+              set({ saleDiscountPercent })
+            }
+            placeholder="0"
+            value={form.saleDiscountPercent}
+          />
+          <MoneyField
+            error={error('item-mrp')}
+            id="item-mrp"
+            label="MRP"
+            onValueChange={(value) => set({ mrp: value })}
+            value={form.mrp}
+          />
+        </FormSection>
+
+        {form.isService ? null : (
+          <FormSection
+            filled={countFilled(
+              form.reorderLevel,
+              form.location,
+              form.alternateUnit,
+              form.tracksImei ? 'yes' : '',
+            )}
+            onOpenChange={toggleSection('stock')}
+            open={sections.stock}
+            title="Stock details"
+          >
+            <TextField
+              error={error('item-reorder')}
               id="item-reorder"
-              onChange={(event) =>
-                updateForm('reorderLevel', event.target.value)
-              }
-              placeholder="Optional"
+              inputClassName="font-mono tabular-nums"
+              inputMode="decimal"
+              label={`Low stock warning at (${form.baseUnit})`}
+              onValueChange={(reorderLevel) => set({ reorderLevel })}
+              placeholder="5"
               value={form.reorderLevel}
             />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <span className="text-sm font-medium">Track inventory</span>
-            <Select
-              onValueChange={(value) => updateForm('tracksInventory', value)}
-              value={form.tracksInventory}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value="yes">Yes — stock item</SelectItem>
-                  <SelectItem value="no">No — service / non-stock</SelectItem>
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </div>
-          {form.tracksInventory === 'yes' ? (
-            <div className="flex flex-col gap-1.5">
-              <span className="text-sm font-medium">Track IMEI</span>
-              <Select
-                onValueChange={(value) => updateForm('tracksImei', value)}
-                value={form.tracksImei}
-              >
-                <SelectTrigger aria-label="Track IMEI" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectItem value="no">No</SelectItem>
-                    <SelectItem value="yes">Yes — each handset</SelectItem>
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
+            <TextField
+              id="item-location"
+              label="Shelf or rack"
+              maxLength={120}
+              onValueChange={(location) => set({ location })}
+              value={form.location}
+            />
+            <Field id="item-alt-unit" label="Second unit">
+              <OptionSelect
+                id="item-alt-unit"
+                onValueChange={(value) =>
+                  set({ alternateUnit: value === 'none' ? '' : value })
+                }
+                options={[
+                  { value: 'none', label: 'None' },
+                  ...units.filter((unit) => unit.value !== form.baseUnit),
+                ]}
+                value={form.alternateUnit || 'none'}
+              />
+            </Field>
+            {form.alternateUnit ? (
+              <TextField
+                error={error('item-conv')}
+                id="item-conv"
+                inputClassName="font-mono tabular-nums"
+                inputMode="decimal"
+                label={`${form.baseUnit} in one ${form.alternateUnit}`}
+                onValueChange={(conversionFactor) => set({ conversionFactor })}
+                placeholder="50"
+                value={form.conversionFactor}
+              />
+            ) : null}
+            <div className="flex items-center gap-2 sm:col-span-2">
+              <Checkbox
+                checked={form.tracksImei}
+                id="item-imei"
+                onCheckedChange={(checked) =>
+                  set({ tracksImei: checked === true })
+                }
+              />
+              <Label htmlFor="item-imei">
+                Record the IMEI of every handset
+              </Label>
             </div>
-          ) : null}
-          {item ? null : (
-            <>
-              <div className="flex flex-col gap-1.5">
-                <Label className="text-sm" htmlFor="item-open">
-                  Opening stock qty
-                </Label>
-                <Input
-                  disabled={form.tracksInventory !== 'yes'}
-                  id="item-open"
-                  onChange={(event) =>
-                    updateForm('openingQuantity', event.target.value)
-                  }
-                  placeholder="Optional"
-                  value={form.openingQuantity}
-                />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <span className="text-sm font-medium">Opening godown</span>
-                <Select
-                  disabled={form.tracksInventory !== 'yes'}
-                  onValueChange={(value) => updateForm('openingGodown', value)}
-                  value={form.openingGodown || defaultGodown}
-                >
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      {godownNames.map((godown) => (
-                        <SelectItem key={godown} value={godown}>
-                          {godown}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </div>
-            </>
-          )}
-        </div>
-        {!item &&
-        form.tracksInventory === 'yes' &&
-        form.tracksImei === 'yes' &&
-        Number(form.openingQuantity) > 0 ? (
-          <Button
-            className="w-fit"
-            onClick={() => setHandsetsOpen(true)}
-            type="button"
-            variant="outline"
-          >
-            IMEI {openingImeis.length} of {form.openingQuantity}
-          </Button>
-        ) : null}
-        {form.tracksInventory === 'yes' && form.tracksImei === 'yes'
+          </FormSection>
+        )}
+        {item && !form.isService && form.tracksImei
           ? gaps.map((gap) => (
               <Button
                 className="w-fit"
@@ -699,59 +642,81 @@ export function CreateItemDialog({
               </Button>
             ))
           : null}
-        {gapsQuery.error ? (
-          <p className="text-sm text-destructive">{gapsQuery.error.message}</p>
-        ) : null}
-        {gaps
-          .filter((gap) => gap.godownName === numberingGodown)
-          .map((gap) => (
-            <HandsetDialog
-              itemName={`${form.name} · ${gap.godownName}`}
-              key={gap.godownName}
-              onClose={() => setNumberingGodown(null)}
-              onSave={(imeis) =>
-                setStockImeis((current) => ({
-                  ...current,
-                  [gap.godownName]: imeis,
-                }))
-              }
-              quantity={String(gap.missing)}
-              value={stockImeis[gap.godownName] ?? []}
-            />
-          ))}
-        {handsetsOpen ? (
-          <HandsetDialog
-            itemName={form.name}
-            onClose={() => setHandsetsOpen(false)}
-            onSave={setOpeningImeis}
-            quantity={form.openingQuantity}
-            value={openingImeis}
+
+        <FormSection
+          filled={countFilled(form.alias, form.barcode, form.description)}
+          onOpenChange={toggleSection('more')}
+          open={sections.more}
+          title="Code, barcode and description"
+        >
+          <TextField
+            id="item-alias"
+            label="Item code"
+            maxLength={60}
+            onValueChange={(alias) => set({ alias })}
+            value={form.alias}
           />
-        ) : null}
-        {formError ? (
-          <p className="text-sm text-destructive">{formError}</p>
-        ) : null}
-        <DialogFooter>
-          <Button disabled={isSaving} type="submit">
-            {isSaving ? 'Saving…' : 'Save item'}
-          </Button>
-        </DialogFooter>
-      </form>
-    </DialogContent>
-  )
+          <TextField
+            error={error('item-barcode')}
+            id="item-barcode"
+            inputClassName="font-mono"
+            inputMode="numeric"
+            label="Barcode"
+            onKeyDown={(event) => {
+              // Scanners end with Enter; keep it from submitting the form.
+              if (event.key === 'Enter') event.preventDefault()
+            }}
+            onValueChange={(barcode) => set({ barcode })}
+            value={form.barcode}
+          />
+          <Field
+            className="sm:col-span-2"
+            id="item-description"
+            label="Description"
+          >
+            <Textarea
+              id="item-description"
+              maxLength={1000}
+              onChange={(event) => set({ description: event.target.value })}
+              rows={3}
+              value={form.description}
+            />
+          </Field>
+        </FormSection>
 
-  if (trigger) {
-    return (
-      <Dialog onOpenChange={handleOpenChange} open={open}>
-        <DialogTrigger asChild>{trigger}</DialogTrigger>
-        {dialog}
-      </Dialog>
-    )
-  }
+        {formError || gapsQuery.error ? (
+          <p className="text-sm text-destructive" role="alert">
+            {formError ?? gapsQuery.error?.message}
+          </p>
+        ) : null}
+      </FormDialog>
 
-  return (
-    <Dialog onOpenChange={handleOpenChange} open={open}>
-      {dialog}
-    </Dialog>
+      {gaps
+        .filter((gap) => gap.godownName === numberingGodown)
+        .map((gap) => (
+          <HandsetDialog
+            itemName={`${form.name} · ${gap.godownName}`}
+            key={gap.godownName}
+            onClose={() => setNumberingGodown(null)}
+            onSave={(imeis) =>
+              setStockImeis((current) => ({
+                ...current,
+                [gap.godownName]: imeis,
+              }))
+            }
+            quantity={String(gap.missing)}
+            value={stockImeis[gap.godownName] ?? []}
+          />
+        ))}
+      {handsetsOpen ? (
+        <HandsetDialog
+          itemName={form.name}
+          onClose={() => setHandsetsOpen(false)}
+          onSave={setOpeningImeis}
+          quantity={form.openingQuantity}
+          value={openingImeis}
+        />
+      ) : null}
+    </>
   )
 }
