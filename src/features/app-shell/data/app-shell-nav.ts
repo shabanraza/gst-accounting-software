@@ -21,6 +21,7 @@ import {
   Repeat2Icon,
   ReceiptIcon,
   ReceiptIndianRupeeIcon,
+  ScanBarcodeIcon,
   ScanTextIcon,
   Settings2Icon,
   ShoppingCartIcon,
@@ -47,6 +48,7 @@ export type AppNavPath =
   | '/app/masters/godowns'
   | '/app/accounting/journal'
   | '/app/sales'
+  | '/app/sales/counter'
   | '/app/sales/documents'
   | '/app/sales/recurring'
   | '/app/purchases'
@@ -121,6 +123,12 @@ export const appNav: Array<AppNavSection> = [
           to: '/app/sales/new',
           capability: 'post_sales',
         },
+      },
+      {
+        label: 'Counter billing',
+        path: '/app/sales/counter',
+        icon: ScanBarcodeIcon,
+        requiredCapability: 'post_sales',
       },
       {
         label: 'Quotations & orders',
@@ -340,6 +348,7 @@ export function isAppNavPathActive(pathname: string, path: AppNavPath) {
     return (
       normalizedPathname === path ||
       (normalizedPathname.startsWith('/app/sales/') &&
+        !normalizedPathname.startsWith('/app/sales/counter') &&
         !normalizedPathname.startsWith('/app/sales/documents') &&
         !normalizedPathname.startsWith('/app/sales/recurring'))
     )

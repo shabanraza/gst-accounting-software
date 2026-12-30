@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'vitest'
 
 import {
+  addPaymentDraft,
+  paymentDraftAmounts,
+  paymentDraftInputs,
+  quickCashAmounts,
+  settlePaymentDrafts,
+  typePaymentAmount,
   resolveSalePayments,
   salePaymentSummary,
 } from '#/features/sales/sale-payments.ts'
@@ -73,4 +79,44 @@ test('describes how a bill was paid', () => {
       payments: [payment('cash', true), payment('upi')],
     }),
   ).toBe('UPI + Credit')
+})
+
+describe('payment lines on a form', () => {
+  const cash = { key: 'a', mode: 'cash', amount: null } as const
+
+  test('a single untouched line pays the whole bill', () => {
+    expect(paymentDraftInputs('250.50', [cash])).toEqual([
+      { mode: 'cash', amount: '250.50' },
+    ])
+  })
+
+  test('a split adds up whichever line is typed first', () => {
+    const two = addPaymentDraft([cash])
+    expect(two[1]).toMatchObject({ mode: 'upi', amount: '' })
+    const upiTyped = typePaymentAmount(two, two[1].key, '400')
+    expect(paymentDraftAmounts('1000.00', upiTyped)).toEqual(['600.00', '400'])
+    const cashTyped = typePaymentAmount(two, 'a', '700')
+    expect(paymentDraftAmounts('1000.00', cashTyped)).toEqual(['700', '300.00'])
+  })
+
+  test('says what is due, what goes back, and what is wrong', () => {
+    const typed = (mode: 'cash' | 'upi', amount: string) => [
+      { key: 'a', mode, amount },
+    ]
+    expect(settlePaymentDrafts('100.00', typed('cash', '500'))).toMatchObject({
+      change: '400.00',
+      due: '0.00',
+      error: null,
+    })
+    expect(settlePaymentDrafts('100.00', typed('cash', '0')).due).toBe('100.00')
+    expect(settlePaymentDrafts('100.00', typed('upi', '500')).error).toMatch(
+      /more than/,
+    )
+  })
+
+  test('suggests the notes above the amount', () => {
+    expect(quickCashAmounts('1184.00')).toEqual(['1190', '1200', '1500'])
+    expect(quickCashAmounts('500.00')).toEqual(['2000'])
+    expect(quickCashAmounts('0.00')).toEqual([])
+  })
 })

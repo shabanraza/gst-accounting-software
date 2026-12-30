@@ -411,14 +411,10 @@ describe('cancelling a sales invoice', () => {
     const seeded = await seedAndCancel()
     const { cancel, receive, repositories } = seeded
     const voucher = await receive()
-    await cancelPaymentVoucher(
-      {
-        ...repositories,
-        ledgers: seeded.ledgers,
-        financialYears: seeded.financialYears,
-      },
-      { companyId, voucherId: voucher.id },
-    )
+    await cancelPaymentVoucher(repositories, {
+      companyId,
+      voucherId: voucher.id,
+    })
 
     await cancel()
 

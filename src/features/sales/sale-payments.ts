@@ -146,3 +146,126 @@ export function salePaymentSummary(invoice: {
   if (new Decimal(invoice.outstandingAmount).gt(0)) modes.push('Credit')
   return modes.join(' + ')
 }
+
+/** A payment line on a form. A `null` amount means "whatever is left to pay". */
+export type PaymentDraft = {
+  key: string
+  mode: SalePaymentMode
+  amount: string | null
+  reference?: string
+  accountId?: string
+}
+
+export function newPaymentDraft(
+  mode: SalePaymentMode = 'cash',
+  amount: string | null = null,
+): PaymentDraft {
+  return { key: crypto.randomUUID(), mode, amount }
+}
+
+function typedAmount(value: string | null) {
+  return value && /^(\d+(\.\d*)?|\.\d+)$/.test(value.trim())
+    ? new Decimal(value.trim())
+    : new Decimal(0)
+}
+
+/** The amount each line stands for; the first `null` line takes the rest. */
+export function paymentDraftAmounts(
+  total: string,
+  drafts: ReadonlyArray<PaymentDraft>,
+): Array<string> {
+  const typed = drafts.reduce(
+    (sum, draft) => sum.plus(typedAmount(draft.amount)),
+    new Decimal(0),
+  )
+  const rest = Decimal.max(new Decimal(total).minus(typed), 0).toFixed(2)
+  const automatic = drafts.findIndex((draft) => draft.amount === null)
+  return drafts.map((draft, index) =>
+    index === automatic ? rest : (draft.amount ?? ''),
+  )
+}
+
+export function paymentDraftInputs(
+  total: string,
+  drafts: ReadonlyArray<PaymentDraft>,
+): Array<SalePaymentInput> {
+  const amounts = paymentDraftAmounts(total, drafts)
+  return drafts
+    .map((draft, index) => ({
+      mode: draft.mode,
+      amount: typedAmount(amounts[index]).toFixed(2),
+      reference: draft.reference?.trim() || undefined,
+      accountId: draft.accountId,
+    }))
+    .filter((payment) => new Decimal(payment.amount).gt(0))
+}
+
+/** Received, due and change for the lines as they stand, or why they are wrong. */
+export function settlePaymentDrafts(
+  total: string,
+  drafts: ReadonlyArray<PaymentDraft>,
+): Omit<ResolvedSalePayments, 'applied'> & { error: string | null } {
+  try {
+    const { received, due, change } = resolveSalePayments(
+      total,
+      paymentDraftInputs(total, drafts),
+    )
+    return { received, due, change, error: null }
+  } catch (error) {
+    if (!(error instanceof SalePaymentError)) throw error
+    return {
+      received: '0.00',
+      due: '0.00',
+      change: '0.00',
+      error: error.message,
+    }
+  }
+}
+
+/** Adds a line for a way of paying not used yet, ready to be typed into. */
+export function addPaymentDraft(
+  drafts: ReadonlyArray<PaymentDraft>,
+): Array<PaymentDraft> {
+  const unused =
+    SALE_PAYMENT_MODES.find(
+      (mode) => !drafts.some((draft) => draft.mode === mode),
+    ) ?? 'bank'
+  return [...drafts, newPaymentDraft(unused, '')]
+}
+
+/**
+ * Types an amount into one line. When that line held the rest of the bill, the
+ * next line still blank takes the rest over, so a split adds up by itself.
+ */
+export function typePaymentAmount(
+  drafts: ReadonlyArray<PaymentDraft>,
+  key: string,
+  amount: string,
+): Array<PaymentDraft> {
+  const wasAutomatic = drafts.some(
+    (draft) => draft.key === key && draft.amount === null,
+  )
+  const heir = wasAutomatic
+    ? drafts.find((draft) => draft.key !== key && draft.amount === '')?.key
+    : undefined
+  return drafts.map((draft) => {
+    if (draft.key === key) return { ...draft, amount }
+    return draft.key === heir ? { ...draft, amount: null } : draft
+  })
+}
+
+/** The notes a customer is likely to hand over for this amount. */
+export function quickCashAmounts(due: string): Array<string> {
+  const amount = new Decimal(due)
+  if (amount.lte(0)) return []
+  const rounded = [10, 50, 100, 500, 2000].map((note) =>
+    amount.div(note).ceil().mul(note),
+  )
+  return [
+    ...new Set(
+      rounded
+        .filter((value) => value.gt(amount))
+        .map((value) => value.toFixed(0)),
+    ),
+  ].slice(0, 3)
+}

@@ -305,7 +305,7 @@ describe('a sale paid while it is billed', () => {
     })
     expect(await shop.balance('customer_receivable')).toBe(400)
     const day = await shop.dashboard.get(companyId, '2026-07-05')
-    expect(day?.receivableTotal).toBe('400.00')
+    expect(day.receivableTotal).toBe('400.00')
   })
 
   test('a walk-in customer cannot leave a balance', async () => {
@@ -347,7 +347,7 @@ describe('a sale paid while it is billed', () => {
       'in_stock',
     )
     const day = await shop.dashboard.get(companyId, '2026-07-05')
-    expect(Number(day?.receivableTotal)).toBe(0)
+    expect(Number(day.receivableTotal)).toBe(0)
     const actions = (await shop.audit.listByCompanyId(companyId)).map(
       (event) => event.action,
     )

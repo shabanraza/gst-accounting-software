@@ -63,6 +63,7 @@ import { Route as DesignAccountingSidebarRouteImport } from './routes/design/acc
 import { Route as AppSalesRecurringRouteImport } from './routes/app/sales/recurring'
 import { Route as AppSalesNewRouteImport } from './routes/app/sales/new'
 import { Route as AppSalesDocumentsRouteImport } from './routes/app/sales/documents'
+import { Route as AppSalesCounterRouteImport } from './routes/app/sales/counter'
 import { Route as AppPurchasesNewRouteImport } from './routes/app/purchases/new'
 import { Route as AppMastersPartiesRouteImport } from './routes/app/masters/parties'
 import { Route as AppMastersItemsRouteImport } from './routes/app/masters/items'
@@ -353,6 +354,11 @@ const AppSalesDocumentsRoute = AppSalesDocumentsRouteImport.update({
   path: '/documents',
   getParentRoute: () => AppSalesRoute,
 } as any)
+const AppSalesCounterRoute = AppSalesCounterRouteImport.update({
+  id: '/counter',
+  path: '/counter',
+  getParentRoute: () => AppSalesRoute,
+} as any)
 const AppPurchasesNewRoute = AppPurchasesNewRouteImport.update({
   id: '/new',
   path: '/new',
@@ -483,6 +489,7 @@ export interface FileRoutesByFullPath {
   '/app/masters/items': typeof AppMastersItemsRoute
   '/app/masters/parties': typeof AppMastersPartiesRoute
   '/app/purchases/new': typeof AppPurchasesNewRoute
+  '/app/sales/counter': typeof AppSalesCounterRoute
   '/app/sales/documents': typeof AppSalesDocumentsRoute
   '/app/sales/new': typeof AppSalesNewRoute
   '/app/sales/recurring': typeof AppSalesRecurringRoute
@@ -551,6 +558,7 @@ export interface FileRoutesByTo {
   '/app/masters/items': typeof AppMastersItemsRoute
   '/app/masters/parties': typeof AppMastersPartiesRoute
   '/app/purchases/new': typeof AppPurchasesNewRoute
+  '/app/sales/counter': typeof AppSalesCounterRoute
   '/app/sales/documents': typeof AppSalesDocumentsRoute
   '/app/sales/new': typeof AppSalesNewRoute
   '/app/sales/recurring': typeof AppSalesRecurringRoute
@@ -622,6 +630,7 @@ export interface FileRoutesById {
   '/app/masters/items': typeof AppMastersItemsRoute
   '/app/masters/parties': typeof AppMastersPartiesRoute
   '/app/purchases/new': typeof AppPurchasesNewRoute
+  '/app/sales/counter': typeof AppSalesCounterRoute
   '/app/sales/documents': typeof AppSalesDocumentsRoute
   '/app/sales/new': typeof AppSalesNewRoute
   '/app/sales/recurring': typeof AppSalesRecurringRoute
@@ -694,6 +703,7 @@ export interface FileRouteTypes {
     | '/app/masters/items'
     | '/app/masters/parties'
     | '/app/purchases/new'
+    | '/app/sales/counter'
     | '/app/sales/documents'
     | '/app/sales/new'
     | '/app/sales/recurring'
@@ -762,6 +772,7 @@ export interface FileRouteTypes {
     | '/app/masters/items'
     | '/app/masters/parties'
     | '/app/purchases/new'
+    | '/app/sales/counter'
     | '/app/sales/documents'
     | '/app/sales/new'
     | '/app/sales/recurring'
@@ -832,6 +843,7 @@ export interface FileRouteTypes {
     | '/app/masters/items'
     | '/app/masters/parties'
     | '/app/purchases/new'
+    | '/app/sales/counter'
     | '/app/sales/documents'
     | '/app/sales/new'
     | '/app/sales/recurring'
@@ -1265,6 +1277,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSalesDocumentsRouteImport
       parentRoute: typeof AppSalesRoute
     }
+    '/app/sales/counter': {
+      id: '/app/sales/counter'
+      path: '/counter'
+      fullPath: '/app/sales/counter'
+      preLoaderRoute: typeof AppSalesCounterRouteImport
+      parentRoute: typeof AppSalesRoute
+    }
     '/app/purchases/new': {
       id: '/app/purchases/new'
       path: '/new'
@@ -1383,6 +1402,7 @@ const AppPurchasesRouteWithChildren = AppPurchasesRoute._addFileChildren(
 )
 
 interface AppSalesRouteChildren {
+  AppSalesCounterRoute: typeof AppSalesCounterRoute
   AppSalesDocumentsRoute: typeof AppSalesDocumentsRoute
   AppSalesNewRoute: typeof AppSalesNewRoute
   AppSalesRecurringRoute: typeof AppSalesRecurringRoute
@@ -1391,6 +1411,7 @@ interface AppSalesRouteChildren {
 }
 
 const AppSalesRouteChildren: AppSalesRouteChildren = {
+  AppSalesCounterRoute: AppSalesCounterRoute,
   AppSalesDocumentsRoute: AppSalesDocumentsRoute,
   AppSalesNewRoute: AppSalesNewRoute,
   AppSalesRecurringRoute: AppSalesRecurringRoute,
