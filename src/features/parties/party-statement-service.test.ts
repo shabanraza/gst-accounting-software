@@ -251,6 +251,22 @@ describe('buildPartyStatement', () => {
     expect(statement.closingBalance).toEqual({ amount: '562.00', side: 'Dr' })
   })
 
+  test('counts a return against an unpaid invoice once', async () => {
+    const statement = await buildPartyStatement(
+      deps({
+        invoices: [invoice({ outstandingAmount: '1062.00' })],
+        notes: [note({})],
+      }),
+      { companyId: COMPANY, partyId: 'party-1', ...period },
+    )
+
+    expect(statement.rows.map((row) => row.kind)).toEqual([
+      'sales_invoice',
+      'credit_note',
+    ])
+    expect(statement.closingBalance).toEqual({ amount: '1062.00', side: 'Dr' })
+  })
+
   test('rolls earlier transactions into the opening balance and drops later ones', async () => {
     const statement = await buildPartyStatement(
       deps({

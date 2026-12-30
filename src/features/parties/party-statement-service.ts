@@ -137,8 +137,8 @@ const legacyNarration = {
 } as const
 
 /**
- * The part of each document paid without a voucher (total less amount due
- * less voucher allocations). Receipts and payments recorded before vouchers
+ * The part of each document paid without a voucher (total less amount due,
+ * voucher allocations and returns). Receipts and payments recorded before vouchers
  * existed left only a ledger entry narrated "Receipt against INV-…", so those
  * entries give the dates; anything still unexplained is shown on the
  * document date, which keeps the closing balance equal to the amount due.
@@ -148,13 +148,18 @@ async function settlementRows(
   companyId: string,
   documents: Array<SettledDocument>,
   voucherAllocated: Map<string, Decimal>,
+  returned: Map<string, Decimal>,
 ): Promise<Array<DraftRow>> {
   const pending = documents
     .map((document) => ({
       document,
       unexplained: document.total
         .minus(document.outstanding)
-        .minus(voucherAllocated.get(document.id) ?? ZERO),
+        .minus(voucherAllocated.get(document.id) ?? ZERO)
+        // A cash sale was paid in full, whatever came back later.
+        .minus(
+          document.isCashSale ? ZERO : (returned.get(document.id) ?? ZERO),
+        ),
     }))
     .filter((item) => item.unexplained.gt(0))
   if (pending.length === 0) return []
@@ -335,9 +340,14 @@ export async function buildPartyStatement(
     })
   }
 
+  const returned = new Map<string, Decimal>()
   for (const note of notes) {
     if (note.partyId !== party.id) continue
     const amount = new Decimal(note.totalAmount)
+    returned.set(
+      note.referenceDocumentId,
+      (returned.get(note.referenceDocumentId) ?? ZERO).plus(amount),
+    )
     const isCredit = note.noteType === 'credit'
     drafts.push({
       id: note.id,
@@ -382,6 +392,7 @@ export async function buildPartyStatement(
       input.companyId,
       settledDocuments,
       voucherAllocated,
+      returned,
     )),
   )
 
