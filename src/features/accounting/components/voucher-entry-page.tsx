@@ -887,7 +887,7 @@ function VoucherEntryForm({
     event.preventDefault()
     const fields = [
       ...(formRef.current?.querySelectorAll<HTMLElement>(
-        'input:not([type=file]), textarea, button[data-voucher-cell], button[type=submit]',
+        'input:not([type=file], [aria-label="Scan barcode"]), textarea, button[data-voucher-cell], button[type=submit]',
       ) ?? []),
     ]
     fields[fields.indexOf(field) + 1]?.focus()
