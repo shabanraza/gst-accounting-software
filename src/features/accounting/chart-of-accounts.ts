@@ -19,6 +19,16 @@ export type LedgerAccountSystemKey =
   | 'opening_balance'
   | 'stock_adjustment'
   | 'rcm_gst_payable'
+  | 'cheques_in_hand'
+  | 'cheques_issued'
+  | 'owner_capital'
+  | 'owner_drawings'
+  | 'cash_difference'
+  | 'loan_interest'
+  | 'loan_charges'
+
+/** What a ledger added by the user is for. */
+export type LedgerAccountGroup = 'bank' | 'loan' | 'expense'
 
 export type LedgerAccountRecord = {
   id: string
@@ -28,7 +38,19 @@ export type LedgerAccountRecord = {
   accountType: LedgerAccountType
   systemKey: LedgerAccountSystemKey | null
   isSystem: boolean
+  accountGroup?: LedgerAccountGroup | null
   createdAt: Date
+}
+
+/** Cash, the built-in Bank ledger and every bank account that was added. */
+export function isCashOrBankLedger(
+  account: Pick<LedgerAccountRecord, 'systemKey' | 'accountGroup'>,
+) {
+  return (
+    account.systemKey === 'cash' ||
+    account.systemKey === 'bank' ||
+    account.accountGroup === 'bank'
+  )
 }
 
 export type SetupChartOfAccountsInput = {
@@ -41,6 +63,7 @@ export interface LedgerAccountRepository {
   createMany: (
     accounts: Array<LedgerAccountRecord>,
   ) => Promise<Array<LedgerAccountRecord>>
+  rename: (companyId: string, id: string, name: string) => Promise<void>
 }
 
 export class ChartAlreadySetupError extends DomainError {
@@ -136,6 +159,48 @@ const onDemandLedgers: Array<LedgerTemplate> = [
     name: 'GST Payable (Reverse Charge)',
     accountType: 'liability',
     systemKey: 'rcm_gst_payable',
+  },
+  {
+    code: '1020',
+    name: 'Cheques in Hand',
+    accountType: 'asset',
+    systemKey: 'cheques_in_hand',
+  },
+  {
+    code: '2010',
+    name: 'Cheques Issued',
+    accountType: 'liability',
+    systemKey: 'cheques_issued',
+  },
+  {
+    code: '3100',
+    name: "Owner's Capital",
+    accountType: 'equity',
+    systemKey: 'owner_capital',
+  },
+  {
+    code: '3110',
+    name: "Owner's Drawings",
+    accountType: 'equity',
+    systemKey: 'owner_drawings',
+  },
+  {
+    code: '5400',
+    name: 'Cash Short & Excess',
+    accountType: 'expense',
+    systemKey: 'cash_difference',
+  },
+  {
+    code: '5500',
+    name: 'Loan Interest',
+    accountType: 'expense',
+    systemKey: 'loan_interest',
+  },
+  {
+    code: '5510',
+    name: 'Loan Charges',
+    accountType: 'expense',
+    systemKey: 'loan_charges',
   },
 ]
 
@@ -283,6 +348,66 @@ export async function ensureSystemLedger(
     }
     throw error
   }
+}
+
+export class LedgerNameTakenError extends DomainError {
+  constructor(name: string) {
+    super(`"${name}" is already used. Choose another name.`)
+    this.name = 'LedgerNameTakenError'
+  }
+}
+
+const GROUP_LEDGERS: Record<
+  LedgerAccountGroup,
+  { firstCode: number; accountType: LedgerAccountType }
+> = {
+  bank: { firstCode: 1030, accountType: 'asset' },
+  loan: { firstCode: 2200, accountType: 'liability' },
+  expense: { firstCode: 5600, accountType: 'expense' },
+}
+
+/** Reports and exports tell ledgers apart by name, so names stay unique. */
+export function assertLedgerNameFree(
+  accounts: Array<LedgerAccountRecord>,
+  name: string,
+  exceptId?: string,
+) {
+  const wanted = name.trim().toLowerCase()
+  if (
+    accounts.some(
+      (account) =>
+        account.id !== exceptId && account.name.trim().toLowerCase() === wanted,
+    )
+  ) {
+    throw new LedgerNameTakenError(name.trim())
+  }
+}
+
+/** Adds a ledger for a bank account, a loan or an expense category. */
+export async function createGroupLedger(
+  repository: LedgerAccountRepository,
+  input: { companyId: string; group: LedgerAccountGroup; name: string },
+): Promise<LedgerAccountRecord> {
+  const accounts = await repository.listByCompanyId(input.companyId)
+  assertLedgerNameFree(accounts, input.name)
+  const taken = new Set(accounts.map((account) => account.code))
+  const { firstCode, accountType } = GROUP_LEDGERS[input.group]
+  let code = firstCode
+  while (taken.has(String(code))) code += 1
+  const [created] = await repository.createMany([
+    {
+      id: crypto.randomUUID(),
+      companyId: input.companyId,
+      code: String(code),
+      name: input.name.trim(),
+      accountType,
+      systemKey: null,
+      isSystem: false,
+      accountGroup: input.group,
+      createdAt: new Date(),
+    },
+  ])
+  return created
 }
 
 export async function listLedgerAccountsByCompany(

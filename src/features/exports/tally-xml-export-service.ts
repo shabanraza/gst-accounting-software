@@ -38,7 +38,10 @@ export type TallyExportInput = {
   from: string
   to: string
   ledgers: Array<
-    Pick<LedgerAccountRecord, 'id' | 'name' | 'accountType' | 'systemKey'>
+    Pick<
+      LedgerAccountRecord,
+      'id' | 'name' | 'accountType' | 'systemKey' | 'accountGroup'
+    >
   >
   parties: Array<
     Pick<
@@ -156,6 +159,19 @@ const GROUP_BY_SYSTEM_KEY: Record<
   cogs: 'Direct Expenses',
   stock_adjustment: 'Indirect Expenses',
   rcm_gst_payable: DUTIES_AND_TAXES,
+  cheques_in_hand: 'Current Assets',
+  cheques_issued: 'Current Liabilities',
+  owner_capital: 'Capital Account',
+  owner_drawings: 'Capital Account',
+  cash_difference: 'Indirect Expenses',
+  loan_interest: 'Indirect Expenses',
+  loan_charges: 'Indirect Expenses',
+}
+
+const GROUP_BY_ACCOUNT_GROUP = {
+  bank: 'Bank Accounts',
+  loan: 'Loans (Liability)',
+  expense: 'Indirect Expenses',
 }
 
 const GROUP_BY_ACCOUNT_TYPE: Record<
@@ -448,7 +464,9 @@ export function buildTallyXml(input: TallyExportInput): TallyExport {
       name: ledger.name,
       parent: ledger.systemKey
         ? GROUP_BY_SYSTEM_KEY[ledger.systemKey]
-        : GROUP_BY_ACCOUNT_TYPE[ledger.accountType],
+        : ledger.accountGroup
+          ? GROUP_BY_ACCOUNT_GROUP[ledger.accountGroup]
+          : GROUP_BY_ACCOUNT_TYPE[ledger.accountType],
       extra: '',
     })
   }

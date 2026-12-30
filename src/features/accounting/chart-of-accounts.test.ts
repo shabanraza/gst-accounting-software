@@ -18,6 +18,8 @@ class InMemoryLedgerAccountRepository implements LedgerAccountRepository {
     return this.accounts.filter((account) => account.companyId === companyId)
   }
 
+  async rename() {}
+
   async createMany(accounts: Array<LedgerAccountRecord>) {
     this.accounts.push(...accounts)
     return accounts
@@ -282,6 +284,7 @@ test('ensureSystemLedger returns the ledger another request just created', async
       await repository.createMany([winner])
       throw new Error('duplicate key value violates unique constraint')
     },
+    rename: async () => {},
   }
 
   const ledger = await ensureSystemLedger(racing, 'company-1', 'rcm_gst_payable')

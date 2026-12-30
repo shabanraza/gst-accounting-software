@@ -202,6 +202,10 @@ function expense(overrides: Partial<ExpenseRecord> = {}): ExpenseRecord {
     expenseAccountId: 'acc-expense',
     paymentAccountId: 'acc-cash',
     ledgerEntryId: 'entry-exp-1',
+    expenseNumber: '',
+    items: [],
+    status: 'posted',
+    cancelLedgerEntryId: null,
     createdAt: new Date(),
     ...overrides,
   }

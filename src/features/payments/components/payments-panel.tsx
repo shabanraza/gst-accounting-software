@@ -47,6 +47,7 @@ import { Tabs, TabsTrigger } from '#/components/ui/tabs.tsx'
 import { WorkspacePage } from '#/features/app-shell/components/workspace-page.tsx'
 import { toastActionError } from '#/features/app-shell/form-error.ts'
 import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
+import { useRefreshCashBank } from '#/features/banking/components/cash-bank-form.tsx'
 import { formatIndianDate } from '#/features/documents/gst-invoice-format.ts'
 import {
   MODE_LABELS,
@@ -55,6 +56,7 @@ import {
 import { formatInr } from '#/lib/format-inr.ts'
 import { useTRPC } from '#/integrations/trpc/react.ts'
 import {
+  chequeBadgeIntent,
   paymentStatusBadgeIntent,
   paymentVoucherStatusBadgeIntent,
 } from '#/lib/badge-intent.ts'
@@ -74,6 +76,7 @@ export function PaymentsPanel({
 }) {
   const trpc = useTRPC()
   const queryClient = useQueryClient()
+  const refreshCashBank = useRefreshCashBank()
   const { companyId, isReady } = useWorkspace()
   const [cancelTarget, setCancelTarget] = React.useState<CancelTarget | null>(
     null,
@@ -112,9 +115,7 @@ export function PaymentsPanel({
     trpc.payments.cancel.mutationOptions({
       onSuccess: async (voucher) => {
         await Promise.all([
-          queryClient.invalidateQueries({
-            queryKey: trpc.payments.list.pathKey(),
-          }),
+          refreshCashBank(),
           queryClient.invalidateQueries({
             queryKey: trpc.sales.list.pathKey(),
           }),
@@ -275,6 +276,14 @@ export function PaymentsPanel({
                       >
                         {cancelled ? 'Cancelled' : 'Posted'}
                       </Badge>
+                      {!cancelled && voucher.cheque?.status === 'open' ? (
+                        <Badge
+                          className="ml-1"
+                          variant={chequeBadgeIntent(voucher.cheque.status)}
+                        >
+                          Cheque open
+                        </Badge>
+                      ) : null}
                     </TableCell>
                     <TableCell>
                       <div className="flex justify-end gap-1">

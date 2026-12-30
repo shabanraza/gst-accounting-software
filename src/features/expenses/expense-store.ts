@@ -1,10 +1,11 @@
-import { eq } from 'drizzle-orm'
+import { and, eq, ne } from 'drizzle-orm'
 
 import { getDb } from '#/db/client.ts'
 import * as schema from '#/db/schema.ts'
 
 import type { AppDatabase } from '#/db/client.ts'
 import type {
+  ExpenseItem,
   ExpenseRecord,
   ExpenseRepository,
 } from '#/features/expenses/expense-service.ts'
@@ -17,8 +18,30 @@ export class InMemoryExpenseRepository implements ExpenseRepository {
     return expense
   }
 
-  async listByCompanyId(companyId: string) {
-    return this.expenses.filter((expense) => expense.companyId === companyId)
+  async listByCompanyId(
+    companyId: string,
+    options?: { includeCancelled?: boolean },
+  ) {
+    return this.expenses.filter(
+      (expense) =>
+        expense.companyId === companyId &&
+        (options?.includeCancelled || expense.status !== 'cancelled'),
+    )
+  }
+
+  async lockById(companyId: string, id: string) {
+    return (
+      this.expenses.find(
+        (row) => row.companyId === companyId && row.id === id,
+      ) ?? null
+    )
+  }
+
+  async markCancelled(expense: ExpenseRecord) {
+    this.expenses = this.expenses.map((row) =>
+      row.id === expense.id ? expense : row,
+    )
+    return expense
   }
 }
 
@@ -42,6 +65,10 @@ function mapRowToExpenseRecord(row: ExpenseRow): ExpenseRecord {
     expenseAccountId: row.expenseAccountId,
     paymentAccountId: row.paymentAccountId,
     ledgerEntryId: row.ledgerEntryId,
+    expenseNumber: row.expenseNumber,
+    items: row.items as Array<ExpenseItem>,
+    status: row.status as ExpenseRecord['status'],
+    cancelLedgerEntryId: row.cancelLedgerEntryId,
     createdAt: row.createdAt,
   }
 }
@@ -69,6 +96,8 @@ export class DrizzleExpenseRepository implements ExpenseRepository {
         expenseAccountId: expense.expenseAccountId,
         paymentAccountId: expense.paymentAccountId,
         ledgerEntryId: expense.ledgerEntryId,
+        expenseNumber: expense.expenseNumber,
+        items: expense.items,
         createdAt: expense.createdAt,
       })
       .returning()
@@ -76,13 +105,55 @@ export class DrizzleExpenseRepository implements ExpenseRepository {
     return mapRowToExpenseRecord(created)
   }
 
-  async listByCompanyId(companyId: string) {
+  async listByCompanyId(
+    companyId: string,
+    options?: { includeCancelled?: boolean },
+  ) {
     const rows = await this.database
       .select()
       .from(schema.expenses)
-      .where(eq(schema.expenses.companyId, companyId))
+      .where(
+        and(
+          eq(schema.expenses.companyId, companyId),
+          options?.includeCancelled
+            ? undefined
+            : ne(schema.expenses.status, 'cancelled'),
+        ),
+      )
 
     return rows.map(mapRowToExpenseRecord)
+  }
+
+  async lockById(companyId: string, id: string) {
+    const rows = await this.database
+      .select()
+      .from(schema.expenses)
+      .where(
+        and(
+          eq(schema.expenses.companyId, companyId),
+          eq(schema.expenses.id, id),
+        ),
+      )
+      .limit(1)
+      .for('update')
+    const row = rows.at(0)
+    return row ? mapRowToExpenseRecord(row) : null
+  }
+
+  async markCancelled(expense: ExpenseRecord) {
+    await this.database
+      .update(schema.expenses)
+      .set({
+        status: 'cancelled',
+        cancelLedgerEntryId: expense.cancelLedgerEntryId,
+      })
+      .where(
+        and(
+          eq(schema.expenses.companyId, expense.companyId),
+          eq(schema.expenses.id, expense.id),
+        ),
+      )
+    return expense
   }
 }
 

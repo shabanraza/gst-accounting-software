@@ -131,6 +131,8 @@ export const ledgerAccounts = pgTable(
     accountType: text('account_type').notNull(),
     systemKey: text('system_key'),
     isSystem: boolean('is_system').notNull().default(false),
+    /** Ledgers the user added: 'bank', 'loan' or 'expense'. Else blank. */
+    accountGroup: text('account_group').notNull().default(''),
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   (table) => [
@@ -824,6 +826,13 @@ export const expenses = pgTable(
     ledgerEntryId: uuid('ledger_entry_id')
       .notNull()
       .references(() => ledgerEntries.id),
+    expenseNumber: text('expense_number').notNull().default(''),
+    /** What was bought, when listed: [{ name, quantity, rate, amount }]. */
+    items: jsonb('items').notNull().default([]),
+    status: text('status').notNull().default('posted'),
+    cancelLedgerEntryId: uuid('cancel_ledger_entry_id').references(
+      () => ledgerEntries.id,
+    ),
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   (table) => [
@@ -1140,6 +1149,15 @@ export const paymentVouchers = pgTable(
     cancelLedgerEntryId: uuid('cancel_ledger_entry_id').references(
       () => ledgerEntries.id,
     ),
+    /** Blank, or 'open' / 'cleared' for a cheque held outside the bank. */
+    chequeStatus: text('cheque_status').notNull().default(''),
+    chequeClearedDate: text('cheque_cleared_date'),
+    chequeAccountId: uuid('cheque_account_id').references(
+      () => ledgerAccounts.id,
+    ),
+    chequeLedgerEntryId: uuid('cheque_ledger_entry_id').references(
+      () => ledgerEntries.id,
+    ),
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   (table) => [
@@ -1249,6 +1267,109 @@ export const recurringInvoices = pgTable(
     index('recurring_invoices_company_next_run_idx').on(
       table.companyId,
       table.nextRunDate,
+    ),
+  ],
+)
+
+/** Details of a bank account; its money sits in `ledgerAccountId`. */
+export const bankAccounts = pgTable(
+  'bank_accounts',
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    ledgerAccountId: uuid('ledger_account_id')
+      .notNull()
+      .references(() => ledgerAccounts.id),
+    name: text('name').notNull(),
+    accountNumber: text('account_number').notNull().default(''),
+    ifsc: text('ifsc').notNull().default(''),
+    upiId: text('upi_id').notNull().default(''),
+    /** Signed: negative for an overdraft. */
+    openingBalance: text('opening_balance').notNull().default('0.00'),
+    openingDate: text('opening_date').notNull(),
+    openingLedgerEntryId: uuid('opening_ledger_entry_id').references(
+      () => ledgerEntries.id,
+    ),
+    status: text('status').notNull().default('active'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex('bank_accounts_company_ledger_idx').on(
+      table.companyId,
+      table.ledgerAccountId,
+    ),
+  ],
+)
+
+export const loanAccounts = pgTable(
+  'loan_accounts',
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    ledgerAccountId: uuid('ledger_account_id')
+      .notNull()
+      .references(() => ledgerAccounts.id),
+    name: text('name').notNull(),
+    lender: text('lender').notNull().default(''),
+    accountNumber: text('account_number').notNull().default(''),
+    description: text('description').notNull().default(''),
+    interestRate: text('interest_rate').notNull().default(''),
+    termMonths: integer('term_months'),
+    openingBalance: text('opening_balance').notNull(),
+    openingDate: text('opening_date').notNull(),
+    status: text('status').notNull().default('active'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('loan_accounts_company_idx').on(table.companyId)],
+)
+
+/** Transfers, balance adjustments and loan entries. */
+export const cashBankEntries = pgTable(
+  'cash_bank_entries',
+  {
+    id: uuid().defaultRandom().primaryKey(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    entryNumber: text('entry_number').notNull(),
+    kind: text('kind').notNull(),
+    entryDate: text('entry_date').notNull(),
+    /** The ledger the money left (credited) and the one it reached (debited). */
+    fromAccountId: uuid('from_account_id')
+      .notNull()
+      .references(() => ledgerAccounts.id),
+    toAccountId: uuid('to_account_id')
+      .notNull()
+      .references(() => ledgerAccounts.id),
+    loanAccountId: uuid('loan_account_id').references(() => loanAccounts.id),
+    amount: text('amount').notNull(),
+    /** Part of a loan repayment that is interest; the rest is principal. */
+    interestAmount: text('interest_amount').notNull().default('0.00'),
+    reason: text('reason').notNull().default(''),
+    narration: text('narration').notNull().default(''),
+    status: text('status').notNull().default('posted'),
+    ledgerEntryId: uuid('ledger_entry_id')
+      .notNull()
+      .references(() => ledgerEntries.id),
+    cancelLedgerEntryId: uuid('cancel_ledger_entry_id').references(
+      () => ledgerEntries.id,
+    ),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('cash_bank_entries_company_date_idx').on(
+      table.companyId,
+      table.entryDate,
+    ),
+    index('cash_bank_entries_company_loan_idx').on(
+      table.companyId,
+      table.loanAccountId,
     ),
   ],
 )

@@ -1,6 +1,13 @@
 import Decimal from 'decimal.js'
 
-import { postLedgerEntry } from '#/features/accounting/posting-engine.ts'
+import {
+  ensureSystemLedger,
+  isCashOrBankLedger,
+} from '#/features/accounting/chart-of-accounts.ts'
+import {
+  postLedgerEntry,
+  reverseLedgerEntry,
+} from '#/features/accounting/posting-engine.ts'
 import { nextDocumentNumber } from '#/features/documents/document-sequence-service.ts'
 import { DomainError } from '#/lib/domain-error.ts'
 
@@ -45,6 +52,18 @@ export type PaymentVoucherAllocationRecord = {
   createdAt: Date
 }
 
+/**
+ * A cheque waits in its own ledger (Cheques in Hand / Cheques Issued) while
+ * `open`; clearing it moves the amount to or from a bank account.
+ */
+export type VoucherCheque = {
+  status: 'open' | 'cleared'
+  clearedDate: string | null
+  /** The account it was deposited into or paid from. */
+  accountId: string | null
+  ledgerEntryId: string | null
+}
+
 export type PaymentVoucherRecord = {
   id: string
   companyId: string
@@ -63,6 +82,8 @@ export type PaymentVoucherRecord = {
   status: PaymentVoucherStatus
   ledgerEntryId: string
   cancelLedgerEntryId: string | null
+  /** Null for other modes and for cheques posted straight to a bank. */
+  cheque?: VoucherCheque | null
   createdAt: Date
   allocations: Array<PaymentVoucherAllocationRecord>
 }
@@ -117,7 +138,8 @@ export type PostPaymentVoucherInput = {
   partyId: string
   voucherDate: string
   mode: PaymentVoucherMode
-  cashBankAccountId: string
+  /** Leave out for a cheque that is not deposited or cleared yet. */
+  cashBankAccountId?: string
   reference?: string
   amount: string
   narration?: string
@@ -200,12 +222,41 @@ async function assertCashBankAccount(
   const accounts = await deps.ledgers.listByCompanyId(companyId)
   const account = accounts.find((row) => row.id === accountId)
   const isCashOrBank =
-    account?.accountType === 'asset' &&
-    (account.systemKey === null ||
-      account.systemKey === 'cash' ||
-      account.systemKey === 'bank')
+    account &&
+    (isCashOrBankLedger(account) ||
+      (account.accountType === 'asset' &&
+        account.systemKey === null &&
+        !account.accountGroup))
   if (!isCashOrBank) {
     throw new PaymentVoucherError('Choose a cash or bank ledger')
+  }
+}
+
+/** The cash/bank ledger to post to, or the one a new cheque waits in. */
+async function moneyAccount(
+  deps: PaymentVoucherDependencies,
+  input: PostPaymentVoucherInput,
+): Promise<{ id: string; cheque: VoucherCheque | null }> {
+  if (input.cashBankAccountId) {
+    await assertCashBankAccount(deps, input.companyId, input.cashBankAccountId)
+    return { id: input.cashBankAccountId, cheque: null }
+  }
+  if (input.mode !== 'cheque') {
+    throw new PaymentVoucherError('Choose a cash or bank ledger')
+  }
+  const ledger = await ensureSystemLedger(
+    deps.ledgers,
+    input.companyId,
+    input.kind === 'receipt' ? 'cheques_in_hand' : 'cheques_issued',
+  )
+  return {
+    id: ledger.id,
+    cheque: {
+      status: 'open',
+      clearedDate: null,
+      accountId: null,
+      ledgerEntryId: null,
+    },
   }
 }
 
@@ -458,7 +509,7 @@ export async function postPaymentVoucher(
   }
 
   const party = await loadParty(deps, input.companyId, input.partyId)
-  await assertCashBankAccount(deps, input.companyId, input.cashBankAccountId)
+  const { id: moneyAccountId, cheque } = await moneyAccount(deps, input)
   const controlId = await controlAccountId(
     deps,
     input.companyId,
@@ -480,7 +531,7 @@ export async function postPaymentVoucher(
   const voucherNumber = await allocateVoucherNumber(deps, input)
   const value = formatMoney(amount)
   const cashLine = {
-    ledgerAccountId: input.cashBankAccountId,
+    ledgerAccountId: moneyAccountId,
     debit: input.kind === 'receipt' ? value : '0.00',
     credit: input.kind === 'receipt' ? '0.00' : value,
   }
@@ -508,7 +559,7 @@ export async function postPaymentVoucher(
     partyId: party.id,
     voucherDate: input.voucherDate,
     mode: input.mode,
-    cashBankAccountId: input.cashBankAccountId,
+    cashBankAccountId: moneyAccountId,
     partyAccountId: controlId,
     reference: input.reference?.trim() ?? '',
     amount: value,
@@ -517,6 +568,7 @@ export async function postPaymentVoucher(
     status: 'posted',
     ledgerEntryId: entry.id,
     cancelLedgerEntryId: null,
+    cheque,
     createdAt: new Date(),
     allocations: rows,
   })
@@ -661,6 +713,11 @@ export async function cancelPaymentVoucher(
     input.companyId,
     input.voucherId,
   )
+  if (voucher.cheque?.status === 'cleared') {
+    throw new PaymentVoucherError(
+      `The cheque for ${voucher.voucherNumber} is already ${voucher.kind === 'receipt' ? 'deposited' : 'cleared'}. Reopen it in Cheques first`,
+    )
+  }
   for (const allocation of voucher.allocations) {
     const amount = new Decimal(allocation.amount)
     if (allocation.documentType === 'party_opening') {
@@ -740,5 +797,86 @@ export async function cancelPaymentVoucher(
     ...voucher,
     status: 'cancelled',
     cancelLedgerEntryId: reverse.id,
+  })
+}
+
+/** Deposits a received cheque into a bank, or pays an issued one from it. */
+export async function clearCheque(
+  deps: PaymentVoucherDependencies,
+  input: {
+    companyId: string
+    voucherId: string
+    accountId: string
+    clearedDate: string
+  },
+): Promise<PaymentVoucherRecord> {
+  const voucher = await loadVoucherForUpdate(
+    deps,
+    input.companyId,
+    input.voucherId,
+  )
+  if (voucher.cheque?.status !== 'open') {
+    throw new PaymentVoucherError('This cheque is not open')
+  }
+  if (input.clearedDate < voucher.voucherDate) {
+    throw new PaymentVoucherError('Date is before the cheque was recorded')
+  }
+  const account = (await deps.ledgers.listByCompanyId(input.companyId)).find(
+    (row) => row.id === input.accountId,
+  )
+  if (!account || !isCashOrBankLedger(account)) {
+    throw new PaymentVoucherError('Choose cash or one of your bank accounts')
+  }
+  const received = voucher.kind === 'receipt'
+  const [debit, credit] = received
+    ? [account.id, voucher.cashBankAccountId]
+    : [voucher.cashBankAccountId, account.id]
+  const entry = await postLedgerEntry(deps.posting, {
+    companyId: input.companyId,
+    entryDate: input.clearedDate,
+    narration: `Cheque${voucher.reference ? ` ${voucher.reference}` : ''} ${received ? 'deposited' : 'cleared'}: ${voucher.voucherNumber}`,
+    voucherType: 'contra',
+    lines: [
+      { ledgerAccountId: debit, debit: voucher.amount, credit: '0.00' },
+      { ledgerAccountId: credit, debit: '0.00', credit: voucher.amount },
+    ],
+  })
+  return deps.paymentVouchers.save({
+    ...voucher,
+    cheque: {
+      status: 'cleared',
+      clearedDate: input.clearedDate,
+      accountId: account.id,
+      ledgerEntryId: entry.id,
+    },
+  })
+}
+
+/** Undoes a deposit or clearing; the cheque is open again. */
+export async function reopenCheque(
+  deps: PaymentVoucherDependencies,
+  input: { companyId: string; voucherId: string },
+): Promise<PaymentVoucherRecord> {
+  const voucher = await loadVoucherForUpdate(
+    deps,
+    input.companyId,
+    input.voucherId,
+  )
+  if (voucher.cheque?.status !== 'cleared' || !voucher.cheque.ledgerEntryId) {
+    throw new PaymentVoucherError('This cheque is already open')
+  }
+  await reverseLedgerEntry(deps.posting, {
+    companyId: input.companyId,
+    entryId: voucher.cheque.ledgerEntryId,
+    narration: `Cheque reopened: ${voucher.voucherNumber}`,
+  })
+  return deps.paymentVouchers.save({
+    ...voucher,
+    cheque: {
+      status: 'open',
+      clearedDate: null,
+      accountId: null,
+      ledgerEntryId: null,
+    },
   })
 }
