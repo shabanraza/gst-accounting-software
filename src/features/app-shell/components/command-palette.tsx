@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { FilePlusIcon, TruckIcon, BanknoteIcon } from 'lucide-react'
+import { PlusIcon } from 'lucide-react'
 
 import {
   CommandDialog,
@@ -15,11 +15,15 @@ import {
 import {
   appNav,
   filterAppNav,
+  navCreateActions,
 } from '#/features/app-shell/data/app-shell-nav.ts'
 import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
 import { useTRPC } from '#/integrations/trpc/react.ts'
 
-import type { AppNavItem } from '#/features/app-shell/data/app-shell-nav.ts'
+import type {
+  AppNavItem,
+  NavCreateAction,
+} from '#/features/app-shell/data/app-shell-nav.ts'
 import type { Capability } from '#/features/companies/membership-service.ts'
 
 function flattenNavItems(capabilities: Array<Capability>) {
@@ -71,11 +75,14 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const parties = partiesQuery.data ?? []
   const items = itemsQuery.data ?? []
 
-  function go(
-    to: AppNavItem['path'] | '/app/sales/new' | '/app/purchases/new',
-  ) {
+  function go(to: AppNavItem['path']) {
     onOpenChange(false)
     void navigate({ to })
+  }
+
+  function create({ to, search }: Pick<NavCreateAction, 'to' | 'search'>) {
+    onOpenChange(false)
+    void navigate({ to, search })
   }
 
   return (
@@ -84,27 +91,16 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
       <CommandList>
         <CommandEmpty>No results found.</CommandEmpty>
         <CommandGroup heading="Quick create">
-          <CommandItem
-            onSelect={() => go('/app/sales/new')}
-            value="new sales bill invoice"
-          >
-            <FilePlusIcon />
-            New sales invoice
-          </CommandItem>
-          <CommandItem
-            onSelect={() => go('/app/purchases/new')}
-            value="new purchase bill"
-          >
-            <TruckIcon />
-            New purchase bill
-          </CommandItem>
-          <CommandItem
-            onSelect={() => go('/app/payments')}
-            value="record payment receipt"
-          >
-            <BanknoteIcon />
-            Record payment
-          </CommandItem>
+          {navCreateActions(capabilities).map((action) => (
+            <CommandItem
+              key={action.label}
+              onSelect={() => create(action)}
+              value={`add ${action.label}`}
+            >
+              <PlusIcon />
+              {action.label}
+            </CommandItem>
+          ))}
         </CommandGroup>
         <CommandSeparator />
         <CommandGroup heading="Go to">

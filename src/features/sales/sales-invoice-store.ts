@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm'
 
 import { getDb } from '#/db/client.ts'
 import * as schema from '#/db/schema.ts'
@@ -11,6 +11,11 @@ import {
 } from '#/lib/list-query.ts'
 import type { ListQueryOptions } from '#/lib/list-query.ts'
 
+import { collectItemPrices } from '#/features/accounting/item-price-history.ts'
+import type {
+  ItemPriceQuery,
+  ItemPriceRecord,
+} from '#/features/accounting/item-price-history.ts'
 import type { AppDatabase } from '#/db/client.ts'
 import type { TaxMode } from '#/features/accounting/voucher-math.ts'
 import type {
@@ -53,6 +58,24 @@ export class InMemorySalesInvoiceRepository implements SalesInvoiceRepository {
       this.invoices[index] = invoice
     }
     return invoice
+  }
+
+  async listItemPrices(companyId: string, query: ItemPriceQuery) {
+    return collectItemPrices(
+      this.invoices
+        .filter(
+          (invoice) =>
+            invoice.companyId === companyId && invoice.status !== 'cancelled',
+        )
+        .map((invoice) => ({
+          ...invoice,
+          number: invoice.invoiceNumber,
+          date: invoice.invoiceDate,
+          partyId: invoice.customerId,
+          partyName: invoice.partyNameSnapshot,
+        })),
+      query,
+    )
   }
 
   async listByCompanyId(companyId: string, options?: ListQueryOptions) {
@@ -309,6 +332,50 @@ export class DrizzleSalesInvoiceRepository implements SalesInvoiceRepository {
       .where(eq(schema.salesInvoices.id, invoice.id))
 
     return invoice
+  }
+
+  async listItemPrices(
+    companyId: string,
+    query: ItemPriceQuery,
+  ): Promise<Array<ItemPriceRecord>> {
+    const rows = await this.database
+      .select({
+        id: schema.salesInvoiceLines.id,
+        number: schema.salesInvoices.invoiceNumber,
+        date: schema.salesInvoices.invoiceDate,
+        partyId: schema.salesInvoices.customerId,
+        partyName: schema.salesInvoices.partyNameSnapshot,
+        quantity: schema.salesInvoiceLines.quantity,
+        unit: schema.salesInvoiceLines.unit,
+        rate: schema.salesInvoiceLines.rate,
+        gstRate: schema.salesInvoiceLines.gstRate,
+        discountPercent: schema.salesInvoiceLines.discountPercent,
+        taxMode: schema.salesInvoices.taxMode,
+      })
+      .from(schema.salesInvoiceLines)
+      .innerJoin(
+        schema.salesInvoices,
+        eq(schema.salesInvoiceLines.salesInvoiceId, schema.salesInvoices.id),
+      )
+      .where(
+        and(
+          eq(schema.salesInvoices.companyId, companyId),
+          ne(schema.salesInvoices.status, 'cancelled'),
+          eq(schema.salesInvoiceLines.itemId, query.itemId),
+          query.partyId
+            ? eq(schema.salesInvoices.customerId, query.partyId)
+            : undefined,
+          query.exceptPartyId
+            ? ne(schema.salesInvoices.customerId, query.exceptPartyId)
+            : undefined,
+        ),
+      )
+      .orderBy(
+        desc(schema.salesInvoices.invoiceDate),
+        desc(schema.salesInvoices.createdAt),
+      )
+      .limit(query.limit)
+    return rows.map((row) => ({ ...row, taxMode: row.taxMode as TaxMode }))
   }
 
   async listByCompanyId(companyId: string, options?: ListQueryOptions) {

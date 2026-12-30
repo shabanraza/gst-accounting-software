@@ -62,11 +62,26 @@ export type AppNavPath =
   | '/app/reports'
   | '/app/settings'
 
+/** Opens a blank entry of the page it belongs to. */
+export type NavCreateAction = {
+  label: string
+  to:
+    | '/app/sales/new'
+    | '/app/purchases/new'
+    | '/app/payments'
+    | '/app/expenses'
+    | '/app/masters/items'
+    | '/app/masters/parties'
+  search?: { new: true; mode?: 'receipts' }
+  capability: Capability
+}
+
 export type AppNavItem = {
   label: string
   path: AppNavPath
   icon: LucideIcon
   requiredCapability?: Capability
+  create?: NavCreateAction
 }
 
 export type AppNavSection =
@@ -97,7 +112,16 @@ export const appNav: Array<AppNavSection> = [
     label: 'Sales',
     icon: TrendingUpIcon,
     items: [
-      { label: 'Sales invoices', path: '/app/sales', icon: FileTextIcon },
+      {
+        label: 'Sales invoices',
+        path: '/app/sales',
+        icon: FileTextIcon,
+        create: {
+          label: 'New sales invoice',
+          to: '/app/sales/new',
+          capability: 'post_sales',
+        },
+      },
       {
         label: 'Quotations & orders',
         path: '/app/sales/documents',
@@ -116,7 +140,16 @@ export const appNav: Array<AppNavSection> = [
     label: 'Purchase',
     icon: ShoppingCartIcon,
     items: [
-      { label: 'Purchase bills', path: '/app/purchases', icon: ReceiptIcon },
+      {
+        label: 'Purchase bills',
+        path: '/app/purchases',
+        icon: ReceiptIcon,
+        create: {
+          label: 'New purchase bill',
+          to: '/app/purchases/new',
+          capability: 'post_purchase',
+        },
+      },
       { label: 'Scanned bills', path: '/app/ocr', icon: ScanTextIcon },
       {
         label: 'Purchase orders',
@@ -139,6 +172,12 @@ export const appNav: Array<AppNavSection> = [
         label: 'Receipts & payments',
         path: '/app/payments',
         icon: BanknoteIcon,
+        create: {
+          label: 'New receipt',
+          to: '/app/payments',
+          search: { mode: 'receipts', new: true },
+          capability: 'post_payment',
+        },
       },
       {
         label: 'Bank reconciliation',
@@ -146,7 +185,17 @@ export const appNav: Array<AppNavSection> = [
         icon: LandmarkIcon,
         requiredCapability: 'reconcile_bank',
       },
-      { label: 'Expenses', path: '/app/expenses', icon: CreditCardIcon },
+      {
+        label: 'Expenses',
+        path: '/app/expenses',
+        icon: CreditCardIcon,
+        create: {
+          label: 'New expense',
+          to: '/app/expenses',
+          search: { new: true },
+          capability: 'post_voucher',
+        },
+      },
     ],
   },
   {
@@ -154,7 +203,17 @@ export const appNav: Array<AppNavSection> = [
     label: 'Inventory',
     icon: BoxesIcon,
     items: [
-      { label: 'Items', path: '/app/masters/items', icon: PackageIcon },
+      {
+        label: 'Items',
+        path: '/app/masters/items',
+        icon: PackageIcon,
+        create: {
+          label: 'New item',
+          to: '/app/masters/items',
+          search: { new: true },
+          capability: 'manage_inventory',
+        },
+      },
       { label: 'Godowns', path: '/app/masters/godowns', icon: WarehouseIcon },
       { label: 'Stock', path: '/app/inventory', icon: LayersIcon },
     ],
@@ -168,6 +227,12 @@ export const appNav: Array<AppNavSection> = [
         label: 'Customers & suppliers',
         path: '/app/masters/parties',
         icon: ContactIcon,
+        create: {
+          label: 'New party',
+          to: '/app/masters/parties',
+          search: { new: true },
+          capability: 'manage_masters',
+        },
       },
     ],
   },
@@ -221,6 +286,19 @@ export const appNavItems: Array<AppNavItem> = appNav.flatMap((section) =>
     ? [{ label: section.label, path: section.path, icon: section.icon }]
     : section.items,
 )
+
+/** The entries these capabilities may save, in menu order. */
+export function navCreateActions(
+  capabilities: Array<Capability>,
+): Array<NavCreateAction> {
+  return filterAppNav(appNav, capabilities)
+    .flatMap((section) => (section.kind === 'link' ? [section] : section.items))
+    .flatMap((item) =>
+      item.create && capabilities.includes(item.create.capability)
+        ? [item.create]
+        : [],
+    )
+}
 
 export function filterAppNav(
   sections: Array<AppNavSection>,

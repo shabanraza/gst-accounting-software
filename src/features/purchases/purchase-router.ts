@@ -2,6 +2,10 @@ import { z } from 'zod'
 import { imeisSchema } from '#/features/inventory/imei.ts'
 import { amountSchema } from '#/lib/amount-schema.ts'
 
+import {
+  itemPricesInputSchema,
+  loadItemPrices,
+} from '#/features/accounting/item-price-history.ts'
 import { ensureSystemLedger } from '#/features/accounting/chart-of-accounts.ts'
 import { recordDocumentEvent } from '#/features/audit/audit-service.ts'
 import { recordPurchaseSummary } from '#/features/dashboard/dashboard-summary-service.ts'
@@ -115,6 +119,16 @@ export const createPurchasesRouter = (
         }
         return bill
       }),
+    itemPrices: capabilityProcedure('view')
+      .input(itemPricesInputSchema)
+      .query(({ input }) =>
+        loadItemPrices(
+          async (companyId, query) =>
+            (await bills.listItemPrices?.(companyId, query)) ?? [],
+          input.companyId,
+          input,
+        ),
+      ),
     postBill: capabilityProcedure('post_purchase')
       .input(postPurchaseBillInputSchema)
       .mutation(async ({ ctx, input }) => {

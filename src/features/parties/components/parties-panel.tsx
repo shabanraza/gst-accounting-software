@@ -49,7 +49,13 @@ function partyTypeBadge(partyType: PartyType) {
   return <Badge variant={partyTypeBadgeIntent(partyType)}>{label}</Badge>
 }
 
-export function PartiesPanel() {
+export function PartiesPanel({
+  createOpen,
+  onCreateOpenChange,
+}: {
+  createOpen: boolean
+  onCreateOpenChange: (open: boolean) => void
+}) {
   const trpc = useTRPC()
   const { companyId, isReady, error: workspaceError } = useWorkspace()
   const [query, setQuery] = React.useState('')
@@ -121,6 +127,8 @@ export function PartiesPanel() {
     <WorkspacePage
       actions={
         <CreatePartyDialog
+          onOpenChange={onCreateOpenChange}
+          open={createOpen}
           trigger={
             <Button>
               <PlusIcon data-icon="inline-start" />

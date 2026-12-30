@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, lte } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, lte, ne } from 'drizzle-orm'
 
 import { getDb } from '#/db/client.ts'
 import * as schema from '#/db/schema.ts'
@@ -11,6 +11,11 @@ import {
 } from '#/lib/list-query.ts'
 import type { ListQueryOptions } from '#/lib/list-query.ts'
 
+import { collectItemPrices } from '#/features/accounting/item-price-history.ts'
+import type {
+  ItemPriceQuery,
+  ItemPriceRecord,
+} from '#/features/accounting/item-price-history.ts'
 import type { AppDatabase } from '#/db/client.ts'
 import type { TaxMode } from '#/features/accounting/voucher-math.ts'
 import type {
@@ -72,6 +77,21 @@ export class InMemoryPurchaseBillRepository implements PurchaseBillRepository {
         line.id === lineId ? { ...line, imeis } : line,
       ),
     }
+  }
+
+  async listItemPrices(companyId: string, query: ItemPriceQuery) {
+    return collectItemPrices(
+      this.bills
+        .filter((bill) => bill.companyId === companyId)
+        .map((bill) => ({
+          ...bill,
+          number: bill.supplierBillNumber,
+          date: bill.billDate,
+          partyId: bill.supplierId,
+          partyName: bill.partyNameSnapshot,
+        })),
+      query,
+    )
   }
 
   async listByCompanyId(companyId: string, options?: ListQueryOptions) {
@@ -309,6 +329,49 @@ export class DrizzlePurchaseBillRepository implements PurchaseBillRepository {
           eq(schema.purchaseBillLines.id, lineId),
         ),
       )
+  }
+
+  async listItemPrices(
+    companyId: string,
+    query: ItemPriceQuery,
+  ): Promise<Array<ItemPriceRecord>> {
+    const rows = await this.database
+      .select({
+        id: schema.purchaseBillLines.id,
+        number: schema.purchaseBills.supplierBillNumber,
+        date: schema.purchaseBills.billDate,
+        partyId: schema.purchaseBills.supplierId,
+        partyName: schema.purchaseBills.partyNameSnapshot,
+        quantity: schema.purchaseBillLines.quantity,
+        unit: schema.purchaseBillLines.unit,
+        rate: schema.purchaseBillLines.rate,
+        gstRate: schema.purchaseBillLines.gstRate,
+        discountPercent: schema.purchaseBillLines.discountPercent,
+        taxMode: schema.purchaseBills.taxMode,
+      })
+      .from(schema.purchaseBillLines)
+      .innerJoin(
+        schema.purchaseBills,
+        eq(schema.purchaseBillLines.purchaseBillId, schema.purchaseBills.id),
+      )
+      .where(
+        and(
+          eq(schema.purchaseBills.companyId, companyId),
+          eq(schema.purchaseBillLines.itemId, query.itemId),
+          query.partyId
+            ? eq(schema.purchaseBills.supplierId, query.partyId)
+            : undefined,
+          query.exceptPartyId
+            ? ne(schema.purchaseBills.supplierId, query.exceptPartyId)
+            : undefined,
+        ),
+      )
+      .orderBy(
+        desc(schema.purchaseBills.billDate),
+        desc(schema.purchaseBills.createdAt),
+      )
+      .limit(query.limit)
+    return rows.map((row) => ({ ...row, taxMode: row.taxMode as TaxMode }))
   }
 
   async listByCompanyId(companyId: string, options?: ListQueryOptions) {

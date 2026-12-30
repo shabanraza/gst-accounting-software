@@ -70,6 +70,8 @@ import {
   uqcForUnit,
 } from '#/features/app-shell/data/india-masters.ts'
 import { isExportSupply } from '#/features/gst/export-supply.ts'
+import { ItemPricesPopover } from '#/features/accounting/components/item-prices-popover.tsx'
+import { rateFromPrice } from '#/features/accounting/item-price-history.ts'
 import { formatInr } from '#/lib/format-inr.ts'
 import {
   addScannedItem,
@@ -2024,6 +2026,25 @@ function VoucherEntryForm({
                               IMEI {line.imeis?.length ?? 0} of{' '}
                               {line.quantity || 0}
                             </Button>
+                          ) : null}
+                          {line.itemId && companyId ? (
+                            <ItemPricesPopover
+                              companyId={companyId}
+                              itemId={line.itemId}
+                              kind={isSales ? 'sales' : 'purchases'}
+                              onPick={(price) =>
+                                updateLine(line.key, {
+                                  rate: rateFromPrice(
+                                    price,
+                                    taxMode,
+                                    line.gstRate,
+                                  ),
+                                  discountPercent: price.discountPercent,
+                                })
+                              }
+                              partyId={partyId}
+                              unit={line.unit}
+                            />
                           ) : null}
                           {line.hsnCode ? (
                             <span className="truncate px-2 font-mono text-[10px] text-muted-foreground">
