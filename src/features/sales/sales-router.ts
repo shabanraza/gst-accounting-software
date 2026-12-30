@@ -314,7 +314,7 @@ export type PostSalesInvoiceRequest = Omit<
 
 /** What posting a receipt with the invoice needs beyond the transaction. */
 export type SaleReceiptDependencies = {
-  ledgers: Pick<LedgerAccountRepository, 'listByCompanyId'>
+  ledgers: LedgerAccountRepository
   financialYears: Pick<FinancialYearRepository, 'listByCompanyId'>
 }
 
@@ -342,7 +342,11 @@ async function postSaleReceipts(
   ])
   const deps = {
     ...tx,
-    ledgers: { listByCompanyId: async () => accounts },
+    ledgers: {
+      listByCompanyId: async () => accounts,
+      createMany: receipts.ledgers.createMany.bind(receipts.ledgers),
+      rename: receipts.ledgers.rename.bind(receipts.ledgers),
+    },
     financialYears: { listByCompanyId: async () => years },
   }
   const bankAccountId = accounts.find((row) => row.systemKey === 'bank')?.id

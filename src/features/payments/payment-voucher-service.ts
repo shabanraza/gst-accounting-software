@@ -122,7 +122,7 @@ export type PaymentVoucherDependencies = {
   parties: PartyRepository
   sequences: DocumentSequenceRepository
   paymentVouchers: PaymentVoucherRepository
-  ledgers: Pick<LedgerAccountRepository, 'listByCompanyId'>
+  ledgers: LedgerAccountRepository
   financialYears: Pick<FinancialYearRepository, 'listByCompanyId'>
   openingBalances?: PartyOpeningBalanceRepository
 }

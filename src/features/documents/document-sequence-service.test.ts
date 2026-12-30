@@ -86,4 +86,20 @@ describe('nextDocumentNumber', () => {
     expect(allocations).toEqual(['INV', 'INV'])
     expect([first, second]).toEqual(['INV-7', 'INV-8'])
   })
+
+  test('carries on in a new financial year, and in an old one after it', async () => {
+    const repository = new InMemoryDocumentSequenceRepository()
+    const next = (financialYearId: string) =>
+      nextDocumentNumber(repository, {
+        companyId: 'company-1',
+        financialYearId,
+        voucherType: 'receipt',
+        series: 'RCT',
+        padLength: 4,
+      })
+
+    expect(await next('fy-1')).toBe('RCT-0001')
+    expect(await next('fy-2')).toBe('RCT-0002')
+    expect(await next('fy-1')).toBe('RCT-0003')
+  })
 })

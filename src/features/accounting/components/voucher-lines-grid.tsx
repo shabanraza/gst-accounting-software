@@ -1,0 +1,417 @@
+import type * as React from 'react'
+import { Trash2Icon } from 'lucide-react'
+
+import { FieldError } from '#/components/form-field.tsx'
+import { Button } from '#/components/ui/button.tsx'
+import { Input } from '#/components/ui/input.tsx'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '#/components/ui/table.tsx'
+import { ItemPricesPopover } from '#/features/accounting/components/item-prices-popover.tsx'
+import {
+  VoucherColumnHead,
+  useVoucherColumnWidths,
+} from '#/features/accounting/components/voucher-column-head.tsx'
+import { rateFromPrice } from '#/features/accounting/item-price-history.ts'
+import type {
+  LineStock,
+  VoucherLineProblems,
+} from '#/features/accounting/voucher-check.ts'
+import { gridMinWidth } from '#/features/accounting/voucher-columns.ts'
+import type { VoucherColumn } from '#/features/accounting/voucher-columns.ts'
+import type {
+  ComputedVoucherLine,
+  SupplyRegion,
+  TaxMode,
+  VoucherLineDraft,
+} from '#/features/accounting/voucher-math.ts'
+import { MasterLookup } from '#/features/app-shell/components/master-lookup.tsx'
+import { useIsMobile } from '#/hooks/use-mobile.ts'
+import { formatInr } from '#/lib/format-inr.ts'
+import { cn } from '#/lib/utils.ts'
+
+export type VoucherCell = 'quantity' | 'rate' | 'discountPercent'
+
+type VoucherLinesGridProps = {
+  lines: Array<ComputedVoucherLine>
+  problems: Partial<Record<string, VoucherLineProblems>>
+  stock: Partial<Record<string, LineStock>>
+  itemOptions: React.ComponentProps<typeof MasterLookup>['options']
+  isSales: boolean
+  showsGst: boolean
+  region: SupplyRegion
+  taxMode: TaxMode
+  reverseCharge: boolean
+  companyId: string | null | undefined
+  partyId: string
+  tracksImei: (itemId: string) => boolean
+  onUpdateLine: (key: string, patch: Partial<VoucherLineDraft>) => void
+  onSelectItem: (key: string, itemId: string) => void
+  onItemPicked: (rowIndex: number) => void
+  onCreateItem: (key: string) => void
+  onChooseHandsets: (key: string) => void
+  onRemoveLine: (key: string) => void
+  onRowFocus: (rowIndex: number) => void
+  onCellKeyDown: (
+    event: React.KeyboardEvent<HTMLInputElement>,
+    rowIndex: number,
+    cell: VoucherCell,
+  ) => void
+}
+
+function lineGstAmount(line: ComputedVoucherLine, region: SupplyRegion) {
+  return region === 'local'
+    ? Number(line.cgstAmount) + Number(line.sgstAmount)
+    : Number(line.igstAmount)
+}
+
+function problemText(problems: VoucherLineProblems | undefined) {
+  return problems ? Object.values(problems).join(' ') : ''
+}
+
+const cellLabels: Record<VoucherCell, string> = {
+  quantity: 'Quantity',
+  rate: 'Rate',
+  discountPercent: 'Discount %',
+}
+
+/** The item lines of a bill: a grid on a computer, stacked cards on a phone. */
+export function VoucherLinesGrid(props: VoucherLinesGridProps) {
+  const isMobile = useIsMobile()
+  return isMobile ? <LineCards {...props} /> : <LineTable {...props} />
+}
+
+function useLineParts(props: VoucherLinesGridProps) {
+  const errorId = (line: ComputedVoucherLine) => `line-${line.key}-error`
+
+  const invalid = (line: ComputedVoucherLine, wrong: string | undefined) => ({
+    'aria-invalid': wrong ? (true as const) : undefined,
+    'aria-describedby': wrong ? errorId(line) : undefined,
+  })
+
+  const cellInput = (
+    line: ComputedVoucherLine,
+    rowIndex: number,
+    cell: VoucherCell,
+    inputProps: React.ComponentProps<typeof Input>,
+  ) => (
+    <Input
+      {...invalid(line, props.problems[line.key]?.[cell])}
+      aria-label={`${cellLabels[cell]}, row ${rowIndex + 1}`}
+      data-voucher-cell={`${rowIndex}-${cell}`}
+      inputMode="decimal"
+      onChange={(event) =>
+        props.onUpdateLine(line.key, { [cell]: event.target.value })
+      }
+      onFocus={() => props.onRowFocus(rowIndex)}
+      onKeyDown={(event) => props.onCellKeyDown(event, rowIndex, cell)}
+      value={line[cell]}
+      {...inputProps}
+    />
+  )
+
+  const itemLookup = (
+    line: ComputedVoucherLine,
+    rowIndex: number,
+    appearance: 'grid' | 'default',
+  ) => (
+    <MasterLookup
+      {...invalid(line, props.problems[line.key]?.item)}
+      appearance={appearance}
+      cellId={`${rowIndex}-item`}
+      createAction={{
+        label: 'Add new item…',
+        onSelect: () => props.onCreateItem(line.key),
+      }}
+      emptyText="No items yet."
+      onFocus={() => props.onRowFocus(rowIndex)}
+      onPicked={() => props.onItemPicked(rowIndex)}
+      onValueChange={(value) => props.onSelectItem(line.key, value)}
+      options={props.itemOptions}
+      placeholder="Select item"
+      searchPlaceholder="Search name / HSN / barcode"
+      title="Item lookup"
+      value={line.itemId}
+    />
+  )
+
+  const itemNotes = (line: ComputedVoucherLine, className?: string) => {
+    const stock = props.stock[line.key]
+    return line.itemId ? (
+      <div
+        className={cn(
+          'flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground',
+          className,
+        )}
+      >
+        {props.tracksImei(line.itemId) ? (
+          <Button
+            {...invalid(line, props.problems[line.key]?.imei)}
+            className="h-auto px-0"
+            onClick={() => props.onChooseHandsets(line.key)}
+            size="xs"
+            type="button"
+            variant="link"
+          >
+            IMEI {line.imeis?.length ?? 0} of {line.quantity || 0}
+          </Button>
+        ) : null}
+        {stock ? (
+          <span
+            className={cn(
+              'tabular-nums',
+              stock.short && 'font-medium text-destructive',
+            )}
+            role={stock.short ? 'status' : undefined}
+          >
+            {stock.short
+              ? `Only ${stock.available} in stock`
+              : `${stock.available} in stock`}
+          </span>
+        ) : null}
+        {line.hsnCode ? <span>HSN {line.hsnCode}</span> : null}
+        {props.companyId ? (
+          <ItemPricesPopover
+            companyId={props.companyId}
+            itemId={line.itemId}
+            kind={props.isSales ? 'sales' : 'purchases'}
+            onPick={(price) =>
+              props.onUpdateLine(line.key, {
+                rate: rateFromPrice(price, props.taxMode, line.gstRate),
+                discountPercent: price.discountPercent,
+              })
+            }
+            partyId={props.partyId}
+            unit={line.unit}
+          />
+        ) : null}
+      </div>
+    ) : null
+  }
+
+  const total = (line: ComputedVoucherLine) =>
+    formatInr(props.reverseCharge ? line.taxableAmount : line.lineTotal)
+
+  const removeButton = (line: ComputedVoucherLine, rowIndex: number) => (
+    <Button
+      aria-label={`Remove row ${rowIndex + 1}`}
+      className="text-muted-foreground hover:text-destructive"
+      onClick={() => props.onRemoveLine(line.key)}
+      size="icon"
+      type="button"
+      variant="ghost"
+    >
+      <Trash2Icon />
+    </Button>
+  )
+
+  return { cellInput, errorId, itemLookup, itemNotes, removeButton, total }
+}
+
+function LineCards(props: VoucherLinesGridProps) {
+  const { cellInput, errorId, itemLookup, itemNotes, removeButton, total } =
+    useLineParts(props)
+  return (
+    <ul
+      className="flex flex-col divide-y rounded-lg bg-card shadow-(--elevation-1)"
+      data-ui="data"
+    >
+      {props.lines.map((line, rowIndex) => (
+        <li className="flex flex-col gap-2 p-3" key={line.key}>
+          <div className="flex items-center gap-1">
+            <div className="min-w-0 flex-1">
+              {itemLookup(line, rowIndex, 'default')}
+            </div>
+            {line.itemId ? removeButton(line, rowIndex) : null}
+          </div>
+          {itemNotes(line)}
+          {line.itemId ? (
+            <>
+              <div className="grid grid-cols-[1fr_1.4fr_1fr] gap-2">
+                {(['quantity', 'rate', 'discountPercent'] as const).map(
+                  (cell) => (
+                    <label
+                      className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground"
+                      key={cell}
+                    >
+                      {cell === 'quantity'
+                        ? `Qty (${line.unit})`
+                        : cellLabels[cell]}
+                      {cellInput(line, rowIndex, cell, {
+                        className: 'text-right tabular-nums',
+                      })}
+                    </label>
+                  ),
+                )}
+              </div>
+              <div className="flex items-baseline justify-between gap-3 text-xs text-muted-foreground tabular-nums">
+                <span>
+                  {props.showsGst
+                    ? `${formatInr(line.taxableAmount)} + GST ${formatInr(lineGstAmount(line, props.region))}`
+                    : ''}
+                </span>
+                <span className="text-sm font-medium text-foreground">
+                  {total(line)}
+                </span>
+              </div>
+            </>
+          ) : null}
+          <FieldError id={errorId(line)}>
+            {problemText(props.problems[line.key])}
+          </FieldError>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function LineTable(props: VoucherLinesGridProps) {
+  const { cellInput, errorId, itemLookup, itemNotes, removeButton, total } =
+    useLineParts(props)
+  const [columnWidths, setColumnWidths] = useVoucherColumnWidths()
+  const { problems, region, showsGst } = props
+  const columns: Array<{ column: VoucherColumn; label: string }> = [
+    { column: 'item', label: 'Item' },
+    { column: 'qty', label: 'Qty' },
+    { column: 'unit', label: 'Unit' },
+    { column: 'rate', label: 'Rate' },
+    { column: 'disc', label: 'Disc%' },
+  ]
+  if (showsGst) {
+    columns.push(
+      { column: 'taxable', label: 'Taxable' },
+      { column: 'gst', label: region === 'local' ? 'GST' : 'IGST' },
+    )
+  }
+  columns.push({ column: 'total', label: 'Total' })
+  const wrongCell = (wrong: string | undefined) =>
+    wrong ? 'ring-1 ring-destructive ring-inset' : undefined
+
+  return (
+    <div
+      className="overflow-x-auto rounded-md border border-border bg-card"
+      data-ui="data"
+      data-voucher-grid
+    >
+      <Table
+        style={{
+          minWidth: gridMinWidth(
+            columnWidths,
+            columns.map(({ column }) => column),
+          ),
+        }}
+      >
+        <TableHeader>
+          <TableRow className="hover:bg-transparent">
+            {columns.map(({ column, label }) => (
+              <VoucherColumnHead
+                column={column}
+                key={column}
+                label={label}
+                onWidthsChange={setColumnWidths}
+                widths={columnWidths}
+              />
+            ))}
+            <TableHead
+              data-voucher-col="actions"
+              // Takes the slack once the item column has a set width.
+              style={columnWidths.item ? { width: 'auto' } : undefined}
+            />
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {props.lines.map((line, rowIndex) => {
+            const wrong = problems[line.key]
+            const cells: Array<{
+              column: VoucherColumn
+              cell: VoucherCell
+            }> = [
+              { column: 'qty', cell: 'quantity' },
+              { column: 'rate', cell: 'rate' },
+              { column: 'disc', cell: 'discountPercent' },
+            ]
+            const [quantityCell, ...priceCells] = cells.map(
+              ({ column, cell }) => (
+                <TableCell
+                  className={wrongCell(wrong?.[cell])}
+                  data-voucher-col={column}
+                  data-voucher-grid-cell
+                  key={cell}
+                >
+                  {cellInput(line, rowIndex, cell, {
+                    className: 'tabular-nums',
+                    variant: 'grid',
+                    ...{ 'data-voucher-grid-control': '' },
+                  })}
+                </TableCell>
+              ),
+            )
+            return (
+              <TableRow key={line.key}>
+                <TableCell
+                  className={wrongCell(wrong?.item ?? wrong?.imei)}
+                  data-voucher-col="item"
+                  data-voucher-grid-cell
+                >
+                  <div className="flex min-w-0 flex-col gap-0.5 py-1">
+                    {itemLookup(line, rowIndex, 'grid')}
+                    {itemNotes(line, 'px-2')}
+                    {wrong ? (
+                      <div className="px-2 pb-1 whitespace-normal">
+                        <FieldError id={errorId(line)}>
+                          {problemText(wrong)}
+                        </FieldError>
+                      </div>
+                    ) : null}
+                  </div>
+                </TableCell>
+                {quantityCell}
+                <TableCell
+                  className="px-2! text-sm text-muted-foreground"
+                  data-voucher-col="unit"
+                >
+                  {line.itemId ? line.unit : null}
+                </TableCell>
+                {priceCells}
+                {showsGst ? (
+                  <>
+                    <TableCell
+                      className="text-sm tabular-nums"
+                      data-voucher-col="taxable"
+                    >
+                      {line.itemId ? formatInr(line.taxableAmount) : null}
+                    </TableCell>
+                    <TableCell
+                      className="text-sm tabular-nums"
+                      data-voucher-col="gst"
+                    >
+                      {line.itemId
+                        ? formatInr(lineGstAmount(line, region))
+                        : null}
+                    </TableCell>
+                  </>
+                ) : null}
+                <TableCell
+                  className="text-sm font-medium tabular-nums"
+                  data-voucher-col="total"
+                >
+                  {line.itemId ? total(line) : null}
+                </TableCell>
+                <TableCell className="text-center" data-voucher-col="actions">
+                  {line.itemId || props.lines.length > 1
+                    ? removeButton(line, rowIndex)
+                    : null}
+                </TableCell>
+              </TableRow>
+            )
+          })}
+        </TableBody>
+      </Table>
+    </div>
+  )
+}
