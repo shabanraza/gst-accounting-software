@@ -2,9 +2,12 @@
 import { afterAll, describe, expect, it, vi } from 'vitest'
 
 vi.mock('#/db/client.ts', () => ({ getDb: () => null }))
+const resetLinks: Array<string> = []
 vi.mock('#/lib/email.ts', () => ({
   sendVerificationEmail: async () => {},
-  sendPasswordResetEmail: async () => {},
+  sendPasswordResetEmail: async ({ url }: { url: string }) => {
+    resetLinks.push(url)
+  },
 }))
 
 const origin = 'http://localhost:3000'
@@ -127,5 +130,34 @@ describe('Google sign-in', () => {
       name: 'O',
     })
     expect(await providersOf('other@example.test')).toEqual(['credential'])
+  })
+})
+
+describe('someone else signed up with your address', () => {
+  it('a password reset shuts them out and lets Google in', async () => {
+    const email = 'owner@example.com'
+    await passwordUser(email, false)
+    const signIn = (password: string) =>
+      auth.api.signInEmail({ body: { email, password } })
+    const theirs = await signIn('a-long-test-password')
+
+    await auth.api.requestPasswordReset({
+      body: { email, redirectTo: '/reset-password' },
+    })
+    const token = new URL(resetLinks.at(-1)!, origin).pathname.split('/').pop()!
+    await auth.api.resetPassword({
+      body: { token, newPassword: 'the-owners-new-password' },
+    })
+
+    await expect(signIn('a-long-test-password')).rejects.toThrow()
+    const context = await auth.$context
+    expect(await context.internalAdapter.findSession(theirs.token)).toBeNull()
+    const google = await signInWithGoogle({
+      sub: 'owner',
+      email,
+      email_verified: true,
+      name: 'Owner',
+    })
+    expect(google.location).toBe('/app/dashboard')
   })
 })

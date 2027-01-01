@@ -73,6 +73,13 @@ export const auth = betterAuth({
     sendResetPassword: async ({ user, url }) => {
       await sendPasswordResetEmail({ to: user.email, url })
     },
+    // Someone else may have signed up with this address first. A reset proves
+    // who reads the mailbox: confirm the email and sign everyone else out.
+    revokeSessionsOnPasswordReset: true,
+    onPasswordReset: async ({ user }): Promise<void> => {
+      const context = await auth.$context
+      await context.internalAdapter.updateUser(user.id, { emailVerified: true })
+    },
   },
   // `requireEmailVerification` stays off: it would lock out every existing
   // unverified account. New accounts are held back by the tRPC procedures, see
@@ -80,15 +87,25 @@ export const auth = betterAuth({
   //
   // Account linking keeps Better Auth's defaults: Google joins an existing
   // account only when both Google and this app have verified the email, so
-  // nobody can plant a password account under someone else's address.
+  // a stranger's unconfirmed account is never joined. A password reset takes
+  // such an account back.
   emailVerification: {
     sendOnSignUp: true,
     autoSignInAfterVerification: true,
-    sendVerificationEmail: async ({ user, url }) => {
-      await sendVerificationEmail({
-        to: user.email,
-        url: withAppCallback(url),
-      })
+    sendVerificationEmail: async ({ user, url }, request): Promise<void> => {
+      try {
+        await sendVerificationEmail({
+          to: user.email,
+          url: withAppCallback(url),
+        })
+      } catch (error) {
+        // Only a signed-in caller hears of the failure: an error for some
+        // addresses and not others would say which ones have accounts.
+        const session =
+          request && (await auth.api.getSession({ headers: request.headers }))
+        if (session) throw error
+        console.error(error)
+      }
     },
   },
   socialProviders:

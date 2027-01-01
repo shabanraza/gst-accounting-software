@@ -128,8 +128,8 @@ test('Google does not take over an unconfirmed password account', async ({
   await page.getByRole('button', { name: 'Sign up with Google' }).click()
   await page.waitForURL(/login\?error=account_not_linked/)
   await expect(page.getByRole('alert')).toHaveText(/password/)
-  await page.getByRole('link', { name: 'Send confirmation email' }).click()
-  await page.waitForURL(/verify-email/)
+  await page.getByRole('link', { name: 'Reset password' }).click()
+  await page.waitForURL(/forgot-password/)
 })
 
 test('the screens fit a phone', async ({ page }) => {

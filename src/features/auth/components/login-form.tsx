@@ -89,7 +89,7 @@ export function LoginForm() {
         ) : null}
         {search.error === 'account_not_linked' ? (
           <Button asChild variant="link">
-            <Link to="/verify-email">Send confirmation email</Link>
+            <Link to="/forgot-password">Reset password</Link>
           </Button>
         ) : null}
         <Button className="w-full" disabled={isSubmitting} type="submit">

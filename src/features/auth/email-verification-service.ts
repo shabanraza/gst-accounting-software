@@ -30,8 +30,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   TOKEN_EXPIRED: 'This confirmation link has expired.',
   INVALID_TOKEN: 'This confirmation link is not valid.',
   USER_NOT_FOUND: 'This confirmation link is not valid.',
-  account_not_linked:
-    'Sign in with your password and confirm your email, then you can use Google.',
+  account_not_linked: 'Reset your password once, then you can use Google.',
   access_denied: 'Google sign-in was cancelled.',
 }
 

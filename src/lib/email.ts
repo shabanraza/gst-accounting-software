@@ -76,7 +76,7 @@ export function buildVerificationEmail(url: string) {
     subject: 'Confirm your email for HisaabKro',
     html: emailShell(
       'Confirm your email',
-      'Please confirm this is your email address. If you did not create a HisaabKro account, you can ignore this email.',
+      'Please confirm this is your email address. If you did not create a HisaabKro account, do not click the button; just ignore this email.',
       { label: 'Confirm email', url: escapeHtml(url) },
     ),
   }
