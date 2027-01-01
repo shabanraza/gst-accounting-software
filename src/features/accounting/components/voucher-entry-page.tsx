@@ -144,6 +144,14 @@ import { findItemByBarcode } from '#/features/inventory/barcode.ts'
 import { CreatePartyDialog } from '#/features/parties/components/create-party-dialog.tsx'
 import { useRecentParties } from '#/features/parties/components/recent-party-chips.tsx'
 import { useTRPC } from '#/integrations/trpc/react.ts'
+import {
+  appendItemLines,
+  duplicateLine,
+  insertLineAbove,
+  moveLine,
+} from '#/features/accounting/line-rows.ts'
+import { AddItemsDialog } from '#/features/accounting/components/add-items-dialog.tsx'
+import type { PickedItem } from '#/features/accounting/components/add-items-dialog.tsx'
 import { PaymentReceived } from '#/features/sales/components/payment-received.tsx'
 import {
   newPaymentDraft,
@@ -1414,6 +1422,17 @@ function VoucherEntryForm({
     setLines((current) => [...current, emptyVoucherLine(godown)])
   }
 
+  function addItems(picked: Array<PickedItem>) {
+    const added = picked.map(({ item, quantity }) => ({
+      ...emptyVoucherLine(godown),
+      ...itemLineFields(item, quantity),
+      quantity,
+    }))
+    setLines((current) =>
+      appendItemLines(current, added, () => emptyVoucherLine(godown)),
+    )
+  }
+
   function removeLine(key: string) {
     setLines((current) => {
       const next = current.filter((line) => line.key !== key)
@@ -1963,6 +1982,7 @@ function VoucherEntryForm({
                   <PlusIcon data-icon="inline-start" />
                   Add row
                 </Button>
+                <AddItemsDialog items={items} onAdd={addItems} />
               </div>
             </div>
             {editInvoiceId && loadedInvoice ? (
@@ -1989,6 +2009,21 @@ function VoucherEntryForm({
               onChooseHandsets={(lineKey) => setHandsetEntry({ lineKey })}
               onCreateItem={openItemCreate}
               onItemPicked={(row) => focusVoucherCell(`${row}-quantity`)}
+              onDuplicateLine={(key) =>
+                setLines((current) =>
+                  ensureTrailingEmptyRows(duplicateLine(current, key)),
+                )
+              }
+              onInsertLine={(key) =>
+                setLines((current) =>
+                  insertLineAbove(current, key, emptyVoucherLine(godown)),
+                )
+              }
+              onMoveLine={(key, step) =>
+                setLines((current) =>
+                  ensureTrailingEmptyRows(moveLine(current, key, step)),
+                )
+              }
               onRemoveLine={removeLine}
               onRowFocus={(row) => {
                 activeRowIndexRef.current = row
@@ -2000,6 +2035,7 @@ function VoucherEntryForm({
               region={region}
               reverseCharge={billIsReverseCharge}
               showsGst={showsGst}
+              totalQuantity={formatTotalQuantity(lines)}
               showsLastPrices={settings.showLastPrices}
               stock={stock}
               taxMode={taxMode}

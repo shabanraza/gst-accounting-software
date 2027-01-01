@@ -12,6 +12,7 @@ const DEFAULT_WIDTHS = {
 }
 
 const ACTIONS_WIDTH = 40
+export const INDEX_WIDTH = 40
 const MAX_WIDTH = 600
 
 export type VoucherColumn = keyof typeof DEFAULT_WIDTHS
@@ -51,7 +52,7 @@ export function gridMinWidth(
 ): number {
   return shown.reduce(
     (sum, column) => sum + (widths[column] ?? DEFAULT_WIDTHS[column]),
-    ACTIONS_WIDTH,
+    ACTIONS_WIDTH + INDEX_WIDTH,
   )
 }
 

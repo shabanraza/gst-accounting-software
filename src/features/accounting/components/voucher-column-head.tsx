@@ -51,7 +51,9 @@ export function VoucherColumnHead({
 
   function startDrag(event: React.PointerEvent<HTMLSpanElement>) {
     const head = event.currentTarget.closest('th')
-    const itemHead = head?.parentElement?.querySelector('th')
+    const itemHead = head?.parentElement?.querySelector<HTMLTableCellElement>(
+      'th[data-voucher-col="item"]',
+    )
     if (!head || !itemHead) return
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
@@ -84,12 +86,10 @@ export function VoucherColumnHead({
           if (!drag.current) return
           const { startX, startWidth, itemWidth } = drag.current
           onWidthsChange(
-            resizeColumn(
-              widths,
-              column,
-              startWidth + event.clientX - startX,
-              { width: startWidth, item: itemWidth },
-            ),
+            resizeColumn(widths, column, startWidth + event.clientX - startX, {
+              width: startWidth,
+              item: itemWidth,
+            }),
           )
         }}
         role="separator"
