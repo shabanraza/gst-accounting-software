@@ -38,6 +38,14 @@ export function stockMovementLabel(row: {
   referenceId: string
 }) {
   const label = movementLabels[row.movementType] ?? row.movementType
+  if (row.referenceType === 'manufacture') {
+    const side =
+      row.movementType === 'adjustment' ? 'Manufactured' : 'Used to manufacture'
+    return `${row.referenceId} · ${side}`
+  }
+  if (row.referenceType === 'manufacture_cancel') {
+    return `${row.referenceId} · Manufacturing cancelled`
+  }
   return row.referenceType === 'stock_journal'
     ? `${row.referenceId} · ${label}`
     : label
@@ -119,7 +127,9 @@ export function ItemStockHistorySheet({
                     </TableCell>
                     <TableCell>
                       <div className="flex min-w-0 flex-col">
-                        <span className="truncate">{stockMovementLabel(row)}</span>
+                        <span className="truncate">
+                          {stockMovementLabel(row)}
+                        </span>
                         {row.godownName ? (
                           <span className="truncate text-muted-foreground">
                             {row.godownName}

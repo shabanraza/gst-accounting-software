@@ -52,6 +52,11 @@ import {
   setPriceListItemRate,
 } from '#/features/inventory/price-list-service.ts'
 import { needsRestock } from '#/features/inventory/low-stock.ts'
+import {
+  cancelManufacture,
+  listManufactures,
+  postManufacture,
+} from '#/features/inventory/manufacturing-service.ts'
 import { foldGodownStock } from '#/features/inventory/godown-stock-service.ts'
 import {
   postGodownTransfer,
@@ -208,6 +213,14 @@ const godownTransferInputSchema = z.object({
   fromGodown: z.string().min(1),
   toGodown: z.string().min(1),
   lines: stockJournalLinesSchema,
+})
+
+const manufactureInputSchema = z.object({
+  companyId: z.string().uuid(),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  itemId: z.string().uuid(),
+  quantity: z.string().min(1).max(20),
+  materials: stockJournalLinesSchema,
 })
 
 const listByCompanyInputSchema = z.object({
@@ -776,6 +789,73 @@ export const createInventoryRouter = (
         )
         return first
       }),
+    listManufactures: capabilityProcedure('view')
+      .input(listByCompanyInputSchema)
+      .query(({ input }) =>
+        listManufactures({ stock: stockStore }, input.companyId),
+      ),
+    manufacture: capabilityProcedure('manage_inventory')
+      .input(manufactureInputSchema)
+      .mutation(({ ctx, input }) =>
+        postingTransaction(async (tx) => {
+          const godowns = await godownRepository.listByCompanyId(
+            input.companyId,
+          )
+          const entry = await postManufacture(
+            {
+              stock: tx.stock,
+              items: tx.items,
+              sequences: tx.sequences,
+              financialYears: financialYearRepository,
+            },
+            {
+              ...input,
+              godownName: (
+                godowns.find((godown) => godown.isDefault) ?? godowns.at(0)
+              )?.name,
+            },
+          )
+          await recordMasterEvent(tx.audit, {
+            companyId: input.companyId,
+            actorUserId: ctx.userId,
+            action: 'manufacture.posted',
+            entityType: 'stock_journal',
+            entityId: entry.documentNumber,
+            label: entry.documentNumber,
+          })
+          return entry
+        }),
+      ),
+    cancelManufacture: capabilityProcedure('manage_inventory')
+      .input(
+        listByCompanyInputSchema.extend({
+          documentNumber: z.string().min(1).max(40),
+        }),
+      )
+      .mutation(({ ctx, input }) =>
+        postingTransaction(async (tx) => {
+          const godowns = await godownRepository.listByCompanyId(
+            input.companyId,
+          )
+          await cancelManufacture(
+            { stock: tx.stock, items: tx.items },
+            {
+              ...input,
+              defaultGodownName: (
+                godowns.find((godown) => godown.isDefault) ?? godowns.at(0)
+              )?.name,
+            },
+          )
+          await recordMasterEvent(tx.audit, {
+            companyId: input.companyId,
+            actorUserId: ctx.userId,
+            action: 'manufacture.cancelled',
+            entityType: 'stock_journal',
+            entityId: input.documentNumber,
+            label: input.documentNumber,
+          })
+        }),
+      ),
     postStockAdjustment: capabilityProcedure('manage_inventory')
       .input(stockAdjustmentInputSchema)
       .mutation(({ ctx, input }) => {

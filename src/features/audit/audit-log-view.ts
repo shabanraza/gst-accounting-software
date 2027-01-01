@@ -38,6 +38,8 @@ const actionLabels: Record<string, string> = {
   'payment.cancelled': 'Payment cancelled',
   'credit_note.posted': 'Credit note (sales return)',
   'debit_note.posted': 'Debit note (purchase return)',
+  'manufacture.posted': 'Item manufactured',
+  'manufacture.cancelled': 'Manufacturing cancelled',
   'expense.posted': 'Expense recorded',
   'expense.cancelled': 'Expense cancelled',
   'expense_category.created': 'Expense category added',

@@ -342,6 +342,7 @@ describe('items and GST', () => {
     })
     expect(rows.at(-1)?.closing).toBe('13')
     expect(rows.map((row) => row.number)).not.toContain('INV-11')
+    expect(rows.map((row) => row.number)).not.toContain('MFG-0001')
     expect((await run({ report: 'item-detail' })).rows).toEqual([])
   })
 

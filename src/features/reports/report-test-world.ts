@@ -21,6 +21,10 @@ import {
   InMemoryStockStore,
 } from '#/features/inventory/inventory-store.ts'
 import { createItem } from '#/features/inventory/item-service.ts'
+import {
+  cancelManufacture,
+  postManufacture,
+} from '#/features/inventory/manufacturing-service.ts'
 import { setPartyOpeningBalance } from '#/features/parties/party-opening-balance-service.ts'
 import { InMemoryPartyOpeningBalanceRepository } from '#/features/parties/party-opening-balance-store.ts'
 import { createParty } from '#/features/parties/party-service.ts'
@@ -538,5 +542,20 @@ export async function seedReportWorld() {
     orderDate: '2026-05-24',
     lines: orderLines,
   })
+  // Made and then cancelled: it must show in no report.
+  const making = {
+    stock: repositories.stock,
+    items: repositories.items,
+    sequences: repositories.sequences,
+    financialYears: repositories.financialYears,
+  }
+  const { documentNumber } = await postManufacture(making, {
+    companyId,
+    date: '2026-05-25',
+    itemId: world.itemId('Cover'),
+    quantity: '1',
+    materials: [{ itemId: world.itemId('Phone'), quantity: '1' }],
+  })
+  await cancelManufacture(making, { companyId, documentNumber })
   return { ...world, bankAccountId: bank.ledgerAccountId, first, second, bill }
 }
