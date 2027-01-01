@@ -1,13 +1,13 @@
 /** Widths in px of the voucher grid's columns before anyone stretches them. */
 const DEFAULT_WIDTHS = {
   item: 148,
-  qty: 72,
-  unit: 76,
-  rate: 96,
-  disc: 92,
+  qty: 96,
+  unit: 64,
+  rate: 128,
+  disc: 112,
   // Fits ₹99,99,99,999.99.
-  taxable: 136,
-  gst: 136,
+  taxable: 128,
+  gst: 128,
   total: 136,
 }
 
@@ -25,19 +25,22 @@ function clampWidth(column: VoucherColumn, width: number) {
 }
 
 /**
- * The widths after dragging one column. The item column normally takes up the
- * slack; it is held at `itemWidth` so only the dragged column moves.
+ * The widths after dragging one column. The item column gives or takes the
+ * difference, so Total and the delete button stay on the screen.
+ * `start` is the dragged column's and the item column's width before the drag.
  */
 export function resizeColumn(
   widths: ColumnWidths,
   column: VoucherColumn,
   width: number,
-  itemWidth: number,
+  start: { width: number; item: number },
 ): ColumnWidths {
+  const next = clampWidth(column, width)
+  if (column === 'item') return { ...widths, item: next }
   return {
     ...widths,
-    item: widths.item ?? clampWidth('item', itemWidth),
-    [column]: clampWidth(column, width),
+    item: clampWidth('item', start.item - (next - start.width)),
+    [column]: next,
   }
 }
 

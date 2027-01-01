@@ -11,7 +11,7 @@ import type {
   VoucherColumn,
 } from '#/features/accounting/voucher-columns.ts'
 
-const STORAGE_KEY = 'voucher-column-widths'
+const STORAGE_KEY = 'voucher-column-widths-2'
 
 /** Column widths of the voucher grid, remembered on this device. */
 export function useVoucherColumnWidths() {
@@ -88,7 +88,7 @@ export function VoucherColumnHead({
               widths,
               column,
               startWidth + event.clientX - startX,
-              itemWidth,
+              { width: startWidth, item: itemWidth },
             ),
           )
         }}

@@ -1641,7 +1641,12 @@ function VoucherEntryForm({
                 showsGst={showsGst}
                 value={partyId}
               />
-              <div className="grid grid-cols-2 gap-4 self-start sm:grid-cols-3">
+              <div
+                className={cn(
+                  'grid grid-cols-2 gap-4 self-start sm:grid-cols-3',
+                  isSales ? 'xl:grid-cols-5' : 'xl:grid-cols-4',
+                )}
+              >
                 {isSales ? (
                   <FormField label="Invoice no.">
                     {(control) => (
@@ -2221,6 +2226,7 @@ function VoucherEntryForm({
             >
               <AmountField
                 id="bill-discount"
+                inline
                 label="Bill discount"
                 mode={billDiscountMode}
                 onModeChange={setBillDiscountMode}
@@ -2276,6 +2282,7 @@ function VoucherEntryForm({
                   </ToggleGroup>
                 }
                 id="roundoff"
+                inline
                 label="Round off"
                 onValueChange={(next) => {
                   setRoundOffMode('manual')
