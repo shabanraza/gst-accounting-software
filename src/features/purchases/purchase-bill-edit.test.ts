@@ -12,6 +12,8 @@ import {
 } from '#/features/companies/membership-store.ts'
 import { InMemoryDashboardSummaryRepository } from '#/features/dashboard/dashboard-store.ts'
 import { InMemoryDocumentSequenceRepository } from '#/features/documents/document-sequence-store.ts'
+import { createFinancialYear } from '#/features/companies/financial-year-service.ts'
+import { InMemoryFinancialYearRepository } from '#/features/companies/financial-year-store.ts'
 import { InMemoryExpenseRepository } from '#/features/expenses/expense-store.ts'
 import {
   InMemoryItemRepository,
@@ -98,6 +100,12 @@ async function seed(options: { grnBillIds?: Array<string> } = {}) {
     })
   const cover = await item('Cover', false)
   const phone = await item('Phone', true)
+  const financialYears = new InMemoryFinancialYearRepository()
+  await createFinancialYear(financialYears, {
+    companyId,
+    startDate: '2026-04-01',
+    isActive: true,
+  })
   const router = createTRPCRouter({
     purchases: createPurchasesRouter(
       tx.bills,
@@ -110,6 +118,8 @@ async function seed(options: { grnBillIds?: Array<string> } = {}) {
             convertedToBillId: id,
           })),
       },
+      undefined,
+      financialYears,
     ),
   })
   const api = router.createCaller(context).purchases
@@ -121,7 +131,11 @@ async function seed(options: { grnBillIds?: Array<string> } = {}) {
       itemId?: string
       imeis?: Array<{ imei1: string }>
     },
-    extra: { replacesBillId?: string; supplierBillNumber?: string } = {},
+    extra: {
+      replacesBillId?: string
+      supplierBillNumber?: string
+      payments?: Array<{ mode: 'cash' | 'upi'; amount: string }>
+    } = {},
   ) =>
     api.postBill({
       companyId,
@@ -380,5 +394,35 @@ describe('exactDiscountPercent', () => {
       discountAmount: '1000.00',
     })
     expect(new Decimal(90000).mul(percent).div(100).toFixed(2)).toBe('1000.00')
+  })
+})
+
+describe('paying while the bill is saved', () => {
+  test('posts a payment against the bill and leaves the rest owing', async () => {
+    const { post, tx, ledgerBalance } = await seed()
+
+    const bill = await post(
+      { quantity: '1', rate: '100.00' },
+      { payments: [{ mode: 'cash', amount: '50' }] },
+    )
+
+    expect(bill.outstandingAmount).toBe('68.00')
+    expect(await ledgerBalance('supplier_payable')).toBe('-68.00')
+    expect(await ledgerBalance('cash')).toBe('-50.00')
+    const vouchers = await tx.paymentVouchers.listByCompanyId(companyId)
+    expect(vouchers.map(({ kind, amount }) => [kind, amount])).toEqual([
+      ['payment', '50.00'],
+    ])
+  })
+
+  test('refuses a UPI payment larger than the bill', async () => {
+    const { post } = await seed()
+
+    await expect(
+      post(
+        { quantity: '1', rate: '100.00' },
+        { payments: [{ mode: 'upi', amount: '500' }] },
+      ),
+    ).rejects.toThrow('more than the bill total')
   })
 })

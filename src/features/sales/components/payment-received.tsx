@@ -10,22 +10,27 @@ import { formatInr } from '#/lib/format-inr.ts'
 
 import type { PaymentDraft } from '#/features/sales/sale-payments.ts'
 
-/** Money taken with a credit invoice, and what the customer still owes. */
+/** Money paid with a credit bill, and what is still owed. */
 export function PaymentReceived({
   total,
   drafts,
   onChange,
+  title = 'Payment received',
+  fullLabel = 'Received in full',
 }: {
   total: string
   drafts: Array<PaymentDraft>
   onChange: (drafts: Array<PaymentDraft>) => void
+  /** A purchase shows money going out instead. */
+  title?: string
+  fullLabel?: string
 }) {
   const settlement = settlePaymentDrafts(total, drafts)
   const nothingTyped = drafts.length === 1 && drafts[0].amount === ''
   return (
     <div className="flex flex-col gap-2 border-t pt-3">
       <div className="flex min-h-7 items-center justify-between gap-3">
-        <span className="font-medium">Payment received</span>
+        <span className="font-medium">{title}</span>
         {nothingTyped && new Decimal(total).gt(0) ? (
           <Button
             onClick={() =>
@@ -36,7 +41,7 @@ export function PaymentReceived({
             type="button"
             variant="ghost"
           >
-            Received in full
+            {fullLabel}
           </Button>
         ) : null}
       </div>

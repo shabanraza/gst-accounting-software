@@ -344,7 +344,8 @@ function VoucherEntryForm({
   const [payments, setPayments] = React.useState(() => [
     newPaymentDraft('cash', ''),
   ])
-  const takesPayment = isSales && paymentMode === 'credit'
+  // A purchase can be part paid as it is saved; a cash sale is paid in full.
+  const takesPayment = !isSales || paymentMode === 'credit'
   const [supplierBillNo, setSupplierBillNo] = React.useState('')
   /** Undefined follows the party's own terms; null means a date was picked. */
   const [chosenDays, setChosenDays] = React.useState<number | null>()
@@ -1493,6 +1494,7 @@ function VoucherEntryForm({
           payableAccountId,
           stockAccountId,
           skipStockMovement: Boolean(sourceGrnId),
+          payments: paymentDraftInputs(totals.grandTotal, payments),
           lines: filledLines.map((line) => ({
             itemId: line.itemId,
             description: line.itemName,
@@ -1641,7 +1643,12 @@ function VoucherEntryForm({
                 showsGst={showsGst}
                 value={partyId}
               />
-              <div className="grid grid-cols-2 gap-4 self-start sm:grid-cols-3">
+              <div
+                className={cn(
+                  'grid grid-cols-2 gap-4 self-start sm:grid-cols-3',
+                  isSales ? 'xl:grid-cols-5' : 'xl:grid-cols-4',
+                )}
+              >
                 {isSales ? (
                   <FormField label="Invoice no.">
                     {(control) => (
@@ -1777,10 +1784,10 @@ function VoucherEntryForm({
                   <Select
                     disabled={billIsReverseCharge}
                     onValueChange={(value) => {
-                        const next = value as TaxMode
-                        setTaxMode(next)
-                        setLines((current) => reprice(current, current, next))
-                      }}
+                      const next = value as TaxMode
+                      setTaxMode(next)
+                      setLines((current) => reprice(current, current, next))
+                    }}
                     value={taxMode}
                   >
                     <SelectTrigger aria-label="Rates are" size="sm">
@@ -2211,6 +2218,12 @@ function VoucherEntryForm({
                   ) : null}
                   {takesPayment ? (
                     <PaymentReceived
+                      {...(isSales
+                        ? {}
+                        : {
+                            title: 'Payment made',
+                            fullLabel: 'Paid in full',
+                          })}
                       drafts={payments}
                       onChange={setPayments}
                       total={totals.grandTotal}
@@ -2221,6 +2234,7 @@ function VoucherEntryForm({
             >
               <AmountField
                 id="bill-discount"
+                inline
                 label="Bill discount"
                 mode={billDiscountMode}
                 onModeChange={setBillDiscountMode}
@@ -2276,6 +2290,7 @@ function VoucherEntryForm({
                   </ToggleGroup>
                 }
                 id="roundoff"
+                inline
                 label="Round off"
                 onValueChange={(next) => {
                   setRoundOffMode('manual')

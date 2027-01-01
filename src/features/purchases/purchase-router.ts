@@ -8,6 +8,10 @@ import {
   loadItemPrices,
 } from '#/features/accounting/item-price-history.ts'
 import { ensureSystemLedger } from '#/features/accounting/chart-of-accounts.ts'
+import {
+  billPaymentSchema,
+  postBillPayments,
+} from '#/features/payments/bill-payments.ts'
 import { recordDocumentEvent } from '#/features/audit/audit-service.ts'
 import { recordPurchaseSummary } from '#/features/dashboard/dashboard-summary-service.ts'
 import { postPurchaseBill } from '#/features/purchases/purchase-bill-service.ts'
@@ -19,6 +23,7 @@ import { capabilityProcedure } from '#/integrations/trpc/company-procedures.ts'
 import { TRPCError } from '@trpc/server'
 
 import type { TRPCRouterRecord } from '@trpc/server'
+import type { BillPaymentDependencies } from '#/features/payments/bill-payments.ts'
 import type { LedgerAccountRepository } from '#/features/accounting/chart-of-accounts.ts'
 import type { GrnRecord } from '#/features/purchases/grn-service.ts'
 import type {
@@ -76,6 +81,8 @@ const postPurchaseBillInputSchema = z.object({
   roundOff: amountSchema,
   billDiscount: amountSchema,
   billDiscountBeforeGst: z.boolean().optional(),
+  /** Money paid to the supplier as the bill is saved. */
+  payments: z.array(billPaymentSchema).max(10).optional(),
   godownName: z.string().nullable().optional(),
   poReference: z.string().optional(),
   transportMode: z.string().optional(),
@@ -160,6 +167,7 @@ export const createPurchasesRouter = (
     oldBillId: string,
     newBillId: string,
   ) => Promise<void>,
+  financialYears?: BillPaymentDependencies['financialYears'],
 ) => {
   /** The accounts a cancellation posts to, once nothing outside blocks it. */
   async function prepareCancellation(companyId: string, billId: string) {
@@ -250,11 +258,34 @@ export const createPurchasesRouter = (
           : undefined
 
         const posting = { ...input, reverseChargeAccountId }
+        const postAndPay = async (tx: PostingRepositories) => {
+          const bill = await postBillWithEffects(tx, posting, ctx.userId)
+          if (!input.payments?.length) return bill
+          if (!financialYears) {
+            throw new TRPCError({
+              code: 'INTERNAL_SERVER_ERROR',
+              message: 'Payments cannot be taken here',
+            })
+          }
+          await postBillPayments(
+            tx,
+            { ledgers, financialYears },
+            {
+              companyId: input.companyId,
+              kind: 'payment',
+              partyId: input.supplierId,
+              date: input.billDate,
+              documentId: bill.id,
+              totalAmount: bill.totalAmount,
+              payments: input.payments,
+              actorUserId: ctx.userId,
+            },
+          )
+          return (await tx.bills.findById(bill.id)) ?? bill
+        }
         const { replacesBillId } = input
         if (!replacesBillId) {
-          return transaction((tx) =>
-            postBillWithEffects(tx, posting, ctx.userId),
-          )
+          return transaction(postAndPay)
         }
 
         // Editing is cancel and reissue, in one transaction, so a failure
@@ -267,7 +298,7 @@ export const createPurchasesRouter = (
           const { cancelled, replacement } = await cancelPurchaseBill(
             tx,
             cancellation,
-            () => postBillWithEffects(tx, posting, ctx.userId),
+            () => postAndPay(tx),
           )
           await recordBillEvent(tx, cancelled, 'cancelled', ctx.userId)
           return replacement as PurchaseBillRecord

@@ -2,6 +2,7 @@ import type * as React from 'react'
 
 import { Input } from '#/components/ui/input.tsx'
 import { Label } from '#/components/ui/label.tsx'
+import { cn } from '#/lib/utils.ts'
 import { ToggleGroup, ToggleGroupItem } from '#/components/ui/toggle-group.tsx'
 import type { BillDiscountMode } from '#/features/accounting/voucher-math.ts'
 import {
@@ -11,6 +12,8 @@ import {
 } from '#/lib/amount-schema.ts'
 
 type AmountFieldProps = {
+  /** Label and box on one line, as in a totals column. */
+  inline?: boolean
   id: string
   label: string
   value: string
@@ -31,6 +34,7 @@ export function AmountField({
   mode,
   onModeChange,
   action,
+  inline,
 }: AmountFieldProps) {
   const invalid = !isValidAmount(value)
   const errorId = `${id}-error`
@@ -51,9 +55,17 @@ export function AmountField({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex items-center justify-between gap-2">
+      <div
+        className={cn(
+          'flex items-center justify-between gap-2',
+          !inline && 'flex-wrap',
+        )}
+      >
         <Label
-          className="text-xs font-normal text-muted-foreground"
+          className={cn(
+            'text-xs font-normal text-muted-foreground',
+            inline && 'mr-auto',
+          )}
           htmlFor={id}
         >
           {label}
@@ -79,15 +91,19 @@ export function AmountField({
           </ToggleGroup>
         ) : null}
         {action}
+        {/* A full-width box wraps under the label; `inline` sits beside it. */}
+        <Input
+          aria-describedby={invalid ? errorId : undefined}
+          aria-invalid={invalid || undefined}
+          className={cn(
+            inline ? 'w-28 shrink-0 text-right tabular-nums' : 'w-full',
+          )}
+          id={id}
+          inputMode="decimal"
+          onChange={(event) => handleChange(event.target.value)}
+          value={value}
+        />
       </div>
-      <Input
-        aria-describedby={invalid ? errorId : undefined}
-        aria-invalid={invalid || undefined}
-        id={id}
-        inputMode="decimal"
-        onChange={(event) => handleChange(event.target.value)}
-        value={value}
-      />
       {invalid ? (
         <p className="text-xs text-destructive" id={errorId}>
           {AMOUNT_MESSAGE}
