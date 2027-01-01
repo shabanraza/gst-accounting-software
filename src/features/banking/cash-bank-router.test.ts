@@ -765,6 +765,13 @@ describe('other income', () => {
     expect(await caller.cashBank.income({ companyId })).toMatchObject([
       { id: entry.id, amount: '1500.00', status: 'posted' },
     ])
+    const statement = await caller.cashBank.transactions({
+      companyId,
+      ledgerAccountId: cashId,
+    })
+    expect(statement.rows).toMatchObject([
+      { type: 'Other income', details: 'Rent received' },
+    ])
   })
 
   test('cancelling takes the money and the income back out', async () => {

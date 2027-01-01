@@ -26,7 +26,6 @@ const COMMON_CATEGORIES = [
   'Commission received',
   'Interest received',
   'Discount received',
-  'Scrap sales',
 ]
 const NEW = 'new'
 const SUGGESTED = 'suggested:'

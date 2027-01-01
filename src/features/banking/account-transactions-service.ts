@@ -88,6 +88,10 @@ function entryDetails(
     const label = reasons[entry.reason] ?? ''
     return entry.narration ? `${label} · ${entry.narration}` : label
   }
+  if (entry.kind === 'other_income') {
+    const category = accountNames.get(entry.fromAccountId) ?? ''
+    return entry.narration ? `${category} · ${entry.narration}` : category
+  }
   return entry.narration
 }
 
