@@ -734,3 +734,78 @@ describe('expenses', () => {
     await expect(caller.expenses.post(input)).rejects.toThrow('category')
   })
 })
+
+describe('other income', () => {
+  const incomeInput = (categoryId: string, amount = '1500') => ({
+    companyId,
+    categoryId,
+    accountId: cashId,
+    amount,
+    entryDate: '2026-05-01',
+  })
+  const balance = async (accountId: string) => {
+    const report = await buildTrialBalance(
+      { ledgers, postings: repositories.posting },
+      companyId,
+    )
+    return report.rows.find((row) => row.accountId === accountId)?.balance
+  }
+
+  test('puts the money in the account and counts it as income', async () => {
+    const rent = await caller.cashBank.addIncomeCategory({
+      companyId,
+      name: 'Rent received',
+    })
+    const entry = await caller.cashBank.addIncome(incomeInput(rent.id))
+
+    expect(rent.accountType).toBe('income')
+    expect(entry.entryNumber).toMatch(/^INC/)
+    expect(await balance(cashId)).toBe('1500.00')
+    expect(await balance(rent.id)).toBe('1500.00')
+    expect(await caller.cashBank.income({ companyId })).toMatchObject([
+      { id: entry.id, amount: '1500.00', status: 'posted' },
+    ])
+    const statement = await caller.cashBank.transactions({
+      companyId,
+      ledgerAccountId: cashId,
+    })
+    expect(statement.rows).toMatchObject([
+      { type: 'Other income', details: 'Rent received' },
+    ])
+  })
+
+  test('cancelling takes the money and the income back out', async () => {
+    const rent = await caller.cashBank.addIncomeCategory({
+      companyId,
+      name: 'Rent received',
+    })
+    const entry = await caller.cashBank.addIncome(incomeInput(rent.id))
+    await caller.cashBank.cancelEntry({ companyId, id: entry.id })
+
+    expect((await balance(rent.id)) ?? '0.00').toBe('0.00')
+    expect(await caller.cashBank.income({ companyId })).toMatchObject([
+      { status: 'cancelled' },
+    ])
+  })
+
+  test('refuses the sales ledger, a non-cash account and a zero amount', async () => {
+    const accounts = await ledgers.listByCompanyId(companyId)
+    const sales = accounts.find((row) => row.systemKey === 'sales')!
+    const rent = await caller.cashBank.addIncomeCategory({
+      companyId,
+      name: 'Rent received',
+    })
+    await expect(
+      caller.cashBank.addIncome(incomeInput(sales.id)),
+    ).rejects.toThrow('Choose an income category')
+    await expect(
+      caller.cashBank.addIncome({
+        ...incomeInput(rent.id),
+        accountId: sales.id,
+      }),
+    ).rejects.toThrow()
+    await expect(
+      caller.cashBank.addIncome(incomeInput(rent.id, '0')),
+    ).rejects.toThrow('greater than zero')
+  })
+})

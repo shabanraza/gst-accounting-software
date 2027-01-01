@@ -127,6 +127,8 @@ export function rowHref(
       return `/app/payments/${documentId}/print`
     case 'expense':
       return '/app/expenses'
+    case 'other_income':
+      return '/app/other-income'
     case 'transfer':
     case 'adjustment':
       return '/app/bank-accounts'

@@ -68,6 +68,7 @@ export type CashBankEntryKind =
   | 'loan_additional'
   | 'loan_repayment'
   | 'loan_fee'
+  | 'other_income'
 
 export type CashBankEntryRecord = {
   id: string
@@ -217,6 +218,7 @@ const SERIES: Record<CashBankEntryKind, string> = {
   loan_additional: 'LOAN',
   loan_repayment: 'LOAN',
   loan_fee: 'LOAN',
+  other_income: 'INC',
 }
 
 /** A number in the financial year the date falls in. */
@@ -579,6 +581,45 @@ export async function postTransfer(
     voucherType: 'contra',
     label: 'Transfer',
     lines: [debitLine(to.id, amount), creditLine(from.id, amount)],
+  })
+}
+
+/** Money received that is not a sale, such as rent or commission. */
+export async function postOtherIncome(
+  deps: CashBankDependencies,
+  input: {
+    companyId: string
+    categoryId: string
+    accountId: string
+    amount: string
+    entryDate: string
+    narration?: string
+  },
+): Promise<CashBankEntryRecord> {
+  const amount = positive(input.amount, 'Amount')
+  const category = (await deps.ledgers.listByCompanyId(input.companyId)).find(
+    (row) => row.id === input.categoryId,
+  )
+  // Sales and other ledgers the app posts to by itself are not offered.
+  if (category?.accountType !== 'income' || category.systemKey) {
+    throw new CashBankError('Choose an income category')
+  }
+  const into = await requireCashOrBankLedger(
+    deps,
+    input.companyId,
+    input.accountId,
+  )
+  return postEntry(deps, {
+    companyId: input.companyId,
+    kind: 'other_income',
+    entryDate: input.entryDate,
+    fromAccountId: category.id,
+    toAccountId: into.id,
+    amount,
+    narration: input.narration,
+    voucherType: 'receipt',
+    label: 'Other income',
+    lines: [debitLine(into.id, amount), creditLine(category.id, amount)],
   })
 }
 

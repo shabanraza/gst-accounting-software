@@ -1,4 +1,8 @@
-import { convertRate, inBaseUnit, stockUnit } from '#/features/inventory/unit-conversion.ts'
+import {
+  convertRate,
+  inBaseUnit,
+  stockUnit,
+} from '#/features/inventory/unit-conversion.ts'
 import { isExportSupply } from '#/features/gst/export-supply.ts'
 import Decimal from 'decimal.js'
 
@@ -181,6 +185,7 @@ const GROUP_BY_ACCOUNT_GROUP = {
   bank: 'Bank Accounts',
   loan: 'Loans (Liability)',
   expense: 'Indirect Expenses',
+  income: 'Indirect Incomes',
 }
 
 const GROUP_BY_ACCOUNT_TYPE: Record<
@@ -653,7 +658,12 @@ export function buildTallyXml(input: TallyExportInput): TallyExport {
         ),
         ...(tcs.isZero()
           ? []
-          : [{ ledger: withholdingLedger('TCS Payable'), debit: tcs.negated() }]),
+          : [
+              {
+                ledger: withholdingLedger('TCS Payable'),
+                debit: tcs.negated(),
+              },
+            ]),
         {
           ledger: salesLedger,
           debit: residual(total.minus(tcs), gst, inventory).negated(),
@@ -689,7 +699,12 @@ export function buildTallyXml(input: TallyExportInput): TallyExport {
         ),
         ...(tds.isZero()
           ? []
-          : [{ ledger: withholdingLedger('TDS Payable'), debit: tds.negated() }]),
+          : [
+              {
+                ledger: withholdingLedger('TDS Payable'),
+                debit: tds.negated(),
+              },
+            ]),
         // Under reverse charge the supplier is owed the value only; the GST
         // is our own liability.
         ...(bill.reverseCharge

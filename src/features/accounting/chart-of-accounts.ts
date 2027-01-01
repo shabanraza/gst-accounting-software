@@ -30,7 +30,7 @@ export type LedgerAccountSystemKey =
   | 'tcs_payable'
 
 /** What a ledger added by the user is for. */
-export type LedgerAccountGroup = 'bank' | 'loan' | 'expense'
+export type LedgerAccountGroup = 'bank' | 'loan' | 'expense' | 'income'
 
 export type LedgerAccountRecord = {
   id: string
@@ -336,9 +336,7 @@ export async function ensureSystemLedger(
     ...sharedLedgers,
     ...inventoryLedgers,
     ...onDemandLedgers,
-  ].find(
-    (entry) => entry.systemKey === systemKey,
-  )
+  ].find((entry) => entry.systemKey === systemKey)
   if (!template) {
     throw new UnknownSystemLedgerError(systemKey)
   }
@@ -378,6 +376,7 @@ const GROUP_LEDGERS: Record<
   bank: { firstCode: 1030, accountType: 'asset' },
   loan: { firstCode: 2200, accountType: 'liability' },
   expense: { firstCode: 5600, accountType: 'expense' },
+  income: { firstCode: 4600, accountType: 'income' },
 }
 
 /** Reports and exports tell ledgers apart by name, so names stay unique. */

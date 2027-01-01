@@ -88,6 +88,7 @@ describe('new entry shortcuts', () => {
       'New bank account',
       'New loan',
       'New expense',
+      'New income',
       'New item',
       'New party',
     ])
