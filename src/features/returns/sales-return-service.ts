@@ -1,9 +1,7 @@
+import { returnBatch } from '#/features/inventory/batch-stock.ts'
 import Decimal from 'decimal.js'
 
-import {
-  inBaseUnit,
-  stockUnit,
-} from '#/features/inventory/unit-conversion.ts'
+import { inBaseUnit, stockUnit } from '#/features/inventory/unit-conversion.ts'
 
 import { returnHandsetsFromCustomer } from '#/features/inventory/item-unit-service.ts'
 import type { ItemUnitRepository } from '#/features/inventory/item-unit-service.ts'
@@ -185,7 +183,9 @@ export async function postSalesReturn(
     const item = await deps.items?.findById(line.itemId)
     const unitFactor = returnUnitFactor(invoice, line)
     const quantity = inBaseUnit(line.quantity, unitFactor)
+    const batch = returnBatch(invoice.lines, line)
     const movement = await recordStockMovement(deps.stock, deps.stock, {
+      ...batch,
       companyId: input.companyId,
       itemId: line.itemId,
       itemName: line.description,
@@ -259,7 +259,9 @@ export async function postSalesReturn(
     totalGstAmount: formatMoney(gstTotal),
     totalAmount: formatMoney(totalAmount),
     ledgerEntryId: ledgerEntry.id,
-    narration: input.reason?.trim() || `Sales return for invoice ${input.salesInvoiceId}`,
+    narration:
+      input.reason?.trim() ||
+      `Sales return for invoice ${input.salesInvoiceId}`,
   })
   await deps.invoices.save({ ...invoice, ...amountDue })
 

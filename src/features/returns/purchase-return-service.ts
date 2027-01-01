@@ -1,9 +1,10 @@
+import {
+  assertBatchesUnsold,
+  returnBatch,
+} from '#/features/inventory/batch-stock.ts'
 import Decimal from 'decimal.js'
 
-import {
-  inBaseUnit,
-  stockUnit,
-} from '#/features/inventory/unit-conversion.ts'
+import { inBaseUnit, stockUnit } from '#/features/inventory/unit-conversion.ts'
 
 import {
   namesEveryHandset,
@@ -175,7 +176,23 @@ export async function postPurchaseReturn(
   for (const line of input.lines) {
     const item = await deps.items?.findById(line.itemId)
     const unitFactor = returnUnitFactor(bill, line)
+    const batch = returnBatch(bill.lines, line)
+    if (batch.batchNo) {
+      await assertBatchesUnsold(
+        deps.stock,
+        input.companyId,
+        [
+          {
+            ...batch,
+            itemId: line.itemId,
+            quantity: inBaseUnit(line.quantity, unitFactor),
+          },
+        ],
+        new Map([[line.itemId, line.description]]),
+      )
+    }
     const movement = await recordStockMovement(deps.stock, deps.stock, {
+      ...batch,
       companyId: input.companyId,
       itemId: line.itemId,
       itemName: line.description,
@@ -248,7 +265,9 @@ export async function postPurchaseReturn(
     totalGstAmount: formatMoney(gstTotal),
     totalAmount: formatMoney(totalAmount),
     ledgerEntryId: ledgerEntry.id,
-    narration: input.reason?.trim() || `Purchase return for bill ${input.purchaseBillId}`,
+    narration:
+      input.reason?.trim() ||
+      `Purchase return for bill ${input.purchaseBillId}`,
   })
   await deps.bills.save({ ...bill, ...amountDue })
 

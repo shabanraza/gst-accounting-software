@@ -84,6 +84,13 @@ export class InMemoryStockStore
     return this.movements.filter((movement) => movement.companyId === companyId)
   }
 
+  async listByItemIds(companyId: string, itemIds: Array<string>) {
+    return this.movements.filter(
+      (movement) =>
+        movement.companyId === companyId && itemIds.includes(movement.itemId),
+    )
+  }
+
   async listByReference(
     companyId: string,
     referenceType: string,
@@ -165,6 +172,7 @@ function mapRowToItemRecord(row: ItemRow): ItemRecord {
     saleRate: row.saleRate,
     tracksInventory: row.tracksInventory,
     tracksImei: row.tracksImei,
+    tracksBatch: row.tracksBatch,
     saleRateInclusive: row.saleRateInclusive,
     wholesaleRate: row.wholesaleRate,
     wholesaleMinQuantity: row.wholesaleMinQuantity,
@@ -192,6 +200,8 @@ function mapRowToStockMovementRecord(
     referenceId: row.referenceId,
     occurredOn: row.occurredOn,
     godownName: row.godownName ?? null,
+    batchNo: row.batchNo,
+    expiryDate: row.expiryDate,
     value: row.value ?? '0.00',
     createdAt: row.createdAt,
   }
@@ -221,6 +231,7 @@ export class DrizzleItemRepository implements ItemRepository {
         saleRate: item.saleRate,
         tracksInventory: item.tracksInventory,
         tracksImei: item.tracksImei ?? false,
+        tracksBatch: item.tracksBatch ?? false,
         saleRateInclusive: item.saleRateInclusive,
         wholesaleRate: item.wholesaleRate,
         wholesaleMinQuantity: item.wholesaleMinQuantity,
@@ -255,6 +266,7 @@ export class DrizzleItemRepository implements ItemRepository {
         saleRate: item.saleRate,
         tracksInventory: item.tracksInventory,
         tracksImei: item.tracksImei ?? false,
+        tracksBatch: item.tracksBatch ?? false,
         saleRateInclusive: item.saleRateInclusive,
         wholesaleRate: item.wholesaleRate,
         wholesaleMinQuantity: item.wholesaleMinQuantity,
@@ -342,6 +354,8 @@ export class DrizzleStockStore
           companyId: movement.companyId,
           itemId: movement.itemId,
           godownName: movement.godownName,
+          batchNo: movement.batchNo ?? '',
+          expiryDate: movement.expiryDate ?? '',
           movementType: movement.movementType,
           direction: movement.direction,
           quantity: movement.quantity,
@@ -363,6 +377,20 @@ export class DrizzleStockStore
       .select()
       .from(schema.stockMovements)
       .where(eq(schema.stockMovements.companyId, companyId))
+
+    return movements.map(mapRowToStockMovementRecord)
+  }
+
+  async listByItemIds(companyId: string, itemIds: Array<string>) {
+    const movements = await this.database
+      .select()
+      .from(schema.stockMovements)
+      .where(
+        and(
+          eq(schema.stockMovements.companyId, companyId),
+          inArray(schema.stockMovements.itemId, itemIds),
+        ),
+      )
 
     return movements.map(mapRowToStockMovementRecord)
   }

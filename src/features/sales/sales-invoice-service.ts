@@ -1,3 +1,4 @@
+import { batchStock, takeFromBatch } from '#/features/inventory/batch-stock.ts'
 import { DomainError } from '#/lib/domain-error.ts'
 import {
   billLineExtras,
@@ -94,6 +95,8 @@ export type SalesInvoiceLineInput = BillLineExtras & {
   godownName?: string | null
   /** Base units in one `unit`; kept from the saved line when editing. */
   unitFactor?: string
+  batchNo?: string
+  expiryDate?: string
   /** The handsets sold, by either IMEI, for an IMEI-tracked item. */
   imeis?: Array<ImeiPair> | null
 }
@@ -525,6 +528,13 @@ export async function postSalesInvoice(
   const allowsShortage =
     (await deps.settings?.find(input.companyId))?.blockNegativeStock === false
   const stockLines: Array<RecordStockMovementInput> = []
+  const batchItemIds: Array<string> = []
+  for (const line of lines) {
+    if ((await findItem(line.itemId))?.tracksBatch) {
+      batchItemIds.push(line.itemId)
+    }
+  }
+  const batches = await batchStock(deps.stock, input.companyId, batchItemIds)
   for (const line of lines) {
     const item = await findItem(line.itemId)
     line.unitFactor = unitFactorFor(item, line.unit, line.unitFactor)
@@ -542,7 +552,18 @@ export async function postSalesInvoice(
       continue
     }
 
+    const batch = item?.tracksBatch
+      ? takeFromBatch(batches, {
+          itemId: line.itemId,
+          itemName: item.name,
+          quantity: baseQuantity(line),
+          batchNo: line.batchNo,
+          onDate: input.invoiceDate,
+        })
+      : { batchNo: '', expiryDate: '' }
+    Object.assign(line, batch)
     stockLines.push({
+      ...batch,
       companyId: input.companyId,
       itemId: line.itemId,
       itemName: item?.name ?? line.description,
@@ -802,12 +823,16 @@ export async function cancelSalesInvoice(
     }
 
     const saleIndex = saleMovements.findIndex(
-      (movement) => movement.itemId === line.itemId,
+      (movement) =>
+        movement.itemId === line.itemId &&
+        (movement.batchNo ?? '') === (line.batchNo ?? ''),
     )
     const saleMovement =
       saleIndex === -1 ? null : saleMovements.splice(saleIndex, 1)[0]
 
     returnLines.push({
+      batchNo: line.batchNo,
+      expiryDate: line.expiryDate,
       companyId: invoice.companyId,
       itemId: line.itemId,
       movementType: 'sales_return_in',

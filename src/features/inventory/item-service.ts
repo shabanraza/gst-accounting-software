@@ -23,6 +23,7 @@ export type CreateItemInput = {
   tracksInventory: boolean
   /** Each piece is a handset with its own IMEI. Stock items only. */
   tracksImei?: boolean
+  tracksBatch?: boolean
   /** The sale and wholesale rates already include GST. */
   saleRateInclusive?: boolean
   wholesaleRate?: string
@@ -202,6 +203,7 @@ export async function createItem(
     purchaseRate: input.purchaseRate,
     saleRate: input.saleRate,
     tracksImei: input.tracksInventory && (input.tracksImei ?? false),
+    tracksBatch: input.tracksInventory && (input.tracksBatch ?? false),
     id: crypto.randomUUID(),
     createdAt: new Date(),
   })
@@ -241,8 +243,7 @@ export async function updateItem(
         )
 
   const tracksImei =
-    input.tracksInventory &&
-    (input.tracksImei ?? existing.tracksImei ?? false)
+    input.tracksInventory && (input.tracksImei ?? existing.tracksImei ?? false)
   // Stock already on hand has no IMEI records, or would lose them.
   if (tracksImei !== (existing.tracksImei ?? false) && state.hasStock) {
     throw new InvalidItemError(
@@ -254,6 +255,9 @@ export async function updateItem(
     ...existing,
     ...resolveSellingFields(input, existing),
     tracksImei,
+    tracksBatch:
+      input.tracksInventory &&
+      (input.tracksBatch ?? existing.tracksBatch ?? false),
     name,
     alias: input.alias?.trim() ?? '',
     barcode,

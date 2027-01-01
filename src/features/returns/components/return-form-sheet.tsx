@@ -117,6 +117,7 @@ export function ReturnFormSheet({
     rate: string
     gstRate: string
     imeis?: Array<ImeiPair> | null
+    batchNo?: string
   }>(document?.lines).map(({ line, billed }) => ({
     line,
     billed,

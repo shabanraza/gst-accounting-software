@@ -1,3 +1,4 @@
+import { assertBatchesUnsold } from '#/features/inventory/batch-stock.ts'
 import { baseQuantity } from '#/features/inventory/unit-conversion.ts'
 import Decimal from 'decimal.js'
 
@@ -116,6 +117,7 @@ export async function cancelPurchaseBill<T = undefined>(
 
   let removed
   try {
+    await assertBatchesUnsold(deps.stock, companyId, bought, itemNames)
     removed = await recordStockMovements(
       deps.stock,
       deps.stock,
@@ -130,6 +132,8 @@ export async function cancelPurchaseBill<T = undefined>(
         referenceId: bill.id,
         occurredOn: bill.billDate,
         godownName: movement.godownName,
+        batchNo: movement.batchNo,
+        expiryDate: movement.expiryDate,
       })),
     )
   } catch (error) {

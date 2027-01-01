@@ -1,3 +1,4 @@
+import { batchBalances } from '#/features/inventory/batch-stock.ts'
 import { z } from 'zod'
 
 import { imeisSchema } from '#/features/inventory/imei.ts'
@@ -100,6 +101,7 @@ const createItemInputSchema = z.object({
   saleRate: unsignedNumberSchema.min(1),
   tracksInventory: z.boolean(),
   tracksImei: z.boolean().optional(),
+  tracksBatch: z.boolean().optional(),
   saleRateInclusive: z.boolean().optional(),
   wholesaleRate: unsignedNumberSchema.optional(),
   wholesaleMinQuantity: quantitySchema.optional(),
@@ -689,6 +691,30 @@ export const createInventoryRouter = (
             ['imei'],
           ),
         })
+      }),
+    /** Stock of batch-kept items, batch by batch, soonest expiry first. */
+    batches: capabilityProcedure('view')
+      .input(z.object({ companyId: z.string().uuid() }))
+      .query(async ({ input }) => {
+        const tracked = (await itemRepository.listByCompanyId(input.companyId)).filter(
+          (item) => item.tracksBatch,
+        )
+        if (tracked.length === 0) return []
+        const movements = await stockStore.listByItemIds(
+          input.companyId,
+          tracked.map((item) => item.id),
+        )
+        const names = new Map(tracked.map((item) => [item.id, item]))
+        return batchBalances(movements)
+          .filter((batch) => Number(batch.quantity) !== 0)
+          .map((batch) => ({
+            ...batch,
+            itemName: names.get(batch.itemId)?.name ?? '',
+            unit: names.get(batch.itemId)?.baseUnit ?? '',
+          }))
+          .sort((a, b) =>
+            (a.expiryDate || '9999').localeCompare(b.expiryDate || '9999'),
+          )
       }),
     listHandsets: capabilityProcedure('view')
       .input(listByCompanyInputSchema)

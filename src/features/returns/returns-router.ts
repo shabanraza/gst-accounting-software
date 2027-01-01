@@ -22,6 +22,7 @@ const returnLineSchema = z.object({
   rate: z.string().min(1),
   gstRate: z.string().min(1),
   imeis: imeisSchema,
+  batchNo: z.string().max(40).optional(),
 })
 
 const salesReturnInputSchema = z.object({

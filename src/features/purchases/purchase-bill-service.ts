@@ -1,3 +1,7 @@
+import {
+  BatchStockError,
+  settleBatchExpiry,
+} from '#/features/inventory/batch-stock.ts'
 import { DomainError } from '#/lib/domain-error.ts'
 import {
   billLineExtras,
@@ -63,6 +67,8 @@ export type PurchaseBillLineInput = BillLineExtras & {
   godownName?: string | null
   /** Base units in one `unit`; kept from the saved line when editing. */
   unitFactor?: string
+  batchNo?: string
+  expiryDate?: string
   /** One entry per handset, for an IMEI-tracked item. */
   imeis?: Array<ImeiPair> | null
 }
@@ -497,6 +503,16 @@ export async function postPurchaseBill(
     const item = deps.items ? await deps.items.findById(line.itemId) : null
     line.unitFactor = unitFactorFor(item, line.unit, line.unitFactor)
     if (!item) continue
+    if (item.tracksBatch) {
+      line.batchNo = line.batchNo?.trim() ?? ''
+      line.expiryDate ??= ''
+      if (!line.batchNo) {
+        throw new BatchStockError(`${item.name}: enter the batch number.`)
+      }
+    } else {
+      line.batchNo = ''
+      line.expiryDate = ''
+    }
     const imeis = await registerHandsets(deps.units, item, {
       quantity: suppliedQuantity(line),
       unit: line.unit,
@@ -506,6 +522,8 @@ export async function postPurchaseBill(
     })
     line.imeis = imeis.length > 0 ? imeis : null
   }
+
+  await settleBatchExpiry(deps.stock, input.companyId, lines)
 
   const ledgerEntry = await postLedgerEntry(deps.posting, {
     companyId: input.companyId,
@@ -533,6 +551,8 @@ export async function postPurchaseBill(
       referenceId: billId,
       occurredOn: input.billDate,
       godownName: line.godownName,
+      batchNo: line.batchNo,
+      expiryDate: line.expiryDate,
     })),
   )
 

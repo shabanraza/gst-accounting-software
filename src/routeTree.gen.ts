@@ -47,6 +47,7 @@ import { Route as AppPaymentsRouteImport } from './routes/app/payments'
 import { Route as AppOcrRouteImport } from './routes/app/ocr'
 import { Route as AppInventoryRouteImport } from './routes/app/inventory'
 import { Route as AppImportsRouteImport } from './routes/app/imports'
+import { Route as AppExpiryRouteImport } from './routes/app/expiry'
 import { Route as AppExpensesRouteImport } from './routes/app/expenses'
 import { Route as AppDashboardRouteImport } from './routes/app/dashboard'
 import { Route as AppChequesRouteImport } from './routes/app/cheques'
@@ -283,6 +284,11 @@ const AppImportsRoute = AppImportsRouteImport.update({
   path: '/imports',
   getParentRoute: () => AppRoute,
 } as any)
+const AppExpiryRoute = AppExpiryRouteImport.update({
+  id: '/expiry',
+  path: '/expiry',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppExpensesRoute = AppExpensesRouteImport.update({
   id: '/expenses',
   path: '/expenses',
@@ -515,6 +521,7 @@ export interface FileRoutesByFullPath {
   '/app/cheques': typeof AppChequesRoute
   '/app/dashboard': typeof AppDashboardRoute
   '/app/expenses': typeof AppExpensesRoute
+  '/app/expiry': typeof AppExpiryRoute
   '/app/imports': typeof AppImportsRoute
   '/app/inventory': typeof AppInventoryRoute
   '/app/ocr': typeof AppOcrRoute
@@ -596,6 +603,7 @@ export interface FileRoutesByTo {
   '/app/cheques': typeof AppChequesRoute
   '/app/dashboard': typeof AppDashboardRoute
   '/app/expenses': typeof AppExpensesRoute
+  '/app/expiry': typeof AppExpiryRoute
   '/app/imports': typeof AppImportsRoute
   '/app/inventory': typeof AppInventoryRoute
   '/app/ocr': typeof AppOcrRoute
@@ -676,6 +684,7 @@ export interface FileRoutesById {
   '/app/cheques': typeof AppChequesRoute
   '/app/dashboard': typeof AppDashboardRoute
   '/app/expenses': typeof AppExpensesRoute
+  '/app/expiry': typeof AppExpiryRoute
   '/app/imports': typeof AppImportsRoute
   '/app/inventory': typeof AppInventoryRoute
   '/app/ocr': typeof AppOcrRoute
@@ -759,6 +768,7 @@ export interface FileRouteTypes {
     | '/app/cheques'
     | '/app/dashboard'
     | '/app/expenses'
+    | '/app/expiry'
     | '/app/imports'
     | '/app/inventory'
     | '/app/ocr'
@@ -840,6 +850,7 @@ export interface FileRouteTypes {
     | '/app/cheques'
     | '/app/dashboard'
     | '/app/expenses'
+    | '/app/expiry'
     | '/app/imports'
     | '/app/inventory'
     | '/app/ocr'
@@ -919,6 +930,7 @@ export interface FileRouteTypes {
     | '/app/cheques'
     | '/app/dashboard'
     | '/app/expenses'
+    | '/app/expiry'
     | '/app/imports'
     | '/app/inventory'
     | '/app/ocr'
@@ -1287,6 +1299,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppImportsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/expiry': {
+      id: '/app/expiry'
+      path: '/expiry'
+      fullPath: '/app/expiry'
+      preLoaderRoute: typeof AppExpiryRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/expenses': {
       id: '/app/expenses'
       path: '/expenses'
@@ -1645,6 +1664,7 @@ interface AppRouteChildren {
   AppChequesRoute: typeof AppChequesRoute
   AppDashboardRoute: typeof AppDashboardRoute
   AppExpensesRoute: typeof AppExpensesRoute
+  AppExpiryRoute: typeof AppExpiryRoute
   AppImportsRoute: typeof AppImportsRoute
   AppInventoryRoute: typeof AppInventoryRoute
   AppOcrRoute: typeof AppOcrRoute
@@ -1680,6 +1700,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppChequesRoute: AppChequesRoute,
   AppDashboardRoute: AppDashboardRoute,
   AppExpensesRoute: AppExpensesRoute,
+  AppExpiryRoute: AppExpiryRoute,
   AppImportsRoute: AppImportsRoute,
   AppInventoryRoute: AppInventoryRoute,
   AppOcrRoute: AppOcrRoute,

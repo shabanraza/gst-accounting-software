@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react'
 import {
   BanknoteIcon,
+  CalendarClockIcon,
   BookOpenIcon,
   BoxesIcon,
   BriefcaseBusinessIcon,
@@ -60,6 +61,7 @@ export type AppNavPath =
   | '/app/bank-accounts'
   | '/app/cash-in-hand'
   | '/app/cheques'
+  | '/app/expiry'
   | '/app/loans'
   | '/app/bank-reconciliation'
   | '/app/expenses'
@@ -255,6 +257,7 @@ export const appNav: Array<AppNavSection> = [
         },
       },
       { label: 'Stock', path: '/app/inventory', icon: LayersIcon },
+      { label: 'Batch expiry', path: '/app/expiry', icon: CalendarClockIcon },
       { label: 'Godowns', path: '/app/masters/godowns', icon: WarehouseIcon },
     ],
   },
