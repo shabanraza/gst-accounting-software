@@ -1,8 +1,15 @@
 import Decimal from 'decimal.js'
 
 import { nextDocumentNumber } from '#/features/documents/document-sequence-service.ts'
-import { splitAcrossBatches } from '#/features/inventory/batch-stock.ts'
-import { recordStockMovements } from '#/features/inventory/stock-movement-service.ts'
+import {
+  allocateBatches,
+  batchStock,
+} from '#/features/inventory/batch-stock.ts'
+import { godownQuantity } from '#/features/inventory/godown-stock-service.ts'
+import {
+  InsufficientStockError,
+  recordStockMovements,
+} from '#/features/inventory/stock-movement-service.ts'
 import { DomainError } from '#/lib/domain-error.ts'
 
 import type { FinancialYearRepository } from '#/features/companies/financial-year-service.ts'
@@ -58,6 +65,32 @@ export class InvalidManufactureError extends DomainError {
   constructor(message: string) {
     super(message)
     this.name = 'InvalidManufactureError'
+  }
+}
+
+/** A godown must hold what leaves it, not just the business as a whole. */
+async function assertInGodown(
+  stock: StockMovementRepository,
+  companyId: string,
+  godownName: string,
+  defaultGodownName: string,
+  needs: Array<{ itemId: string; name: string; quantity: string }>,
+) {
+  const movements = await stock.listByCompanyId(companyId)
+  for (const need of needs) {
+    const held = godownQuantity(
+      movements,
+      need.itemId,
+      godownName,
+      defaultGodownName,
+    )
+    if (new Decimal(need.quantity).gt(held)) {
+      throw new InsufficientStockError(
+        `${need.name} in ${godownName}`,
+        need.quantity,
+        held,
+      )
+    }
   }
 }
 
@@ -142,6 +175,20 @@ export async function postManufacture(
     })
   }
 
+  if (input.godownName) {
+    await assertInGodown(
+      deps.stock,
+      input.companyId,
+      input.godownName,
+      input.godownName,
+      materials.map(({ item, quantity: needed }) => ({
+        itemId: item.id,
+        name: item.name,
+        quantity: needed,
+      })),
+    )
+  }
+
   const years = await deps.financialYears.listByCompanyId(input.companyId)
   const year =
     years.find(
@@ -167,23 +214,38 @@ export async function postManufacture(
     godownName: input.godownName,
   }
 
-  // One write for all materials: a shortage in any of them stops the lot.
-  const used = await recordStockMovements(
+  // Expired batches never go into new stock.
+  const batches = await batchStock(
     deps.stock,
-    deps.stock,
-    await splitAcrossBatches(
-      deps.stock,
-      input.companyId,
-      materials.map(({ item, quantity: needed }) => ({
-        ...base,
-        itemId: item.id,
-        itemName: item.name,
-        movementType: 'adjustment_out' as const,
-        quantity: needed,
-        unit: item.baseUnit,
-      })),
-    ),
+    input.companyId,
+    materials.filter(({ item }) => item.tracksBatch).map(({ item }) => item.id),
   )
+  const leaving = materials.flatMap(({ item, quantity: needed }) => {
+    const line = {
+      ...base,
+      itemId: item.id,
+      itemName: item.name,
+      movementType: 'adjustment_out' as const,
+      quantity: needed,
+      unit: item.baseUnit,
+    }
+    if (!item.tracksBatch) return [line]
+    // Counted in thousandths, so part quantities are shared out exactly.
+    return allocateBatches(batches, {
+      itemId: item.id,
+      itemName: item.name,
+      quantity: new Decimal(needed).times(1000).toString(),
+      unitFactor: '0.001',
+      onDate: input.date,
+    }).map((part) => ({
+      ...line,
+      batchNo: part.batchNo,
+      expiryDate: part.expiryDate,
+      quantity: plain(new Decimal(part.quantity).div(1000)),
+    }))
+  })
+  // One write for all materials: a shortage in any of them stops the lot.
+  const used = await recordStockMovements(deps.stock, deps.stock, leaving)
   const made = await recordStockMovements(deps.stock, deps.stock, [
     {
       ...base,
@@ -259,7 +321,11 @@ export async function listManufactures(
  */
 export async function cancelManufacture(
   deps: Pick<ManufacturingDependencies, 'stock' | 'items'>,
-  input: { companyId: string; documentNumber: string },
+  input: {
+    companyId: string
+    documentNumber: string
+    defaultGodownName?: string
+  },
 ): Promise<void> {
   const original = await deps.stock.listByReference(
     input.companyId,
@@ -292,11 +358,21 @@ export async function cancelManufacture(
     referenceId: input.documentNumber,
     occurredOn: made.occurredOn,
   }
+  const madeName = (await deps.items.findById(made.itemId))?.name ?? 'the item'
+  if (made.godownName) {
+    await assertInGodown(
+      deps.stock,
+      input.companyId,
+      made.godownName,
+      input.defaultGodownName ?? made.godownName,
+      [{ itemId: made.itemId, name: madeName, quantity: made.quantity }],
+    )
+  }
   const [taken] = await recordStockMovements(deps.stock, deps.stock, [
     {
       ...base,
       itemId: made.itemId,
-      itemName: (await deps.items.findById(made.itemId))?.name,
+      itemName: madeName,
       movementType: 'adjustment_out' as const,
       quantity: made.quantity,
       unit: made.unit,
@@ -310,14 +386,18 @@ export async function cancelManufacture(
     deps.stock,
     deps.stock,
     used.map((row, index) => {
+      // Rounding up could leave the last row with less than nothing.
       const share =
         index === used.length - 1
           ? left
           : total.gt(0)
-            ? new Decimal(taken.value)
-                .times(row.value)
-                .div(total)
-                .toDecimalPlaces(2)
+            ? Decimal.min(
+                left,
+                new Decimal(taken.value)
+                  .times(row.value)
+                  .div(total)
+                  .toDecimalPlaces(2),
+              )
             : new Decimal(0)
       left = left.minus(share)
       return {

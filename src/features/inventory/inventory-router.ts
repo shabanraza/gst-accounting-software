@@ -834,7 +834,18 @@ export const createInventoryRouter = (
       )
       .mutation(({ ctx, input }) =>
         postingTransaction(async (tx) => {
-          await cancelManufacture({ stock: tx.stock, items: tx.items }, input)
+          const godowns = await godownRepository.listByCompanyId(
+            input.companyId,
+          )
+          await cancelManufacture(
+            { stock: tx.stock, items: tx.items },
+            {
+              ...input,
+              defaultGodownName: (
+                godowns.find((godown) => godown.isDefault) ?? godowns.at(0)
+              )?.name,
+            },
+          )
           await recordMasterEvent(tx.audit, {
             companyId: input.companyId,
             actorUserId: ctx.userId,

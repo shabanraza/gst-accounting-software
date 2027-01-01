@@ -179,4 +179,70 @@ describe('manufacturing', () => {
       ),
     ).toEqual([{ itemId: 'a', quantity: '15' }])
   })
+
+  test('a material with no value does not block cancelling', async () => {
+    const { deps, stock, cloth, button, shirt, on } = await context()
+    await stock.setBalance(companyId, cloth.id, '10', '0.01')
+    await stock.setBalance(companyId, button.id, '100', '0.00')
+    const { documentNumber } = await postManufacture(deps, {
+      companyId,
+      date: '2026-05-10',
+      itemId: shirt.id,
+      quantity: '1',
+      materials: [
+        { itemId: cloth.id, quantity: '10' },
+        { itemId: button.id, quantity: '1' },
+      ],
+    })
+    await cancelManufacture(deps, { companyId, documentNumber })
+    expect(await on(cloth.id)).toEqual(['10', '0.01'])
+  })
+
+  test('takes materials from batches in date only', async () => {
+    const { deps, stock, shirt, on } = await context()
+    const dye = await createItem(deps.items, {
+      companyId,
+      name: 'Dye',
+      hsnCode: '3204',
+      gstRate: '18.00',
+      baseUnit: 'KG',
+      purchaseRate: '10.00',
+      saleRate: '20.00',
+      tracksInventory: true,
+      tracksBatch: true,
+    })
+    for (const [batchNo, expiryDate] of [
+      ['OLD', '2026-04-30'],
+      ['NEW', '2027-04-30'],
+    ]) {
+      await recordStockMovement(stock, stock, {
+        companyId,
+        itemId: dye.id,
+        movementType: 'purchase_in',
+        quantity: '2.5',
+        unit: 'KG',
+        referenceType: 'purchase_bill',
+        referenceId: 'bill-2',
+        occurredOn: '2026-04-01',
+        value: '25.00',
+        batchNo,
+        expiryDate,
+      })
+    }
+    const make = (quantity: string) =>
+      postManufacture(deps, {
+        companyId,
+        date: '2026-05-10',
+        itemId: shirt.id,
+        quantity: '1',
+        materials: [{ itemId: dye.id, quantity }],
+      })
+    await expect(make('3')).rejects.toThrow('batches in date')
+    await make('2.5')
+    const used = (await stock.listByCompanyId(companyId)).filter(
+      (row) => row.referenceType === 'manufacture' && row.itemId === dye.id,
+    )
+    expect(used).toMatchObject([{ batchNo: 'NEW', quantity: '2.5' }])
+    expect((await on(dye.id))[0]).toBe('2.5')
+  })
 })

@@ -778,10 +778,21 @@ class SourceRows {
       }),
     )
     let closing = ZERO
+    const unmade = new Set(
+      trade.movements
+        .filter((row) => row.referenceType === 'manufacture_cancel')
+        .map((row) => row.referenceId),
+    )
     return trade.movements
       .filter((row) => row.itemId === itemId)
       .filter((row) => {
         if (row.referenceType.endsWith('_cancel')) return false
+        if (
+          row.referenceType === 'manufacture' &&
+          unmade.has(row.referenceId)
+        ) {
+          return false
+        }
         return row.referenceType === 'sales_invoice' ||
           row.referenceType === 'purchase_bill'
           ? live.has(row.referenceId)
@@ -815,7 +826,10 @@ class SourceRows {
           kind: movementKind(row),
           date: row.occurredOn,
           createdAt: String(row.createdAt.getTime()),
-          number: note?.noteNumber ?? document?.number ?? '',
+          number:
+            row.referenceType === 'manufacture'
+              ? row.referenceId
+              : (note?.noteNumber ?? document?.number ?? ''),
           partyId,
           partyName: partyId ? trade.partyName(partyId) : '',
           quantityIn: isIn ? text(row.quantity) : '0',

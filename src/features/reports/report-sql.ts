@@ -389,7 +389,8 @@ function movements(companyId: string, itemId?: string) {
         else 'stock_adjustment' end
     end as kind,
     s.occurred_on as date, ${epochMs(sql`s.created_at`)} as "createdAt",
-    coalesce(m.note_number, d.number, '') as number,
+    case when s.reference_type = 'manufacture' then s.reference_id
+      else coalesce(m.note_number, d.number, '') end as number,
     coalesce(m.party_id, d.party_id)::text as "partyId",
     coalesce(p.name, '') as "partyName",
     case s.direction when 'in' then s.quantity::numeric else 0 end as "quantityIn",
@@ -410,6 +411,10 @@ function movements(companyId: string, itemId?: string) {
   where s.company_id = ${companyId}
     and s.item_id = ${itemId ?? null}::uuid
     and s.reference_type not like '%\\_cancel'
+    and not (s.reference_type = 'manufacture' and exists (
+      select 1 from stock_movements c
+      where c.company_id = ${companyId} and c.reference_type = 'manufacture_cancel'
+        and c.reference_id = s.reference_id))
     and (s.reference_type not in ('sales_invoice', 'purchase_bill') or d.status <> 'cancelled')`
 }
 
