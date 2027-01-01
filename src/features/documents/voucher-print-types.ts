@@ -58,6 +58,7 @@ export type VoucherPrintLine = {
 
 export type VoucherPrintHsnRow = {
   hsnCode: string
+  gstRate: string
   taxableAmount: string
   cgstAmount: string
   sgstAmount: string

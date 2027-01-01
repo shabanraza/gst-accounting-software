@@ -248,7 +248,7 @@ export function ModernVoucher({
                     {document.hsnSummary.map((row) => (
                       <tr
                         className="border-b border-neutral-200"
-                        key={row.hsnCode}
+                        key={`${row.hsnCode}-${row.gstRate}`}
                       >
                         <td className="py-1 pr-2">{row.hsnCode}</td>
                         <td className={cn('px-1 py-1', num)}>
