@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest'
 import {
   BatchStockError,
   batchBalances,
+  splitAcrossBatches,
   takeFromBatch,
 } from '#/features/inventory/batch-stock.ts'
 
@@ -71,5 +72,72 @@ describe('batch stock', () => {
 
   test('says so when no single batch can cover the line', () => {
     expect(() => take('12')).toThrow('split the line')
+  })
+})
+
+const row = (
+  movementType: string,
+  referenceId: string,
+  expiryDate: string,
+  minute: number,
+  referenceType = 'purchase_bill',
+) => ({
+  itemId: 'i',
+  batchNo: 'A',
+  direction:
+    movementType === 'purchase_in' ? ('in' as const) : ('out' as const),
+  quantity: '1',
+  expiryDate,
+  movementType,
+  referenceType,
+  referenceId,
+  createdAt: new Date(2027, 0, 1, 0, minute),
+})
+
+describe('a batch expiry date', () => {
+  test('comes from the latest purchase still standing, in any order', () => {
+    const [batch] = batchBalances([
+      row('purchase_in', 'b2', '2028-05-01', 2),
+      row('purchase_in', 'b1', '2027-05-01', 1),
+      row('purchase_in', 'bad', '2020-01-01', 3),
+      row('purchase_return_out', 'bad', '', 4, 'purchase_bill_cancel'),
+    ])
+    expect(batch.expiryDate).toBe('2028-05-01')
+  })
+})
+
+describe('stock leaving without a chosen batch', () => {
+  const reader = {
+    listByItemIds: async () =>
+      (
+        [
+          ['', '2', ''],
+          ['LATE', '5', '2028-01-01'],
+          ['OLD', '3', '2020-01-01'],
+        ] as const
+      ).map(([batchNo, quantity, expiryDate]) => ({
+        ...row('purchase_in', batchNo, expiryDate, 1),
+        batchNo,
+        quantity,
+      })) as never,
+  }
+  const out = (quantity: string) => {
+    const line: {
+      itemId: string
+      quantity: string
+      movementType: string
+      batchNo?: string
+    } = { itemId: 'i', quantity, movementType: 'adjustment_out' }
+    return splitAcrossBatches(reader, 'c', [line])
+  }
+
+  test('comes out of the oldest batches first, blank last', async () => {
+    expect(
+      (await out('9')).map((line) => [line.batchNo, line.quantity]),
+    ).toEqual([
+      ['OLD', '3'],
+      ['LATE', '5'],
+      [undefined, '1'],
+    ])
   })
 })

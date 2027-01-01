@@ -1,6 +1,7 @@
 import {
   assertBatchesUnsold,
   returnBatch,
+  splitAcrossBatches,
 } from '#/features/inventory/batch-stock.ts'
 import Decimal from 'decimal.js'
 
@@ -22,7 +23,7 @@ import {
   recordCreditDebitNote,
   returnUnitFactor,
 } from '#/features/returns/credit-debit-note-service.ts'
-import { recordStockMovement } from '#/features/inventory/stock-movement-service.ts'
+import { recordStockMovements } from '#/features/inventory/stock-movement-service.ts'
 
 import type { LedgerPostingRepository } from '#/features/accounting/posting-engine.ts'
 import type {
@@ -191,19 +192,27 @@ export async function postPurchaseReturn(
         new Map([[line.itemId, line.description]]),
       )
     }
-    const movement = await recordStockMovement(deps.stock, deps.stock, {
-      ...batch,
-      companyId: input.companyId,
-      itemId: line.itemId,
-      itemName: line.description,
-      movementType: 'purchase_return_out',
-      quantity: inBaseUnit(line.quantity, unitFactor),
-      unit: stockUnit(item, { unit: line.unit, unitFactor }),
-      referenceType: 'purchase_return',
-      referenceId: returnId,
-      occurredOn: input.returnDate,
-    })
-    returnedCost = returnedCost.plus(money(movement.value))
+    const movements = await recordStockMovements(
+      deps.stock,
+      deps.stock,
+      await splitAcrossBatches(deps.stock, input.companyId, [
+        {
+          ...batch,
+          companyId: input.companyId,
+          itemId: line.itemId,
+          itemName: line.description,
+          movementType: 'purchase_return_out' as const,
+          quantity: inBaseUnit(line.quantity, unitFactor),
+          unit: stockUnit(item, { unit: line.unit, unitFactor }),
+          referenceType: 'purchase_return',
+          referenceId: returnId,
+          occurredOn: input.returnDate,
+        },
+      ]),
+    )
+    for (const movement of movements) {
+      returnedCost = returnedCost.plus(money(movement.value))
+    }
   }
 
   const stockCredit = input.stockAccountId ? returnedCost : new Decimal(0)

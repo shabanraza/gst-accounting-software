@@ -19,14 +19,14 @@ import {
   ListLoading,
 } from '#/features/banking/components/list-states.tsx'
 import { useTRPC } from '#/integrations/trpc/react.ts'
-import { formatMediumDate } from '#/lib/calendar-date.ts'
+import { formatMediumDate, localCalendarDate } from '#/lib/calendar-date.ts'
 
 const SOON_DAYS = 60
 
 function status(expiryDate: string) {
   if (!expiryDate) return null
   const days = Math.ceil(
-    (Date.parse(expiryDate) - Date.parse(new Date().toDateString())) / 86400000,
+    (Date.parse(expiryDate) - Date.parse(localCalendarDate())) / 86400000,
   )
   if (days < 0) return <Badge variant="destructive">Expired</Badge>
   if (days <= SOON_DAYS) {

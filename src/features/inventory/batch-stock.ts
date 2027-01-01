@@ -17,6 +17,10 @@ type BatchMovement = {
   quantity: string
   batchNo?: string
   expiryDate?: string
+  movementType?: string
+  referenceType?: string
+  referenceId?: string
+  createdAt?: Date
 }
 
 export class BatchStockError extends DomainError {
@@ -31,7 +35,17 @@ export function batchBalances(
   movements: ReadonlyArray<BatchMovement>,
 ): Array<BatchBalance> {
   const found = new Map<string, BatchBalance>()
-  for (const movement of movements) {
+  const cancelled = new Set(
+    movements
+      .filter((row) => row.referenceType?.endsWith('_cancel'))
+      .map((row) => row.referenceId),
+  )
+  // A date typed on a cancelled bill was a mistake, and the latest purchase
+  // still standing is the one to believe.
+  const inOrder = [...movements].sort(
+    (a, b) => (a.createdAt?.getTime() ?? 0) - (b.createdAt?.getTime() ?? 0),
+  )
+  for (const movement of inOrder) {
     const batchNo = movement.batchNo ?? ''
     const key = `${movement.itemId}\u0000${batchNo}`
     const balance = found.get(key) ?? {
@@ -44,8 +58,15 @@ export function batchBalances(
     balance.quantity = new Decimal(balance.quantity)
       .plus(movement.direction === 'in' ? quantity : quantity.neg())
       .toString()
-    if (movement.direction === 'in' && movement.expiryDate) {
-      balance.expiryDate = movement.expiryDate
+    const purchased =
+      movement.movementType === undefined ||
+      movement.movementType === 'purchase_in'
+    if (
+      movement.direction === 'in' &&
+      purchased &&
+      !cancelled.has(movement.referenceId)
+    ) {
+      balance.expiryDate = movement.expiryDate ?? ''
     }
     found.set(key, balance)
   }
@@ -121,11 +142,15 @@ export async function batchStock(
   stock: BatchReader,
   companyId: string,
   itemIds: Array<string>,
+  withoutReferenceId?: string,
 ): Promise<Array<BatchBalance>> {
   const ids = [...new Set(itemIds)]
   if (ids.length === 0) return []
   await stock.getBalances?.(companyId, ids)
-  return batchBalances(await stock.listByItemIds(companyId, ids))
+  const movements = await stock.listByItemIds(companyId, ids)
+  return batchBalances(
+    movements.filter((row) => row.referenceId !== withoutReferenceId),
+  )
 }
 
 /**
@@ -136,12 +161,15 @@ export async function settleBatchExpiry(
   stock: BatchReader,
   companyId: string,
   lines: Array<{ itemId: string; batchNo?: string; expiryDate?: string }>,
+  /** The bill being edited, whose own dates are being replaced. */
+  replacedBillId?: string,
 ) {
   const batched = lines.filter((line) => line.batchNo)
   const known = await batchStock(
     stock,
     companyId,
     batched.map((line) => line.itemId),
+    replacedBillId,
   )
   for (const line of batched) {
     const same = known.find(
@@ -209,4 +237,57 @@ export function returnBatch(
     batchNo: own[0]?.batchNo ?? '',
     expiryDate: own[0]?.expiryDate ?? '',
   }
+}
+
+/**
+ * Write-offs and other stock leaving with no batch named comes out of the
+ * oldest batches first, expired ones included, so no batch is left showing
+ * goods that have gone.
+ */
+export async function splitAcrossBatches<
+  TLine extends {
+    itemId: string
+    quantity: string
+    movementType: string
+    batchNo?: string
+    expiryDate?: string
+  },
+>(
+  stock: BatchReader,
+  companyId: string,
+  lines: Array<TLine>,
+): Promise<Array<TLine>> {
+  const leaving = (line: TLine) =>
+    !line.batchNo && /(_out)$/.test(line.movementType)
+  const balances = await batchStock(
+    stock,
+    companyId,
+    lines.filter(leaving).map((line) => line.itemId),
+  )
+  return lines.flatMap((line) => {
+    const own = balances
+      .filter((batch) => batch.itemId === line.itemId)
+      .sort((a, b) =>
+        (a.expiryDate || '9999').localeCompare(b.expiryDate || '9999'),
+      )
+    if (!leaving(line) || !own.some((batch) => batch.batchNo)) return [line]
+    let left = new Decimal(line.quantity)
+    const parts: Array<TLine> = []
+    for (const batch of own) {
+      const held = new Decimal(batch.quantity)
+      if (!batch.batchNo || held.lte(0) || left.lte(0)) continue
+      const taken = Decimal.min(held, left)
+      batch.quantity = held.minus(taken).toString()
+      left = left.minus(taken)
+      parts.push({
+        ...line,
+        quantity: taken.toString(),
+        batchNo: batch.batchNo,
+        expiryDate: batch.expiryDate,
+      })
+    }
+    // Whatever the batches cannot cover is stock that never had a number.
+    if (left.gt(0)) parts.push({ ...line, quantity: left.toString() })
+    return parts
+  })
 }

@@ -212,7 +212,7 @@ export async function createItem(
 export async function updateItem(
   repository: ItemRepository,
   input: UpdateItemInput,
-  state: { hasStock?: boolean } = {},
+  state: { hasStock?: boolean; hasBatchStock?: boolean } = {},
 ): Promise<ItemRecord> {
   const existing = await repository.findById(input.itemId)
 
@@ -248,6 +248,17 @@ export async function updateItem(
   if (tracksImei !== (existing.tracksImei ?? false) && state.hasStock) {
     throw new InvalidItemError(
       'IMEI tracking can be changed only while this item has no stock.',
+    )
+  }
+
+  // Batch figures would go stale while bills stopped recording them.
+  if (
+    existing.tracksBatch &&
+    input.tracksBatch === false &&
+    state.hasBatchStock
+  ) {
+    throw new InvalidItemError(
+      'Batch tracking can be turned off once no batch has stock left.',
     )
   }
 

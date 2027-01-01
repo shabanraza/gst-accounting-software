@@ -1,5 +1,5 @@
 import { expect, test } from './fixtures.ts'
-import { addParty, openNew, pick, save, uid } from './helpers.ts'
+import { addParty, latest, openNew, pick, save, uid } from './helpers.ts'
 
 test('batches come in on purchases and go out soonest expiry first', async ({
   page,
@@ -58,4 +58,27 @@ test('batches come in on purchases and go out soonest expiry first', async ({
   await page.getByRole('option', { name: /^SOON/ }).click()
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByText(/SOON has only 3 left/)).toBeVisible()
+
+  // One invoice drawing on two batches can be returned batch by batch.
+  await openNew(page, 'sales')
+  await pick(page, 'party', customer.name)
+  for (const [row, batch] of ['SOON', 'LATE'].entries()) {
+    await pick(page, `${row}-item`, name)
+    await page.getByLabel(`Quantity, row ${row + 1}`).fill('1')
+    await page.getByLabel(`Rate, row ${row + 1}`).fill('20')
+    await page.getByRole('combobox', { name: `Batch, row ${row + 1}` }).click()
+    await page.getByRole('option', { name: new RegExp(`^${batch}`) }).click()
+  }
+  await save(page)
+  const invoice = await latest(page, customer.id)
+  await page.goto('/app/sales', { waitUntil: 'networkidle' })
+  await page
+    .getByRole('button', { name: `Actions for ${invoice.invoiceNumber}` })
+    .click()
+  await page.getByRole('menuitem', { name: 'Sale return' }).click()
+  await page.getByLabel(`Return quantity, ${name}`).last().fill('1')
+  await page.getByRole('button', { name: 'Save return' }).click()
+  await page.goto('/app/expiry', { waitUntil: 'networkidle' })
+  await expect(left('SOON')).toContainText('2 ')
+  await expect(left('LATE')).toContainText('5 ')
 })

@@ -30,6 +30,8 @@ import type {
 import type { SalesInvoiceRepository } from '#/features/sales/sales-invoice-service.ts'
 
 export type ReturnLineInput = {
+  /** Which batch came back, when the document had more than one. */
+  batchNo?: string
   itemId: string
   description: string
   quantity: string
@@ -178,7 +180,10 @@ export async function postSalesReturn(
   let returnedCost = new Decimal(0)
   for (const line of input.lines) {
     const sold = saleMovements.find(
-      (movement) => movement.itemId === line.itemId,
+      (movement) =>
+        movement.itemId === line.itemId &&
+        (line.batchNo === undefined ||
+          (movement.batchNo ?? '') === line.batchNo),
     )
     const item = await deps.items?.findById(line.itemId)
     const unitFactor = returnUnitFactor(invoice, line)

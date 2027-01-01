@@ -300,6 +300,7 @@ export const createPurchasesRouter = (
             tx,
             {
               ...posting,
+              replacesBillId: replaced?.id,
               lines: await withItemUnitFactors(
                 tx.items,
                 posting.lines,

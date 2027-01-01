@@ -31,7 +31,10 @@ import { namesEveryHandset } from '#/features/inventory/item-unit-service.ts'
 import type { ImeiPair } from '#/features/inventory/item-unit-service.ts'
 import { priceReturnLine } from '#/features/returns/credit-debit-note-service.ts'
 import { validateReturnLines } from '#/features/returns/return-draft.ts'
-import { returnableItems } from '#/features/returns/returnable-items.ts'
+import {
+  returnKey,
+  returnableItems,
+} from '#/features/returns/returnable-items.ts'
 import { formatMediumDate, localCalendarDate } from '#/lib/calendar-date.ts'
 import { formatInr } from '#/lib/format-inr.ts'
 import { useTRPC } from '#/integrations/trpc/react.ts'
@@ -122,6 +125,7 @@ export function ReturnFormSheet({
     line,
     billed,
     itemId: line.itemId,
+    key: returnKey(line),
     // A sale from before tracking has no handsets to name; a bill from before
     // tracking still has to say which numbered handset goes back.
     byHandset:
@@ -155,22 +159,26 @@ export function ReturnFormSheet({
 
   const typed = Object.fromEntries(
     rows.map((row) => [
-      row.itemId,
+      row.key,
       row.byHandset
         ? String(handsets[row.itemId]?.length ?? 0)
-        : quantities[row.itemId],
+        : quantities[row.key],
     ]),
   )
-  const { returning, errors } = validateReturnLines(rows, typed)
+  const { returning, errors } = validateReturnLines(
+    rows.map((row) => ({ itemId: row.key, billed: row.billed })),
+    typed,
+  )
   const lineErrors = tried ? errors : {}
   const companyStateCode = resolveStateCode(company?.stateCode)
   const partyStateCode = resolveStateCode(
     documentParty?.stateCode,
     companyStateCode,
   )
-  const lines = returning.flatMap(({ itemId, quantity }) => {
-    const row = rows.find((entry) => entry.itemId === itemId)
+  const lines = returning.flatMap(({ itemId: key, quantity }) => {
+    const row = rows.find((entry) => entry.key === key)
     if (!row) return []
+    const { itemId } = row
     const { description, unit, rate, gstRate } = row.line
     return [
       {
@@ -181,11 +189,16 @@ export function ReturnFormSheet({
         rate,
         gstRate,
         imeis: row.byHandset ? handsets[itemId] : undefined,
+        batchNo: row.line.batchNo ?? '',
       },
     ]
   })
-  const amount = (line: { itemId: string; quantity: string }) => {
-    const row = rows.find((entry) => entry.itemId === line.itemId)
+  const amount = (line: {
+    itemId: string
+    batchNo?: string
+    quantity: string
+  }) => {
+    const row = rows.find((entry) => entry.key === returnKey(line))
     return row && document && companyStateCode && partyStateCode
       ? new Decimal(
           priceReturnLine(
@@ -365,18 +378,18 @@ export function ReturnFormSheet({
             ) : null}
             {rows.length > 0 ? (
               <ul className="flex flex-col" data-ui="data">
-                {rows.map(({ itemId, line, billed, byHandset }) => {
-                  const error = lineErrors[itemId]
-                  const errorId = `return-${itemId}-error`
+                {rows.map(({ itemId, key, line, billed, byHandset }) => {
+                  const error = lineErrors[key]
+                  const errorId = `return-${key}-error`
                   const invalid = {
                     'aria-invalid': error ? (true as const) : undefined,
                     'aria-describedby': error ? errorId : undefined,
                   }
-                  const entry = returning.find((row) => row.itemId === itemId)
+                  const entry = returning.find((row) => row.itemId === key)
                   return (
                     <li
                       className="flex flex-col gap-1 border-b py-2.5"
-                      key={itemId}
+                      key={key}
                     >
                       <div className="flex items-center gap-3">
                         <div className="flex min-w-0 flex-1 flex-col">
@@ -385,10 +398,19 @@ export function ReturnFormSheet({
                           </span>
                           <span className="text-xs text-muted-foreground tabular-nums">
                             {billed} {line.unit} × {formatInr(line.rate)}
+                            {line.batchNo ? ` · Batch ${line.batchNo}` : ''}
                           </span>
                         </div>
                         <span className="text-sm tabular-nums">
-                          {entry ? formatInr(amount(entry).toFixed(2)) : null}
+                          {entry
+                            ? formatInr(
+                                amount({
+                                  itemId,
+                                  batchNo: line.batchNo,
+                                  quantity: entry.quantity,
+                                }).toFixed(2),
+                              )
+                            : null}
                         </span>
                         {byHandset ? (
                           <Button
@@ -398,7 +420,7 @@ export function ReturnFormSheet({
                             variant="outline"
                           >
                             {handsets[itemId]?.length
-                              ? `${typed[itemId]} chosen`
+                              ? `${typed[key]} chosen`
                               : 'Choose IMEI'}
                           </Button>
                         ) : (
@@ -410,11 +432,11 @@ export function ReturnFormSheet({
                             onChange={(event) =>
                               setQuantities((current) => ({
                                 ...current,
-                                [itemId]: event.target.value,
+                                [key]: event.target.value,
                               }))
                             }
                             placeholder="0"
-                            value={quantities[itemId] ?? ''}
+                            value={quantities[key] ?? ''}
                           />
                         )}
                       </div>

@@ -108,6 +108,8 @@ export type PostPurchaseBillInput = {
    */
   billDiscountBeforeGst?: boolean
   /** TDS percent typed by the user, held back on the value before GST. */
+  /** The bill this one takes the place of, when it is an edit. */
+  replacesBillId?: string
   tdsRate?: string
   /** "TDS Payable" ledger; required with a rate. */
   tdsAccountId?: string
@@ -523,7 +525,12 @@ export async function postPurchaseBill(
     line.imeis = imeis.length > 0 ? imeis : null
   }
 
-  await settleBatchExpiry(deps.stock, input.companyId, lines)
+  await settleBatchExpiry(
+    deps.stock,
+    input.companyId,
+    lines,
+    input.replacesBillId,
+  )
 
   const ledgerEntry = await postLedgerEntry(deps.posting, {
     companyId: input.companyId,

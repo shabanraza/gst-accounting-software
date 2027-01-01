@@ -7,12 +7,22 @@ import { inBaseUnit } from '#/features/inventory/unit-conversion.ts'
  * an item billed on two lines is offered once with both quantities: in the
  * unit billed, or in the base unit when the lines used both.
  */
+export const returnKey = (line: { itemId: string; batchNo?: string }) =>
+  line.batchNo ? `${line.itemId}:${line.batchNo}` : line.itemId
+
 export function returnableItems<
-  T extends { itemId: string; quantity: string; unitFactor?: string },
+  T extends {
+    itemId: string
+    quantity: string
+    unitFactor?: string
+    batchNo?: string
+  },
 >(lines: Array<T> | undefined): Array<{ line: T; billed: string }> {
   const byItem = new Map<string, Array<T>>()
+  // Each batch goes back on its own row, so its stock stays right.
   for (const line of lines ?? []) {
-    byItem.set(line.itemId, [...(byItem.get(line.itemId) ?? []), line])
+    const key = returnKey(line)
+    byItem.set(key, [...(byItem.get(key) ?? []), line])
   }
   return [...byItem.values()].map((billedLines) => {
     const factorOf = (line: T) => line.unitFactor || '1'
@@ -24,9 +34,7 @@ export function returnableItems<
     const total = billedLines.reduce(
       (sum, entry) =>
         sum.plus(
-          mixed
-            ? inBaseUnit(entry.quantity, entry.unitFactor)
-            : entry.quantity,
+          mixed ? inBaseUnit(entry.quantity, entry.unitFactor) : entry.quantity,
         ),
       new Decimal(0),
     )

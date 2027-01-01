@@ -1,4 +1,5 @@
 import { batchStock, takeFromBatch } from '#/features/inventory/batch-stock.ts'
+import type { BatchRef } from '#/features/inventory/batch-stock.ts'
 import { DomainError } from '#/lib/domain-error.ts'
 import {
   billLineExtras,
@@ -535,6 +536,24 @@ export async function postSalesInvoice(
     }
   }
   const batches = await batchStock(deps.stock, input.companyId, batchItemIds)
+  // Lines naming a batch take theirs first, so a line left on automatic does
+  // not use it up.
+  const named = new Map<(typeof lines)[number], BatchRef>()
+  for (const line of lines) {
+    const item = await findItem(line.itemId)
+    if (!item?.tracksBatch || !line.batchNo) continue
+    line.unitFactor = unitFactorFor(item, line.unit, line.unitFactor)
+    named.set(
+      line,
+      takeFromBatch(batches, {
+        itemId: line.itemId,
+        itemName: item.name,
+        quantity: baseQuantity(line),
+        batchNo: line.batchNo,
+        onDate: input.invoiceDate,
+      }),
+    )
+  }
   for (const line of lines) {
     const item = await findItem(line.itemId)
     line.unitFactor = unitFactorFor(item, line.unit, line.unitFactor)
@@ -553,13 +572,13 @@ export async function postSalesInvoice(
     }
 
     const batch = item?.tracksBatch
-      ? takeFromBatch(batches, {
+      ? (named.get(line) ??
+        takeFromBatch(batches, {
           itemId: line.itemId,
           itemName: item.name,
           quantity: baseQuantity(line),
-          batchNo: line.batchNo,
           onDate: input.invoiceDate,
-        })
+        }))
       : { batchNo: '', expiryDate: '' }
     Object.assign(line, batch)
     stockLines.push({

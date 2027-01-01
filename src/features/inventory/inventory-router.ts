@@ -1,4 +1,7 @@
-import { batchBalances } from '#/features/inventory/batch-stock.ts'
+import {
+  batchBalances,
+  splitAcrossBatches,
+} from '#/features/inventory/batch-stock.ts'
 import { z } from 'zod'
 
 import { imeisSchema } from '#/features/inventory/imei.ts'
@@ -57,7 +60,7 @@ import {
 import { buildStockLedger } from '#/features/inventory/stock-ledger-service.ts'
 import {
   getCurrentStock,
-  recordStockMovement,
+  recordStockMovements,
 } from '#/features/inventory/stock-movement-service.ts'
 import { averageRate } from '#/features/inventory/stock-valuation-service.ts'
 import { capabilityProcedure } from '#/integrations/trpc/company-procedures.ts'
@@ -496,6 +499,9 @@ export const createInventoryRouter = (
         )
         const item = await updateItem(itemRepository, input, {
           hasStock: Number(stockOnHand) !== 0,
+          hasBatchStock: batchBalances(
+            await stockStore.listByItemIds(input.companyId, [input.itemId]),
+          ).some((batch) => batch.batchNo && Number(batch.quantity) !== 0),
         })
         if (before) {
           await recordMasterEvent(audit, {
@@ -696,9 +702,9 @@ export const createInventoryRouter = (
     batches: capabilityProcedure('view')
       .input(z.object({ companyId: z.string().uuid() }))
       .query(async ({ input }) => {
-        const tracked = (await itemRepository.listByCompanyId(input.companyId)).filter(
-          (item) => item.tracksBatch,
-        )
+        const tracked = (
+          await itemRepository.listByCompanyId(input.companyId)
+        ).filter((item) => item.tracksBatch)
         if (tracked.length === 0) return []
         const movements = await stockStore.listByItemIds(
           input.companyId,
@@ -763,7 +769,12 @@ export const createInventoryRouter = (
             `${item.name} is tracked by IMEI, so its stock changes only through bills.`,
           )
         }
-        return recordStockMovement(stockStore, stockStore, input)
+        const [first] = await recordStockMovements(
+          stockStore,
+          stockStore,
+          await splitAcrossBatches(stockStore, input.companyId, [input]),
+        )
+        return first
       }),
     postStockAdjustment: capabilityProcedure('manage_inventory')
       .input(stockAdjustmentInputSchema)
