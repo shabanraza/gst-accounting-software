@@ -73,7 +73,12 @@ export function checkVoucher(voucher: {
     const wrong: VoucherLineProblems = {}
     const quantity = decimal(line.quantity)
     const discount = decimal(line.discountPercent || '0')
-    if (!quantity?.gt(0)) wrong.quantity = 'Enter a quantity above 0.'
+    // A batch can give only the free goods of a line.
+    const freeOnly =
+      quantity?.isZero() && decimal(line.freeQuantity || '0')?.gt(0)
+    if (!quantity?.gt(0) && !freeOnly) {
+      wrong.quantity = 'Enter a quantity above 0.'
+    }
     if (!decimal(line.rate)?.gt(0)) wrong.rate = 'Enter a rate above 0.'
     const inRupees = line.discountMode === 'amount'
     const most = inRupees

@@ -219,7 +219,7 @@ export async function settleBatchExpiry(
 export async function assertBatchesReceived(
   stock: BatchReader,
   companyId: string,
-  lines: Array<{ itemId: string; batchNo?: string }>,
+  lines: Array<{ itemId: string; batchNo?: string; expiryDate?: string }>,
 ) {
   const batched = lines.filter((line) => line.batchNo)
   const known = await batchStock(
@@ -228,12 +228,20 @@ export async function assertBatchesReceived(
     batched.map((line) => line.itemId),
   )
   for (const line of batched) {
-    const found = known.some(
+    const found = known.find(
       (entry) => entry.itemId === line.itemId && entry.batchNo === line.batchNo,
     )
     if (!found) {
       throw new BatchStockError(
         `Batch ${line.batchNo} was not received. Use the batch on the goods receipt.`,
+      )
+    }
+    // The bill adds no stock, so a date typed here would never be recorded.
+    if (line.expiryDate && line.expiryDate !== found.expiryDate) {
+      throw new BatchStockError(
+        found.expiryDate
+          ? `Batch ${line.batchNo} was received with expiry ${found.expiryDate}.`
+          : `Batch ${line.batchNo} was received without an expiry date. Leave it blank.`,
       )
     }
   }

@@ -107,7 +107,8 @@ export type SalesInvoiceLineInput = BillLineExtras & {
 
 export type PostSalesInvoiceInput = BillPartyDetails & {
   /** Batches on the invoice being edited; they may have expired since. */
-  keptBatches?: Array<{ itemId: string; batchNo?: string }>
+  keptLines?: Array<SalesInvoiceLineRecord>
+  keptTaxMode?: string
   companyId: string
   companyStateCode: string
   companyGstin?: string | null
@@ -366,7 +367,7 @@ const indiaDate = () =>
  * Shares a line's quantity and amounts across its batches. The last part takes
  * what is left, so the invoice totals stay exactly as priced.
  */
-function splitBatchLine(
+export function splitBatchLine(
   line: SalesInvoiceLineRecord,
   parts: Array<{ batchNo: string; expiryDate: string; quantity: string }>,
 ): Array<SalesInvoiceLineRecord> {
@@ -383,8 +384,16 @@ function splitBatchLine(
   ] as const
   const used = amounts.map(() => new Decimal(0))
   let billedLeft = money(line.quantity)
+  // The last part with paid-for goods takes the remainder; free-only parts
+  // carry no amount.
+  let paidBefore = new Decimal(0)
+  let lastPaid = parts.length - 1
+  parts.forEach((part, index) => {
+    if (paidBefore.lt(line.quantity)) lastPaid = index
+    paidBefore = paidBefore.plus(part.quantity)
+  })
   return parts.map((part, index) => {
-    const last = index === parts.length - 1
+    const last = index === lastPaid
     // Paid-for goods are counted first, free ones after.
     const billed = Decimal.min(billedLeft, part.quantity)
     billedLeft = billedLeft.minus(billed)
@@ -400,12 +409,14 @@ function splitBatchLine(
     amounts.forEach((field, at) => {
       const share = last
         ? money(line[field]).minus(used[at])
-        : money(
-            money(line[field])
-              .mul(billed)
-              .div(money(line.quantity).gt(0) ? line.quantity : total)
-              .toFixed(2),
-          )
+        : billed.isZero()
+          ? new Decimal(0)
+          : money(
+              money(line[field])
+                .mul(billed)
+                .div(money(line.quantity).gt(0) ? line.quantity : total)
+                .toFixed(2),
+            )
       used[at] = used[at].plus(share)
       split[field] = formatMoney(share)
     })
@@ -453,8 +464,31 @@ export async function postSalesInvoice(
           })
         : calculateGst({ taxableAmount: formatMoney(net), ...supply })
 
-    taxableTotal = taxableTotal.plus(money(gst.taxableAmount))
-    gstTotal = gstTotal.plus(money(gst.totalGstAmount))
+    // A batch part carries its share of the original line's rounding, so an
+    // unchanged one keeps its amounts and the total does not drift on edit.
+    const unchanged = line.batchNo
+      ? input.keptLines?.find(
+          (kept) =>
+            kept.itemId === line.itemId &&
+            kept.batchNo === line.batchNo &&
+            money(kept.quantity).eq(money(line.quantity)) &&
+            money(kept.rate).eq(money(line.rate)) &&
+            money(kept.gstRate).eq(money(lineGstRate)) &&
+            money(kept.discountPercent).eq(discountPercent) &&
+            (input.taxMode ?? 'exclusive') === input.keptTaxMode,
+        )
+      : undefined
+    const amounts = {
+      discountAmount: unchanged?.discountAmount ?? formatMoney(discountAmount),
+      taxableAmount: unchanged?.taxableAmount ?? gst.taxableAmount,
+      gstAmount: unchanged?.gstAmount ?? gst.totalGstAmount,
+      lineTotal:
+        unchanged?.lineTotal ??
+        (taxMode === 'inclusive' ? formatMoney(net) : gst.totalAmount),
+    }
+
+    taxableTotal = taxableTotal.plus(money(amounts.taxableAmount))
+    gstTotal = gstTotal.plus(money(amounts.gstAmount))
 
     return {
       ...line,
@@ -462,10 +496,7 @@ export async function postSalesInvoice(
       gstRate: lineGstRate,
       id: crypto.randomUUID(),
       discountPercent: formatMoney(discountPercent),
-      discountAmount: formatMoney(discountAmount),
-      taxableAmount: gst.taxableAmount,
-      gstAmount: gst.totalGstAmount,
-      lineTotal: taxMode === 'inclusive' ? formatMoney(net) : gst.totalAmount,
+      ...amounts,
       godownName: line.godownName ?? input.godownName ?? null,
     }
   })
@@ -599,13 +630,29 @@ export async function postSalesInvoice(
   // A backdated bill must not sell stock that has expired since. A batch the
   // invoice being edited already had stays on its own date.
   const today = indiaDate()
-  const onDate = (line: { itemId: string; batchNo?: string }) =>
-    input.invoiceDate > today ||
-    input.keptBatches?.some(
-      (kept) => kept.itemId === line.itemId && kept.batchNo === line.batchNo,
-    )
+  const heldOf = (
+    held: Array<{
+      itemId: string
+      batchNo?: string
+      quantity: string
+      freeQuantity?: string
+      unitFactor?: string
+    }>,
+    line: { itemId: string; batchNo?: string },
+  ) =>
+    held
+      .filter(
+        (entry) =>
+          entry.itemId === line.itemId && entry.batchNo === line.batchNo,
+      )
+      .reduce((sum, entry) => sum.plus(baseQuantity(entry)), new Decimal(0))
+  const onDate = (line: { itemId: string; batchNo?: string }) => {
+    const kept = heldOf(input.keptLines ?? [], line)
+    return input.invoiceDate > today ||
+      (kept.gt(0) && heldOf(lines, line).lte(kept))
       ? input.invoiceDate
       : today
+  }
   // Lines naming a batch take theirs first, so a line left on automatic does
   // not use it up.
   for (const line of lines) {

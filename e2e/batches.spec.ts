@@ -6,6 +6,7 @@ import {
   openNew,
   pick,
   save,
+  saveAndWait,
   today,
   trpc,
   uid,
@@ -109,6 +110,12 @@ test('batches come in on purchases and go out soonest expiry first', async ({
     ['SOON', '2'],
     ['LATE', '1'],
   ])
+
+  // Saving it again unchanged keeps its total.
+  await openNew(page, 'sales', `?edit=${split.id}`)
+  await expect(page.getByLabel('Quantity, row 2')).toHaveValue('1')
+  await saveAndWait(page, 'sales.postInvoice')
+  expect((await latest(page, customer.id)).totalAmount).toBe(split.totalAmount)
 
   // A goods receipt asks for the batch of what comes in.
   const item = split.lines[0].itemId
