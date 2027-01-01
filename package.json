@@ -23,6 +23,7 @@
     "check:bundle": "bun scripts/check-bundle-size.ts",
     "preview": "vite preview",
     "test": "vitest run",
+    "e2e": "playwright test -c e2e/playwright.config.ts",
     "dev:mobile": "bun run --filter mobile web",
     "test:mobile": "bun run --filter mobile test",
     "test:api-client": "bun run --filter @accounting/api-client test",
@@ -107,6 +108,7 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^1.44.0",
+    "@playwright/test": "1.63.0",
     "@rolldown/plugin-babel": "^0.2.3",
     "@tailwindcss/typography": "^0.5.20",
     "@tanstack/devtools-event-client": "latest",
