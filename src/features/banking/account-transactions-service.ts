@@ -57,6 +57,7 @@ const ENTRY_TYPES: Record<CashBankEntryKind, string> = {
   loan_additional: 'Loan received',
   loan_repayment: 'Loan repayment',
   loan_fee: 'Loan charges',
+  other_income: 'Other income',
 }
 
 const VOUCHER_TYPES: Record<VoucherType, string> = {

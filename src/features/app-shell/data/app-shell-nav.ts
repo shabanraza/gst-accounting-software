@@ -20,6 +20,7 @@ import {
   ListTreeIcon,
   PackageCheckIcon,
   PackageIcon,
+  PiggyBankIcon,
   Repeat2Icon,
   ReceiptIcon,
   ReceiptIndianRupeeIcon,
@@ -65,6 +66,7 @@ export type AppNavPath =
   | '/app/loans'
   | '/app/bank-reconciliation'
   | '/app/expenses'
+  | '/app/other-income'
   | '/app/returns'
   | '/app/inventory'
   | '/app/imports'
@@ -80,6 +82,7 @@ export type NavCreateAction = {
     | '/app/purchases/new'
     | '/app/payments'
     | '/app/expenses'
+    | '/app/other-income'
     | '/app/bank-accounts'
     | '/app/loans'
     | '/app/masters/items'
@@ -228,6 +231,17 @@ export const appNav: Array<AppNavSection> = [
         create: {
           label: 'New expense',
           to: '/app/expenses',
+          search: { new: true },
+          capability: 'post_voucher',
+        },
+      },
+      {
+        label: 'Other income',
+        path: '/app/other-income',
+        icon: PiggyBankIcon,
+        create: {
+          label: 'New income',
+          to: '/app/other-income',
           search: { new: true },
           capability: 'post_voucher',
         },

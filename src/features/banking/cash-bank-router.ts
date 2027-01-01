@@ -1,5 +1,6 @@
 import { z } from 'zod'
 
+import { createGroupLedger } from '#/features/accounting/chart-of-accounts.ts'
 import {
   recordDocumentEvent,
   recordMasterEvent,
@@ -15,6 +16,7 @@ import {
   postAdditionalLoan,
   postLoanFee,
   postLoanRepayment,
+  postOtherIncome,
   postTransfer,
   removeBankAccount,
   removeLoan,
@@ -299,6 +301,46 @@ export const createCashBankRouter = (deps: CashBankRouterDependencies) => {
             entryId: input.id,
           }),
         ),
+      ),
+    income: capabilityProcedure('view')
+      .input(companyInput)
+      .query(async ({ input }) =>
+        (await deps.cashBank.listEntries(input.companyId)).filter(
+          (entry) => entry.kind === 'other_income',
+        ),
+      ),
+    addIncomeCategory: capabilityProcedure('post_voucher')
+      .input(companyInput.extend({ name: z.string().trim().min(1).max(80) }))
+      .mutation(({ ctx, input }) =>
+        deps.transaction(async (tx) => {
+          const category = await createGroupLedger(tx.ledgers ?? deps.ledgers, {
+            companyId: input.companyId,
+            group: 'income',
+            name: input.name,
+          })
+          await recordMasterEvent(tx.audit, {
+            companyId: input.companyId,
+            actorUserId: ctx.userId,
+            action: 'income_category.created',
+            entityType: 'ledger_account',
+            entityId: category.id,
+            label: category.name,
+          })
+          return category
+        }),
+      ),
+    addIncome: capabilityProcedure('post_voucher')
+      .input(
+        companyInput.extend({
+          categoryId: z.string().uuid(),
+          accountId: z.string().uuid(),
+          amount: amountSchema,
+          entryDate: dateSchema,
+          narration: noteSchema,
+        }),
+      )
+      .mutation(({ ctx, input }) =>
+        postAndRecord(ctx.userId, (tx) => postOtherIncome(tx, input)),
       ),
     loans: capabilityProcedure('view')
       .input(companyInput)

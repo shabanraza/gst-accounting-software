@@ -190,6 +190,7 @@ export function LoansPanel({
 }
 
 const KIND_LABELS: Record<LoanStatementRow['kind'], string> = {
+  other_income: 'Other income',
   loan_opening: 'Loan taken',
   loan_additional: 'More loan taken',
   loan_repayment: 'Repayment',

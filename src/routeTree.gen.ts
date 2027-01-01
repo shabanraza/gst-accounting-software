@@ -45,6 +45,7 @@ import { Route as AppPurchasesRouteImport } from './routes/app/purchases'
 import { Route as AppPurchaseOrdersRouteImport } from './routes/app/purchase-orders'
 import { Route as AppPurchaseGrnsRouteImport } from './routes/app/purchase-grns'
 import { Route as AppPaymentsRouteImport } from './routes/app/payments'
+import { Route as AppOtherIncomeRouteImport } from './routes/app/other-income'
 import { Route as AppOcrRouteImport } from './routes/app/ocr'
 import { Route as AppInventoryRouteImport } from './routes/app/inventory'
 import { Route as AppImportsRouteImport } from './routes/app/imports'
@@ -273,6 +274,11 @@ const AppPurchaseGrnsRoute = AppPurchaseGrnsRouteImport.update({
 const AppPaymentsRoute = AppPaymentsRouteImport.update({
   id: '/payments',
   path: '/payments',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppOtherIncomeRoute = AppOtherIncomeRouteImport.update({
+  id: '/other-income',
+  path: '/other-income',
   getParentRoute: () => AppRoute,
 } as any)
 const AppOcrRoute = AppOcrRouteImport.update({
@@ -532,6 +538,7 @@ export interface FileRoutesByFullPath {
   '/app/imports': typeof AppImportsRoute
   '/app/inventory': typeof AppInventoryRoute
   '/app/ocr': typeof AppOcrRoute
+  '/app/other-income': typeof AppOtherIncomeRoute
   '/app/payments': typeof AppPaymentsRoute
   '/app/purchase-grns': typeof AppPurchaseGrnsRoute
   '/app/purchase-orders': typeof AppPurchaseOrdersRoute
@@ -615,6 +622,7 @@ export interface FileRoutesByTo {
   '/app/imports': typeof AppImportsRoute
   '/app/inventory': typeof AppInventoryRoute
   '/app/ocr': typeof AppOcrRoute
+  '/app/other-income': typeof AppOtherIncomeRoute
   '/app/payments': typeof AppPaymentsRoute
   '/app/purchase-grns': typeof AppPurchaseGrnsRoute
   '/app/purchase-orders': typeof AppPurchaseOrdersRoute
@@ -697,6 +705,7 @@ export interface FileRoutesById {
   '/app/imports': typeof AppImportsRoute
   '/app/inventory': typeof AppInventoryRoute
   '/app/ocr': typeof AppOcrRoute
+  '/app/other-income': typeof AppOtherIncomeRoute
   '/app/payments': typeof AppPaymentsRoute
   '/app/purchase-grns': typeof AppPurchaseGrnsRoute
   '/app/purchase-orders': typeof AppPurchaseOrdersRoute
@@ -782,6 +791,7 @@ export interface FileRouteTypes {
     | '/app/imports'
     | '/app/inventory'
     | '/app/ocr'
+    | '/app/other-income'
     | '/app/payments'
     | '/app/purchase-grns'
     | '/app/purchase-orders'
@@ -865,6 +875,7 @@ export interface FileRouteTypes {
     | '/app/imports'
     | '/app/inventory'
     | '/app/ocr'
+    | '/app/other-income'
     | '/app/payments'
     | '/app/purchase-grns'
     | '/app/purchase-orders'
@@ -946,6 +957,7 @@ export interface FileRouteTypes {
     | '/app/imports'
     | '/app/inventory'
     | '/app/ocr'
+    | '/app/other-income'
     | '/app/payments'
     | '/app/purchase-grns'
     | '/app/purchase-orders'
@@ -1296,6 +1308,13 @@ declare module '@tanstack/react-router' {
       path: '/payments'
       fullPath: '/app/payments'
       preLoaderRoute: typeof AppPaymentsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/other-income': {
+      id: '/app/other-income'
+      path: '/other-income'
+      fullPath: '/app/other-income'
+      preLoaderRoute: typeof AppOtherIncomeRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/ocr': {
@@ -1688,6 +1707,7 @@ interface AppRouteChildren {
   AppImportsRoute: typeof AppImportsRoute
   AppInventoryRoute: typeof AppInventoryRoute
   AppOcrRoute: typeof AppOcrRoute
+  AppOtherIncomeRoute: typeof AppOtherIncomeRoute
   AppPaymentsRoute: typeof AppPaymentsRoute
   AppPurchaseGrnsRoute: typeof AppPurchaseGrnsRoute
   AppPurchaseOrdersRoute: typeof AppPurchaseOrdersRoute
@@ -1724,6 +1744,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppImportsRoute: AppImportsRoute,
   AppInventoryRoute: AppInventoryRoute,
   AppOcrRoute: AppOcrRoute,
+  AppOtherIncomeRoute: AppOtherIncomeRoute,
   AppPaymentsRoute: AppPaymentsRoute,
   AppPurchaseGrnsRoute: AppPurchaseGrnsRoute,
   AppPurchaseOrdersRoute: AppPurchaseOrdersRoute,
