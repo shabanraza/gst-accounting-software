@@ -1,5 +1,5 @@
+import { baseQuantity } from '#/features/inventory/unit-conversion.ts'
 import { z } from 'zod'
-import { suppliedQuantity } from '#/features/documents/bill-line-extras.ts'
 import { imeisSchema } from '#/features/inventory/imei.ts'
 import { amountSchema } from '#/lib/amount-schema.ts'
 
@@ -41,6 +41,10 @@ const lineSchema = z.object({
   description: z.string().min(1),
   quantity: z.string().min(1),
   unit: z.string().min(1),
+  unitFactor: z
+    .string()
+    .regex(/^\d{1,9}(\.\d{1,6})?$/)
+    .optional(),
   rate: z.string().min(1),
   gstRate: z.string().min(1),
   discountPercent: z.string().optional(),
@@ -145,7 +149,7 @@ async function postBillWithEffects(
     purchaseAmount: bill.totalAmount,
     payableAmount: bill.outstandingAmount,
     stockInQuantity: bill.lines
-      .reduce((sum, line) => sum + Number(suppliedQuantity(line)), 0)
+      .reduce((sum, line) => sum + Number(baseQuantity(line)), 0)
       .toFixed(0),
   })
   await recordBillEvent(tx, bill, 'posted', actorUserId)

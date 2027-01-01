@@ -26,7 +26,7 @@ export type CreateItemInput = {
   /** The sale and wholesale rates already include GST. */
   saleRateInclusive?: boolean
   wholesaleRate?: string
-  /** Quantity the wholesale rate starts at; 0 for never. */
+  /** Quantity anyone gets the wholesale rate from; 0 for wholesale customers only. */
   wholesaleMinQuantity?: string
   saleDiscountPercent?: string
   location?: string
@@ -123,11 +123,6 @@ function resolveSellingFields(
     (input.saleDiscountPercent ?? existing?.saleDiscountPercent)?.trim() || '0'
   if (Number(saleDiscountPercent) > 100) {
     throw new InvalidItemError('Sale discount cannot be more than 100%.')
-  }
-  if (Number(wholesaleRate) > 0 && !(Number(wholesaleMinQuantity) > 0)) {
-    throw new InvalidItemError(
-      'Enter the minimum quantity for the wholesale rate.',
-    )
   }
   return {
     saleRateInclusive:

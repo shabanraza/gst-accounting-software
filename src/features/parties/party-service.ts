@@ -30,6 +30,8 @@ export type CreatePartyInput = PartyContactFields & {
   creditLimit: string | null
   paymentTermsDays: number
   priceListId?: string | null
+  /** Sold at items' wholesale rates. */
+  wholesalePrice?: boolean
   partyGroup?: string
   /** Where reminders go, when it is not the phone number. */
   whatsappNumber?: string
@@ -50,6 +52,8 @@ export type UpdatePartyInput = PartyContactFields & {
   creditLimit: string | null
   paymentTermsDays: number
   priceListId?: string | null
+  /** Sold at items' wholesale rates. */
+  wholesalePrice?: boolean
   partyGroup?: string
   /** Where reminders go, when it is not the phone number. */
   whatsappNumber?: string
@@ -163,6 +167,7 @@ export async function createParty(
     name,
     gstin: normalizeGstin(input.gstin),
     priceListId: input.priceListId ?? null,
+    wholesalePrice: input.wholesalePrice ?? false,
     partyGroup: normalizeName(input.partyGroup ?? ''),
     whatsappNumber: input.whatsappNumber?.trim() ?? '',
     gstType: input.gstin ? (input.gstType ?? '') : '',
@@ -250,6 +255,7 @@ export async function updateParty(
     name,
     gstin: normalizeGstin(input.gstin),
     priceListId: input.priceListId ?? null,
+    wholesalePrice: input.wholesalePrice ?? existing.wholesalePrice ?? false,
     partyGroup: normalizeName(input.partyGroup ?? existing.partyGroup ?? ''),
     whatsappNumber: (
       input.whatsappNumber ??

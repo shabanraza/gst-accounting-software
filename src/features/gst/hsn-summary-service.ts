@@ -1,3 +1,4 @@
+import { inBaseUnit } from '#/features/inventory/unit-conversion.ts'
 import Decimal from 'decimal.js'
 
 import { splitIntraStateGst } from '#/features/gst/gst-calculator.ts'
@@ -151,7 +152,9 @@ export async function buildHsnSummary(
       }
       existing.taxable = existing.taxable.plus(line.taxableAmount)
       existing.gst = existing.gst.plus(line.gstAmount)
-      existing.qty = existing.qty.plus(line.quantity)
+      existing.qty = existing.qty.plus(
+        inBaseUnit(line.quantity, line.unitFactor),
+      )
       totalsByHsn.set(hsn, existing)
     }
   }

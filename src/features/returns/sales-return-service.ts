@@ -1,5 +1,10 @@
 import Decimal from 'decimal.js'
 
+import {
+  inBaseUnit,
+  stockUnit,
+} from '#/features/inventory/unit-conversion.ts'
+
 import { returnHandsetsFromCustomer } from '#/features/inventory/item-unit-service.ts'
 import type { ItemUnitRepository } from '#/features/inventory/item-unit-service.ts'
 import type { ItemRepository } from '#/features/inventory/item-service.ts'
@@ -11,6 +16,7 @@ import {
   fitReturnToDocument,
   priceReturnLine,
   recordCreditDebitNote,
+  returnUnitFactor,
 } from '#/features/returns/credit-debit-note-service.ts'
 import { recordStockMovement } from '#/features/inventory/stock-movement-service.ts'
 
@@ -169,19 +175,22 @@ export async function postSalesReturn(
     const sold = saleMovements.find(
       (movement) => movement.itemId === line.itemId,
     )
+    const item = await deps.items?.findById(line.itemId)
+    const unitFactor = returnUnitFactor(invoice, line)
+    const quantity = inBaseUnit(line.quantity, unitFactor)
     const movement = await recordStockMovement(deps.stock, deps.stock, {
       companyId: input.companyId,
       itemId: line.itemId,
       itemName: line.description,
       movementType: 'sales_return_in',
-      quantity: line.quantity,
-      unit: line.unit,
+      quantity: quantity,
+      unit: stockUnit(item, { unit: line.unit, unitFactor }),
       referenceType: 'sales_return',
       referenceId: returnId,
       occurredOn: input.returnDate,
       value:
         sold && money(sold.value).gt(0)
-          ? formatMoney(money(sold.value).mul(line.quantity).div(sold.quantity))
+          ? formatMoney(money(sold.value).mul(quantity).div(sold.quantity))
           : undefined,
     })
     returnedCost = returnedCost.plus(money(movement.value))

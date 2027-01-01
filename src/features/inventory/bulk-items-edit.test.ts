@@ -42,6 +42,7 @@ test('points at the wrong cell', () => {
   let edits = editCell({}, item, 'saleRate', 'abc')
   expect(cellProblem(item, 'saleRate', edits)).toBeTruthy()
   expect(cellProblem(item, 'purchaseRate', edits)).toBeNull()
+  // Without a minimum, only wholesale customers get the wholesale rate.
   edits = editCell({}, item, 'wholesaleRate', '90')
-  expect(cellProblem(item, 'wholesaleMinQuantity', edits)).toBeTruthy()
+  expect(cellProblem(item, 'wholesaleMinQuantity', edits)).toBeNull()
 })

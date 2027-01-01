@@ -8,6 +8,7 @@ type CheckedLine = Pick<
   | 'key'
   | 'itemId'
   | 'quantity'
+  | 'unitFactor'
   | 'rate'
   | 'discountPercent'
   | 'discountMode'
@@ -118,7 +119,10 @@ export type LineStock = { available: string; short: boolean }
  */
 export function stockForLines(
   lines: Array<
-    Pick<CheckedLine, 'key' | 'itemId' | 'quantity' | 'freeQuantity'>
+    Pick<
+      CheckedLine,
+      'key' | 'itemId' | 'quantity' | 'freeQuantity' | 'unitFactor'
+    >
   >,
   available: Map<string, string>,
 ): Partial<Record<string, LineStock>> {
@@ -126,9 +130,11 @@ export function stockForLines(
   for (const line of lines) {
     wanted.set(
       line.itemId,
-      (wanted.get(line.itemId) ?? new Decimal(0))
-        .plus(decimal(line.quantity) ?? 0)
-        .plus(decimal(line.freeQuantity || '0') ?? 0),
+      (wanted.get(line.itemId) ?? new Decimal(0)).plus(
+        (decimal(line.quantity) ?? new Decimal(0))
+          .plus(decimal(line.freeQuantity || '0') ?? 0)
+          .mul(line.unitFactor || '1'),
+      ),
     )
   }
   const stock: Partial<Record<string, LineStock>> = {}

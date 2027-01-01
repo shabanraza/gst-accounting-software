@@ -31,6 +31,7 @@ import type {
   TaxMode,
   VoucherLineDraft,
 } from '#/features/accounting/voucher-math.ts'
+import { LineUnitSelect } from '#/features/inventory/components/line-unit-select.tsx'
 import { MasterLookup } from '#/features/app-shell/components/master-lookup.tsx'
 import { useIsMobile } from '#/hooks/use-mobile.ts'
 import { formatInr } from '#/lib/format-inr.ts'
@@ -341,6 +342,11 @@ function LineCards(props: VoucherLinesGridProps) {
                 )}
               </div>
               <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground tabular-nums">
+                <LineUnitSelect
+                  line={line}
+                  onChange={(patch) => props.onUpdateLine(line.key, patch)}
+                  row={rowIndex}
+                />
                 {props.showsGst ? (
                   <LineGstRate
                     onChange={(gstRate) =>
@@ -484,7 +490,14 @@ function LineTable(props: VoucherLinesGridProps) {
                   className="px-2! text-sm text-muted-foreground"
                   data-voucher-col="unit"
                 >
-                  {line.itemId ? line.unit : null}
+                  {line.itemId ? (
+                    <LineUnitSelect
+                      className="w-full"
+                      line={line}
+                      onChange={(patch) => props.onUpdateLine(line.key, patch)}
+                      row={rowIndex}
+                    />
+                  ) : null}
                 </TableCell>
                 {priceCells}
                 {showsGst ? (

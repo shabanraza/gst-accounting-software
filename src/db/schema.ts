@@ -227,6 +227,8 @@ export const parties = pgTable(
     isWalkIn: boolean('is_walk_in').notNull().default(false),
     paymentTermsDays: integer('payment_terms_days').notNull(),
     priceListId: uuid('price_list_id').references(() => priceLists.id),
+    /** Sold at items' wholesale rates, whatever the quantity. */
+    wholesalePrice: boolean('wholesale_price').notNull().default(false),
     partyGroup: text('party_group').notNull().default(''),
     whatsappNumber: text('whatsapp_number').notNull().default(''),
     /** 'regular' or 'composition'; empty when not known. */
@@ -506,6 +508,8 @@ export const purchaseBillLines = pgTable(
     description: text('description').notNull(),
     quantity: text('quantity').notNull(),
     unit: text('unit').notNull(),
+    /** Base units in one `unit`; stock moves in the item's base unit. */
+    unitFactor: text('unit_factor').notNull().default('1'),
     rate: text('rate').notNull(),
     gstRate: text('gst_rate').notNull(),
     discountPercent: text('discount_percent').notNull().default('0.00'),
@@ -610,6 +614,8 @@ export const salesInvoiceLines = pgTable(
     description: text('description').notNull(),
     quantity: text('quantity').notNull(),
     unit: text('unit').notNull(),
+    /** Base units in one `unit`; stock moves in the item's base unit. */
+    unitFactor: text('unit_factor').notNull().default('1'),
     rate: text('rate').notNull(),
     gstRate: text('gst_rate').notNull(),
     discountPercent: text('discount_percent').notNull().default('0.00'),

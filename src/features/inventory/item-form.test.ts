@@ -122,7 +122,6 @@ describe('item form', () => {
       'item-sale',
       'item-pur',
       'item-discount',
-      'item-wholesale-min',
       'item-reorder',
       'item-conv',
     ])

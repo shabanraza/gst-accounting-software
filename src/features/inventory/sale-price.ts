@@ -1,6 +1,11 @@
 import Decimal from 'decimal.js'
 
 import { rateFromPrice } from '#/features/accounting/item-price-history.ts'
+import {
+  convertLineRates,
+  convertRate,
+  inBaseUnit,
+} from '#/features/inventory/unit-conversion.ts'
 
 import type { TaxMode } from '#/features/accounting/voucher-math.ts'
 import type { ItemRecord } from '#/features/inventory/item-service.ts'
@@ -23,6 +28,8 @@ export type SalePriceContext = {
   taxMode: TaxMode
   /** The customer's price list rate, which wins over the item's own prices. */
   listRate?: string
+  /** The customer buys at wholesale, whatever the quantity. */
+  wholesale?: boolean
 }
 
 export type SalePrice = { rate: string; discountPercent: string }
@@ -45,17 +52,28 @@ export function isWholesaleQuantity(item: PricedItem, quantity: string) {
 
 /**
  * The rate and discount an item is sold at: the customer's price list, else
- * the wholesale rate from its minimum quantity up, else the sale rate less
- * the item's usual discount.
+ * the wholesale rate for a wholesale customer or from its minimum quantity up,
+ * else the sale rate less the item's usual discount. `unitFactor` is the base
+ * units in one of the unit billed.
  */
 export function resolveSalePrice(
   item: PricedItem,
   quantity: string,
-  { taxMode, listRate }: SalePriceContext,
+  { taxMode, listRate, wholesale: wholesaleCustomer }: SalePriceContext,
+  unitFactor = '1',
 ): SalePrice {
-  if (listRate !== undefined) return { rate: listRate, discountPercent: '0' }
-  const wholesale = isWholesaleQuantity(item, quantity)
-  const rate = (wholesale ? item.wholesaleRate : item.saleRate) ?? '0.00'
+  const perUnit = (rate: string) =>
+    unitFactor === '1' ? rate : convertRate(rate, '1', unitFactor)
+  if (listRate !== undefined) {
+    return { rate: perUnit(listRate), discountPercent: '0' }
+  }
+  const pieces = numberOf(quantity) ? inBaseUnit(quantity, unitFactor) : ''
+  const wholesale = wholesaleCustomer
+    ? Boolean(numberOf(item.wholesaleRate)?.gt(0))
+    : isWholesaleQuantity(item, pieces)
+  const rate = perUnit(
+    (wholesale ? item.wholesaleRate : item.saleRate) ?? '0.00',
+  )
   return {
     rate: item.saleRateInclusive
       ? rateFromPrice(
@@ -73,6 +91,7 @@ type PricedLine = SalePrice & {
   itemId: string
   quantity: string
   discountMode?: 'percent' | 'amount'
+  unitFactor?: string
 }
 
 /**
@@ -87,17 +106,25 @@ export function repriceLines<TLine extends PricedLine>(
   nextContextOf = contextOf,
 ): Array<TLine> {
   const previous = new Map(before.map((line) => [line.key, line]))
-  return after.map((line) => {
+  const converted = convertLineRates(before, after)
+  return after.map((line, index) => {
     const old = previous.get(line.key)
     const item = itemOf(line.itemId)
-    if (!item || old?.itemId !== line.itemId) return line
+    const kept = converted[index]
+    if (!item || old?.itemId !== line.itemId) return kept
     // A discount in rupees was typed by hand.
-    if (line.discountMode === 'amount') return line
-    const current = resolveSalePrice(item, old.quantity, contextOf(line.itemId))
+    if (line.discountMode === 'amount') return kept
+    const current = resolveSalePrice(
+      item,
+      old.quantity,
+      contextOf(line.itemId),
+      old.unitFactor || '1',
+    )
     const next = resolveSalePrice(
       item,
       line.quantity,
       nextContextOf(line.itemId),
+      line.unitFactor || '1',
     )
     const isOwnPrice =
       line.rate === current.rate &&
@@ -106,6 +133,23 @@ export function repriceLines<TLine extends PricedLine>(
       (next.rate !== current.rate ||
         next.discountPercent !== current.discountPercent)
       ? { ...line, ...next }
-      : line
+      : kept
+  })
+}
+
+/** Lines after another customer is chosen for the bill. */
+export function repriceForBuyer<TLine extends PricedLine>(
+  lines: ReadonlyArray<TLine>,
+  itemOf: (itemId: string) => PricedItem | undefined,
+  contextOf: (itemId: string) => SalePriceContext,
+  buyer: { wholesale: boolean; keepsPriceList: boolean },
+): Array<TLine> {
+  return repriceLines(lines, lines, itemOf, contextOf, (itemId) => {
+    const current = contextOf(itemId)
+    return {
+      ...current,
+      wholesale: buyer.wholesale,
+      listRate: buyer.keepsPriceList ? current.listRate : undefined,
+    }
   })
 }

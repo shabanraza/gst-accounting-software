@@ -158,7 +158,6 @@ export function itemFormProblems(
   const barcodeOwner = barcode
     ? others.find((item) => item.barcode === barcode)
     : undefined
-  const wholesale = Number(form.wholesaleRate) > 0
 
   return {
     'item-name': !name
@@ -182,11 +181,7 @@ export function itemFormProblems(
       ? null
       : 'Enter a percentage from 0 to 100',
     'item-wholesale': money(form.wholesaleRate),
-    'item-wholesale-min':
-      quantity(form.wholesaleMinQuantity) ??
-      (wholesale && !(Number(form.wholesaleMinQuantity) > 0)
-        ? 'Enter the quantity it starts from'
-        : null),
+    'item-wholesale-min': quantity(form.wholesaleMinQuantity),
     'item-reorder': form.isService ? null : quantity(form.reorderLevel),
     'item-conv': !form.alternateUnit
       ? null

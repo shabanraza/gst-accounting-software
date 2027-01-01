@@ -1,3 +1,4 @@
+import { convertRate, inBaseUnit, stockUnit } from '#/features/inventory/unit-conversion.ts'
 import { isExportSupply } from '#/features/gst/export-supply.ts'
 import Decimal from 'decimal.js'
 
@@ -27,6 +28,7 @@ type DocumentLine = Pick<
   | 'description'
   | 'quantity'
   | 'unit'
+  | 'unitFactor'
   | 'rate'
   | 'discountPercent'
   | 'taxableAmount'
@@ -583,9 +585,10 @@ export function buildTallyXml(input: TallyExportInput): TallyExport {
     lines.map((line) => ({
       item: itemsById.get(line.itemId)?.name ?? line.description,
       ledger,
-      quantity: line.quantity,
-      unit: line.unit,
-      rate: line.rate,
+      // Tally stock items have one unit: the base unit.
+      quantity: inBaseUnit(line.quantity, line.unitFactor),
+      unit: stockUnit(itemsById.get(line.itemId), line),
+      rate: convertRate(line.rate, line.unitFactor || '1', '1'),
       discountPercent: line.discountPercent,
       debit: money(line.taxableAmount).times(sign),
     }))

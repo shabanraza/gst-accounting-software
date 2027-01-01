@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 
 import {
   isWholesaleQuantity,
+  repriceForBuyer,
   repriceLines,
   resolveSalePrice,
 } from '#/features/inventory/sale-price.ts'
@@ -108,5 +109,105 @@ describe('sale price', () => {
         () => ({ taxMode: 'inclusive' }),
       )[0].rate,
     ).toBe('118.00')
+  })
+})
+
+describe('wholesale customers and second units', () => {
+  test('a wholesale customer gets the wholesale rate at any quantity', () => {
+    expect(
+      resolveSalePrice(
+        { ...item, wholesaleMinQuantity: '0' },
+        '1',
+        { ...exclusive, wholesale: true },
+      ),
+    ).toEqual({ rate: '80.00', discountPercent: '0' })
+    expect(
+      resolveSalePrice({ ...item, wholesaleRate: '0.00' }, '1', {
+        ...exclusive,
+        wholesale: true,
+      }),
+    ).toEqual({ rate: '100.00', discountPercent: '5' })
+  })
+
+  test('a second unit is priced and counted in base units', () => {
+    expect(resolveSalePrice(item, '1', exclusive, '12').rate).toBe('960.00')
+    expect(resolveSalePrice(item, '1', exclusive, '6').rate).toBe('600.00')
+    expect(
+      resolveSalePrice(item, '2', { ...exclusive, listRate: '90.00' }, '12')
+        .rate,
+    ).toBe('1080.00')
+  })
+
+  const line = {
+    key: 'a',
+    itemId: 'i',
+    quantity: '1',
+    rate: '100.00',
+    discountPercent: '5',
+    unitFactor: '1',
+  }
+
+  test('changing the unit reprices a line at its own price', () => {
+    const [next] = repriceLines(
+      [line],
+      [{ ...line, unitFactor: '6' }],
+      () => item,
+      () => exclusive,
+    )
+    expect(next).toMatchObject({ rate: '600.00', discountPercent: '5' })
+  })
+
+  test('changing the unit converts a typed rate', () => {
+    const typed = { ...line, rate: '90.00' }
+    const [next] = repriceLines(
+      [typed],
+      [{ ...typed, unitFactor: '12' }],
+      () => item,
+      () => exclusive,
+    )
+    expect(next.rate).toBe('1080.00')
+  })
+})
+
+describe('choosing the customer', () => {
+  const line = {
+    key: 'a',
+    itemId: 'i',
+    quantity: '1',
+    rate: '100.00',
+    discountPercent: '5',
+  }
+
+  test('lines at their own price follow a wholesale customer', () => {
+    const [next] = repriceForBuyer(
+      [line],
+      () => item,
+      () => exclusive,
+      { wholesale: true, keepsPriceList: true },
+    )
+    expect(next).toMatchObject({ rate: '80.00', discountPercent: '0' })
+  })
+
+  test('a typed rate stays', () => {
+    const typed = { ...line, rate: '95.00' }
+    expect(
+      repriceForBuyer(
+        [typed],
+        () => item,
+        () => exclusive,
+        { wholesale: true, keepsPriceList: true },
+      ),
+    ).toEqual([typed])
+  })
+
+  test('the price list rate of the previous customer is dropped', () => {
+    const listed = { ...line, rate: '90.00', discountPercent: '0' }
+    const [next] = repriceForBuyer(
+      [listed],
+      () => item,
+      () => ({ ...exclusive, listRate: '90.00' }),
+      { wholesale: false, keepsPriceList: false },
+    )
+    expect(next).toMatchObject({ rate: '100.00', discountPercent: '5' })
   })
 })

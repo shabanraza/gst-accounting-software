@@ -228,7 +228,9 @@ export function ItemDetail({
           ) : null}
           {hasWholesale ? (
             <DetailFact label={`Wholesale price${priceNote}`}>
-              {`${formatInr(item.wholesaleRate ?? 0)} from ${Number(item.wholesaleMinQuantity)} ${item.baseUnit}`}
+              {Number(item.wholesaleMinQuantity) > 0
+                ? `${formatInr(item.wholesaleRate ?? 0)} from ${Number(item.wholesaleMinQuantity)} ${item.baseUnit}`
+                : formatInr(item.wholesaleRate ?? 0)}
             </DetailFact>
           ) : null}
           {Number(item.saleDiscountPercent ?? 0) > 0 ? (
