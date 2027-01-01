@@ -495,6 +495,11 @@ body {
   @apply border border-border/80 p-0 align-middle;
 }
 
+/* Body cells hold controls with their own padding; the totals are plain text. */
+[data-voucher-grid] [data-slot='table-footer'] [data-slot='table-cell'] {
+  @apply h-9 px-2;
+}
+
 [data-voucher-grid] th[data-voucher-col='qty'],
 [data-voucher-grid] td[data-voucher-col='qty'] {
   @apply px-1;
