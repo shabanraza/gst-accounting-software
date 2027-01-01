@@ -16,6 +16,7 @@ export function buildPurchaseBillPrintDocument(input: {
 
   return buildVoucherPrintDocument({
     kind: 'purchase',
+    cancelled: bill.status === 'cancelled',
     title: 'Purchase Bill',
     documentNumber: bill.supplierBillNumber,
     documentDate: bill.billDate,

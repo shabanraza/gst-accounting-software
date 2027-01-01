@@ -2,6 +2,7 @@ import Decimal from 'decimal.js'
 
 import { cn } from '#/lib/utils.ts'
 import { formatInr } from '#/lib/format-inr.ts'
+import { formatTotalQuantity } from '#/features/accounting/voucher-math.ts'
 import {
   formatIndianDate,
   stateLabel,
@@ -93,6 +94,15 @@ export function ClassicVoucher({
     document.outstandingAmount || '0',
   )
   const isSale = document.kind === 'sales'
+  // Quotations, orders and purchase bills are not invoices of ours.
+  const isInvoice = !document.order && document.title.includes('Invoice')
+  const columnTotal = formatTotalQuantity(
+    lines.map((line) => ({
+      itemId: 'line',
+      unit: line.unit,
+      quantity: line.quantity,
+    })),
+  )
 
   return (
     <div
@@ -106,6 +116,9 @@ export function ClassicVoucher({
       <div className="relative pb-1.5 text-center">
         <p className="text-lg font-bold">{document.title}</p>
         <p className="absolute right-0 bottom-1.5 text-[10px]">
+          {document.cancelled ? (
+            <span className="mr-2 font-bold uppercase">Cancelled</span>
+          ) : null}
           {document.copyLabel}
         </p>
       </div>
@@ -161,6 +174,7 @@ export function ClassicVoucher({
               {party.contactPhone ? (
                 <p>Contact No.: {party.contactPhone}</p>
               ) : null}
+              {party.contactEmail ? <p>Email: {party.contactEmail}</p> : null}
               <p>
                 GSTIN: {party.gstin ?? 'Unregistered'}
                 {party.pan ? ` · PAN: ${party.pan}` : ''}
@@ -169,7 +183,7 @@ export function ClassicVoucher({
             </div>
           </div>
           <div>
-            <p className={bar}>Invoice Details</p>
+            <p className={bar}>{isInvoice ? 'Invoice Details' : 'Details'}</p>
             <div className="px-1.5 py-1">
               <p>
                 {numberLabel(document)}: {document.documentNumber}
@@ -191,7 +205,11 @@ export function ClassicVoucher({
         {shipTo ? (
           <div>
             <p className={bar}>Ship To</p>
-            <p className="px-1.5 py-1 whitespace-pre-line">{shipTo}</p>
+            <div className="px-1.5 py-1">
+              <p className="font-semibold">{party.name}</p>
+              <p className="whitespace-pre-line">{shipTo}</p>
+              <p>State: {stateLabel(party.stateCode) || party.stateCode}</p>
+            </div>
           </div>
         ) : null}
 
@@ -206,6 +224,7 @@ export function ClassicVoucher({
                 <th className={numHead}>Quantity</th>
                 <th className={numHead}>Price/Unit</th>
                 <th className={numHead}>Discount</th>
+                {showTax ? <th className={numHead}>Taxable value</th> : null}
                 {showTax ? <th className={numHead}>GST</th> : null}
                 <th className={numHead}>Amount</th>
               </tr>
@@ -224,6 +243,9 @@ export function ClassicVoucher({
                   <td className={numCell}>{formatInr(line.rate)}</td>
                   <td className={numCell}>{discountText(line)}</td>
                   {showTax ? (
+                    <td className={numCell}>{formatInr(line.taxableAmount)}</td>
+                  ) : null}
+                  {showTax ? (
                     <td className={numCell}>
                       {formatInr(line.gstAmount)} ({Number(line.gstRate)}%)
                     </td>
@@ -235,15 +257,18 @@ export function ClassicVoucher({
                 <td className={cell} />
                 <td className={cell}>Total</td>
                 <td className={cell} />
-                <td className={numCell}>
-                  {sum(lines.map((line) => line.quantity)).toString()}
-                </td>
+                <td className={numCell}>{columnTotal}</td>
                 <td className={cell} />
                 <td className={numCell}>
                   {formatInr(
                     sum(lines.map((line) => line.discountAmount)).toFixed(2),
                   )}
                 </td>
+                {showTax ? (
+                  <td className={numCell}>
+                    {formatInr(document.taxableAmount)}
+                  </td>
+                ) : null}
                 {showTax ? (
                   <td className={numCell}>
                     {formatInr(document.totalGstAmount)}
@@ -362,7 +387,9 @@ export function ClassicVoucher({
               value={formatInr(document.totalAmount)}
             />
             <div className="border-b border-neutral-500 px-1.5 py-1">
-              <p className="font-semibold">Invoice Amount In Words:</p>
+              <p className="font-semibold">
+                {isInvoice ? 'Invoice Amount In Words:' : 'Amount In Words:'}
+              </p>
               <p>{document.amountInWords}</p>
             </div>
             {document.reverseCharge ? (
@@ -371,7 +398,7 @@ export function ClassicVoucher({
                 value={formatInr(document.totalGstAmount)}
               />
             ) : null}
-            {document.order ? null : (
+            {document.order || document.cancelled ? null : (
               <>
                 {settled.gt(0) ? (
                   <Amount

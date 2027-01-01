@@ -179,3 +179,21 @@ describe('print document', () => {
     expect(build().invoiceTemplate).toBe('classic')
   })
 })
+
+describe('what the default layout leaves off', () => {
+  test('a cancelled bill shows nothing paid or due', () => {
+    const html = render('classic', build({ cancelled: true }))
+    expect(html).toContain('Cancelled')
+    expect(html).not.toMatch(/Balance|Received/)
+  })
+
+  test('quantities in different units are not added together', () => {
+    const html = render(
+      'classic',
+      build({
+        rawLines: [rawLines[0], { ...rawLines[0], unit: 'KG', quantity: '2' }],
+      }),
+    )
+    expect(html).toContain('10 PCS · 2 KG')
+  })
+})

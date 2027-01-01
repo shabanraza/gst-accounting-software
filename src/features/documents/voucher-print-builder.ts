@@ -38,6 +38,7 @@ export type VoucherRawLine = {
 
 type BuildVoucherInput = {
   kind: 'sales' | 'purchase'
+  cancelled?: boolean
   title: string
   documentNumber: string
   documentDate: string
@@ -162,6 +163,7 @@ export function buildVoucherPrintDocument(
 
   return {
     kind: input.kind,
+    cancelled: input.cancelled,
     title: input.title,
     documentNumber: input.documentNumber,
     documentDate: input.documentDate,

@@ -223,7 +223,8 @@ export function ThermalVoucher({
           <p className="font-semibold uppercase">HSN/SAC Summary</p>
           {document.hsnSummary.map((row) => (
             <p className="tabular-nums" key={`${row.hsnCode}-${row.gstRate}`}>
-              {row.hsnCode}: taxable {formatInr(row.taxableAmount)}
+              {row.hsnCode} @ {row.gstRate}%: taxable{' '}
+              {formatInr(row.taxableAmount)}
               {isInterState
                 ? ` · IGST ${formatInr(row.igstAmount)}`
                 : ` · CGST ${formatInr(row.cgstAmount)} · SGST ${formatInr(row.sgstAmount)}`}
