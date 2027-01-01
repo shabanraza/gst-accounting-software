@@ -27,6 +27,8 @@ export type VoucherPrintCompanyInfo = {
   bankAccountNumber?: string
   bankIfsc?: string
   authorizedSignatory?: string
+  /** Data URL of the signature picture. */
+  signatureImage?: string
   logoUrl?: string
   invoiceTerms?: string
   upiId?: string

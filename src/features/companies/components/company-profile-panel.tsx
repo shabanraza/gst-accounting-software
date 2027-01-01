@@ -14,6 +14,7 @@ import {
 import { Input } from '#/components/ui/input.tsx'
 import { Label } from '#/components/ui/label.tsx'
 import { Textarea } from '#/components/ui/textarea.tsx'
+import { SignatureField } from '#/features/companies/components/signature-field.tsx'
 import { InvoiceTemplateSelect } from '#/features/documents/components/invoice-template-select.tsx'
 import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
 import { getFormErrorMessage } from '#/features/app-shell/form-error.ts'
@@ -198,6 +199,7 @@ export function CompanyProfilePanel() {
             value={profile.invoiceTemplate}
           />
         </div>
+        <SignatureField />
       </CardContent>
       <CardFooter className="justify-end">
         <Button

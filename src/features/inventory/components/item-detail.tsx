@@ -28,6 +28,7 @@ import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
 import { ConfirmDialog } from '#/features/banking/components/cash-bank-form.tsx'
 import { VoucherPreviewSheet } from '#/features/documents/components/voucher-preview-sheet.tsx'
 import { AdjustStockDialog } from '#/features/inventory/components/adjust-stock-dialog.tsx'
+import { ItemThumbnail } from '#/features/inventory/components/item-photo.tsx'
 import { stockMovementLabel } from '#/features/inventory/components/item-stock-history-sheet.tsx'
 import { stockLabel } from '#/features/inventory/item-list.ts'
 import { useTRPC } from '#/integrations/trpc/react.ts'
@@ -141,7 +142,8 @@ export function ItemDetail({
         className="flex flex-col gap-4 rounded-lg border bg-card p-4"
       >
         <div className="flex items-start justify-between gap-3">
-          <div className="flex min-w-0 flex-col gap-1.5">
+          <ItemThumbnail className="size-16" item={item} />
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <h2 className="text-lg font-semibold break-words">{item.name}</h2>
             <div className="flex flex-wrap gap-1.5">
               {item.tracksInventory ? null : (

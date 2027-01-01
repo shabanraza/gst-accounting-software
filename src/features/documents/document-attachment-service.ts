@@ -64,6 +64,7 @@ export type ObjectStorageAdapter = {
     contentType: string
   }) => Promise<{ key: string }>
   getObject: (key: string) => Promise<Uint8Array | null>
+  deleteObject: (key: string) => Promise<void>
 }
 
 export class InMemoryObjectStorageAdapter implements ObjectStorageAdapter {
@@ -83,5 +84,9 @@ export class InMemoryObjectStorageAdapter implements ObjectStorageAdapter {
 
   async getObject(key: string) {
     return this.objects.get(key)?.body ?? null
+  }
+
+  async deleteObject(key: string) {
+    this.objects.delete(key)
   }
 }

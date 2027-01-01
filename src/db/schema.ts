@@ -114,6 +114,8 @@ export const companies = pgTable(
     invoiceTerms: text('invoice_terms').notNull().default(''),
     upiId: text('upi_id').notNull().default(''),
     invoiceTemplate: text('invoice_template').notNull().default('classic'),
+    /** PNG/JPEG/WebP data URL printed above the authorised signatory. */
+    signatureImage: text('signature_image').notNull().default(''),
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   (table) => [
@@ -291,6 +293,8 @@ export const items = pgTable(
     saleDiscountPercent: text('sale_discount_percent').notNull().default('0'),
     location: text('location').notNull().default(''),
     description: text('description').notNull().default(''),
+    /** Object storage key of the item's photo; blank for none. */
+    photoKey: text('photo_key').notNull().default(''),
     /** Inactive items keep their history but are not offered on new bills. */
     isActive: boolean('is_active').notNull().default(true),
     createdAt: timestamp('created_at').defaultNow().notNull(),

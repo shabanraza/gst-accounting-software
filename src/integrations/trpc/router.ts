@@ -18,7 +18,12 @@ import { createFinancialYearRepository } from '#/features/companies/financial-ye
 import { createMembershipRepository } from '#/features/companies/membership-store.ts'
 import { createDashboardRouter } from '#/features/dashboard/dashboard-router.ts'
 import { dashboardSummaryRepository } from '#/features/dashboard/dashboard-store.ts'
-import { moveBillAttachments } from '#/features/documents/bill-attachments.ts'
+import {
+  moveBillAttachments,
+  moveSaleAttachments,
+} from '#/features/documents/bill-attachments.ts'
+import { createSignatureRouter } from '#/features/companies/signature-router.ts'
+import { createItemPhotoRouter } from '#/features/inventory/item-photo-router.ts'
 import { createDocumentsRouter } from '#/features/documents/documents-router.ts'
 import { createVoucherHistoryRouter } from '#/features/documents/voucher-history-router.ts'
 import { documentAttachmentRepository } from '#/features/documents/document-attachment-store.ts'
@@ -117,6 +122,8 @@ export const trpcRouter = createTRPCRouter({
     audit: auditLogRepository,
     godowns: godownRepository,
   }),
+  signature: createSignatureRouter(companyRepository, auditLogRepository),
+  itemPhotos: createItemPhotoRouter(itemRepository, auditLogRepository),
   accounting: createAccountingRouter(
     ledgerAccountRepository,
     ledgerPostingRepository,
@@ -190,6 +197,13 @@ export const trpcRouter = createTRPCRouter({
     },
     eWayBillRepository,
     { ledgers: ledgerAccountRepository, financialYears: financialYearRepository },
+    (companyId, oldInvoiceId, newInvoiceId) =>
+      moveSaleAttachments(
+        documentAttachmentRepository,
+        companyId,
+        oldInvoiceId,
+        newInvoiceId,
+      ),
   ),
   recurringInvoices: createRecurringInvoicesRouter({
     transaction: postingTransaction,
@@ -302,6 +316,7 @@ export const trpcRouter = createTRPCRouter({
     documentSequenceRepository,
     documentAttachmentRepository,
     purchaseBillRepository,
+    salesInvoiceRepository,
   ),
   imports: createImportsRouter(
     ledgerAccountRepository,

@@ -119,6 +119,7 @@ async function seed(today: string) {
   } as unknown as CompanyRecord
 
   const transaction = createPostingTransaction(repositories, () => null)
+  const moved: Array<Array<string>> = []
   const router = createTRPCRouter({
     sales: createSalesRouter(
       repositories.invoices,
@@ -131,6 +132,8 @@ async function seed(today: string) {
         rateLimiter: { take: () => true },
       },
       eWayBills,
+      undefined,
+      async (company, from, to) => void moved.push([company, from, to]),
     ),
     recurringInvoices: createRecurringInvoicesRouter({
       transaction,
@@ -182,6 +185,7 @@ async function seed(today: string) {
     eWayBills,
     ledgers,
     financialYears,
+    moved,
   }
 }
 
@@ -245,6 +249,14 @@ describe('editing a sales invoice', () => {
       (event) => event.action,
     )
     expect(actions).toContain('sales_invoice.cancelled')
+  })
+
+  test('hands the old invoice’s files to the new one', async () => {
+    const { reissue, invoice, moved } = await seedAndReissue()
+
+    const next = await reissue()
+
+    expect(moved).toEqual([[companyId, invoice.id, next.id]])
   })
 
   test('is refused while an e-way bill is recorded against it', async () => {

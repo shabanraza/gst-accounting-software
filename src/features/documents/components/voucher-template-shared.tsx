@@ -107,3 +107,15 @@ export function dueDateLine(document: VoucherPrintDocument) {
     value: date ? formatIndianDate(date) : '—',
   }
 }
+
+/** The uploaded signature, just above the authorised signatory line. */
+export function SignatureImage({ src }: { src: string | undefined }) {
+  if (!src) return null
+  return (
+    <img
+      alt="Signature"
+      className="ml-auto h-12 max-w-40 object-contain object-right-bottom"
+      src={src}
+    />
+  )
+}

@@ -13,6 +13,7 @@ import {
   numberLabel,
   paymentModeLabel,
   referencesLine,
+  SignatureImage,
 } from '#/features/documents/components/voucher-template-shared.tsx'
 
 import type { VoucherTemplateProps } from '#/features/documents/components/voucher-template-shared.tsx'
@@ -287,7 +288,13 @@ export function ThermalVoucher({
 
       <div className={cn(rule, 'pt-1.5 text-right')}>
         <p className="font-semibold">For {company.legalName}</p>
-        <div className="mt-8 border-t border-black pt-0.5">
+        <SignatureImage src={company.signatureImage} />
+        <div
+          className={cn(
+            'border-t border-black pt-0.5',
+            !company.signatureImage && 'mt-8',
+          )}
+        >
           {company.authorizedSignatory
             ? `${company.authorizedSignatory} · Authorised Signatory`
             : 'Authorised Signatory'}

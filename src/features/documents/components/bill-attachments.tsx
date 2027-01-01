@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { skipToken, useMutation, useQuery } from '@tanstack/react-query'
 import { PaperclipIcon } from 'lucide-react'
 
 import { Button } from '#/components/ui/button.tsx'
@@ -23,18 +23,28 @@ function saveFile(file: {
   URL.revokeObjectURL(url)
 }
 
-/** Files kept with a purchase bill; renders nothing when there are none. */
+/** Files kept with a sale or purchase; renders nothing when there are none. */
 export function BillAttachments({
   companyId,
-  billId,
+  kind,
+  documentId,
 }: {
   companyId: string
-  billId: string
+  kind: 'sales' | 'purchase'
+  documentId: string
 }) {
   const trpc = useTRPC()
-  const files = useQuery(
-    trpc.documents.listAttachments.queryOptions({ companyId, billId }),
+  const saleFiles = useQuery(
+    trpc.documents.listSaleAttachments.queryOptions(
+      kind === 'sales' ? { companyId, invoiceId: documentId } : skipToken,
+    ),
   )
+  const billFiles = useQuery(
+    trpc.documents.listAttachments.queryOptions(
+      kind === 'purchase' ? { companyId, billId: documentId } : skipToken,
+    ),
+  )
+  const files = kind === 'sales' ? saleFiles : billFiles
   const download = useMutation(
     trpc.documents.downloadAttachment.mutationOptions({
       onSuccess: saveFile,

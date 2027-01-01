@@ -3,16 +3,21 @@ import { z } from 'zod'
 import { getAttachmentStorage } from '#/features/documents/attachment-storage.ts'
 import {
   listBillAttachments,
+  listSaleAttachments,
   readAttachment,
   storeBillAttachment,
+  storeSaleAttachment,
 } from '#/features/documents/bill-attachments.ts'
 import { nextDocumentNumber } from '#/features/documents/document-sequence-service.ts'
 import { capabilityProcedure } from '#/integrations/trpc/company-procedures.ts'
+import { DomainError } from '#/lib/domain-error.ts'
+import { base64ToBytes, bytesToBase64 } from '#/lib/file-type.ts'
 
 import type { TRPCRouterRecord } from '@trpc/server'
 import type { DocumentAttachmentRepository } from '#/features/documents/document-attachment-service.ts'
 import type { DocumentSequenceRepository } from '#/features/documents/document-sequence-service.ts'
 import type { PurchaseBillRepository } from '#/features/purchases/purchase-bill-service.ts'
+import type { SalesInvoiceRepository } from '#/features/sales/sales-invoice-service.ts'
 
 const nextNumberInputSchema = z.object({
   companyId: z.string().uuid(),
@@ -37,6 +42,7 @@ export const createDocumentsRouter = (
   sequences: DocumentSequenceRepository,
   attachments: DocumentAttachmentRepository,
   bills: PurchaseBillRepository,
+  invoices: Pick<SalesInvoiceRepository, 'findById'>,
 ) =>
   ({
     nextNumber: capabilityProcedure('view')
@@ -55,12 +61,40 @@ export const createDocumentsRouter = (
           companyId: input.companyId,
           billId: input.linkedDocumentId,
           filename: input.originalFilename,
-          contentType: input.contentType,
-          body: Uint8Array.from(atob(input.contentBase64), (char) =>
-            char.charCodeAt(0),
-          ),
+          body: base64ToBytes(input.contentBase64),
         })
       }),
+    uploadSaleAttachment: capabilityProcedure('post_sales')
+      .input(
+        z.object({
+          companyId: z.string().uuid(),
+          invoiceId: z.string().uuid(),
+          originalFilename: z.string().min(1),
+          contentBase64: z.string().min(1).max(14_000_000),
+        }),
+      )
+      .mutation(async ({ input }) => {
+        const invoice = await invoices.findById(input.invoiceId)
+        if (!invoice || invoice.companyId !== input.companyId) {
+          throw new DomainError('Sale not found for company')
+        }
+        return storeSaleAttachment(attachments, await getAttachmentStorage(), {
+          companyId: input.companyId,
+          invoiceId: input.invoiceId,
+          filename: input.originalFilename,
+          body: base64ToBytes(input.contentBase64),
+        })
+      }),
+    listSaleAttachments: capabilityProcedure('view')
+      .input(
+        z.object({
+          companyId: z.string().uuid(),
+          invoiceId: z.string().uuid(),
+        }),
+      )
+      .query(({ input }) =>
+        listSaleAttachments(attachments, input.companyId, input.invoiceId),
+      ),
     listAttachments: capabilityProcedure('view')
       .input(z.object({ companyId: z.string().uuid(), billId: z.string().uuid() }))
       .query(({ input }) =>
@@ -74,12 +108,10 @@ export const createDocumentsRouter = (
           await getAttachmentStorage(),
           input,
         )
-        let binary = ''
-        for (const byte of file.body) binary += String.fromCharCode(byte)
         return {
           filename: file.filename,
           contentType: file.contentType,
-          contentBase64: btoa(binary),
+          contentBase64: bytesToBase64(file.body),
         }
       }),
   }) satisfies TRPCRouterRecord

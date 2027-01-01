@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { skipToken, useQuery } from '@tanstack/react-query'
 
+import { SignatureImage } from '#/features/documents/components/voucher-template-shared.tsx'
 import { VoucherPrintToolbar } from '#/features/documents/components/voucher-print-toolbar.tsx'
 import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
 import {
@@ -180,11 +181,14 @@ export function ReceiptPrintView({
           <p className="border-t border-black pt-1">
             {isReceipt ? "Payer's signature" : "Receiver's signature"}
           </p>
-          <p className="border-t border-black pt-1 text-right">
-            For {company.legalName}
-            <br />
-            Authorised signatory
-          </p>
+          <div className="text-right">
+            <SignatureImage src={company.signatureImage} />
+            <p className="border-t border-black pt-1">
+              For {company.legalName}
+              <br />
+              Authorised signatory
+            </p>
+          </div>
         </div>
       </div>
     </div>

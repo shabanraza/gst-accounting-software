@@ -43,6 +43,13 @@ export class InMemoryCompanyRepository implements CompanyRepository {
     Object.assign(company, profile)
     return company
   }
+
+  async setSignatureImage(id: string, signatureImage: string) {
+    const company = this.companies.find((entry) => entry.id === id)
+    if (!company) return null
+    company.signatureImage = signatureImage
+    return company
+  }
 }
 
 type CompanyRow = typeof schema.companies.$inferSelect
@@ -73,6 +80,7 @@ function mapRowToCompanyRecord(row: CompanyRow): CompanyRecord {
     upiId: row.upiId,
     invoiceTemplate: parseInvoiceTemplate(row.invoiceTemplate),
     createdAt: row.createdAt,
+    signatureImage: row.signatureImage,
   }
 }
 
@@ -136,6 +144,17 @@ export class DrizzleCompanyRepository implements CompanyRepository {
     const rows = await this.database
       .update(schema.companies)
       .set(profile)
+      .where(eq(schema.companies.id, id))
+      .returning()
+
+    const updated = rows.at(0)
+    return updated ? mapRowToCompanyRecord(updated) : null
+  }
+
+  async setSignatureImage(id: string, signatureImage: string) {
+    const rows = await this.database
+      .update(schema.companies)
+      .set({ signatureImage })
       .where(eq(schema.companies.id, id))
       .returning()
 

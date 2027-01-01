@@ -14,6 +14,7 @@ import {
   numberLabel,
   paymentModeLabel,
   referencesLine,
+  SignatureImage,
 } from '#/features/documents/components/voucher-template-shared.tsx'
 
 import type { VoucherTemplateProps } from '#/features/documents/components/voucher-template-shared.tsx'
@@ -434,7 +435,13 @@ export function ModernVoucher({
           </div>
           <div className="text-right">
             <p className="font-semibold">For {company.legalName}</p>
-            <div className="mt-10 border-t border-neutral-900 pt-1">
+            <SignatureImage src={company.signatureImage} />
+            <div
+              className={cn(
+                'border-t border-neutral-900 pt-1',
+                !company.signatureImage && 'mt-10',
+              )}
+            >
               {company.authorizedSignatory
                 ? `${company.authorizedSignatory} · Authorised Signatory`
                 : 'Authorised Signatory'}

@@ -18,7 +18,10 @@ import {
   gstRateOptions,
   unitOptions,
 } from '#/features/app-shell/data/india-masters.ts'
-import { getFormErrorMessage } from '#/features/app-shell/form-error.ts'
+import {
+  getFormErrorMessage,
+  toastActionError,
+} from '#/features/app-shell/form-error.ts'
 import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
 import {
   Field,
@@ -30,6 +33,7 @@ import {
   useFormProblems,
 } from '#/features/banking/components/cash-bank-form.tsx'
 import { HandsetDialog } from '#/features/inventory/components/handset-dialog.tsx'
+import { ItemPhotoField } from '#/features/inventory/components/item-photo.tsx'
 import {
   itemFormProblems,
   itemFormToInput,
@@ -44,6 +48,7 @@ import { useItemsList } from '#/features/masters/use-master-data.ts'
 import { useTRPC } from '#/integrations/trpc/react.ts'
 import { formatMediumDate, localCalendarDate } from '#/lib/calendar-date.ts'
 
+import type { ItemPhotoDraft } from '#/features/inventory/components/item-photo.tsx'
 import type { ItemFormValues } from '#/features/inventory/item-form.ts'
 import type { ItemRecord } from '#/features/inventory/item-service.ts'
 import type { ImeiPair } from '#/features/inventory/item-unit-service.ts'
@@ -142,6 +147,7 @@ function ItemForm({
     more: false,
   })
   const [formError, setFormError] = React.useState<string | null>(null)
+  const [photo, setPhoto] = React.useState<ItemPhotoDraft>()
 
   const set = (values: Partial<ItemFormValues>) =>
     setForm((current) => ({ ...current, ...values }))
@@ -153,8 +159,14 @@ function ItemForm({
   )
   const updateItem = useMutation(trpc.inventory.updateItem.mutationOptions())
   const numberStock = useMutation(trpc.inventory.numberStock.mutationOptions())
+  const setItemPhoto = useMutation(trpc.itemPhotos.set.mutationOptions())
+  const removeItemPhoto = useMutation(trpc.itemPhotos.remove.mutationOptions())
   const pending =
-    createItem.isPending || updateItem.isPending || numberStock.isPending
+    createItem.isPending ||
+    updateItem.isPending ||
+    numberStock.isPending ||
+    setItemPhoto.isPending ||
+    removeItemPhoto.isPending
 
   // Handsets already in stock that still need their numbers, by godown.
   const gapsQuery = useQuery(
@@ -185,6 +197,7 @@ function ItemForm({
   if (item && form.hsnCode === initial.hsnCode) problems['item-hsn'] = null
   const { error, validate } = useFormProblems(problems)
   const dirty =
+    photo !== undefined ||
     JSON.stringify(form) !== JSON.stringify(initial) ||
     openingImeis.length > 0 ||
     Object.keys(stockImeis).length > 0
@@ -314,6 +327,8 @@ function ItemForm({
         })
         created = result.item
       }
+      const savedId = item?.id ?? created?.id
+      if (savedId) await savePhoto(savedId)
       await queryClient.invalidateQueries({
         queryKey: trpc.inventory.pathKey(),
       })
@@ -323,6 +338,27 @@ function ItemForm({
       else onOpenChange(false)
     } catch (caught) {
       setFormError(getFormErrorMessage(caught))
+    }
+  }
+
+  async function savePhoto(itemId: string) {
+    if (!companyId || photo === undefined) return
+    // The item is already saved: a failed photo must not read as a failed save.
+    try {
+      if (photo) {
+        await setItemPhoto.mutateAsync({
+          companyId,
+          itemId,
+          contentBase64: photo.contentBase64,
+        })
+      } else {
+        await removeItemPhoto.mutateAsync({ companyId, itemId })
+      }
+      await queryClient.invalidateQueries({
+        queryKey: trpc.itemPhotos.pathKey(),
+      })
+    } catch (caught) {
+      toastActionError(caught, 'Item saved, but the photo was not')
     }
   }
 
@@ -685,6 +721,8 @@ function ItemForm({
             />
           </Field>
         </FormSection>
+
+        <ItemPhotoField item={item} onChange={setPhoto} value={photo} />
 
         {formError || gapsQuery.error ? (
           <p className="text-sm text-destructive" role="alert">

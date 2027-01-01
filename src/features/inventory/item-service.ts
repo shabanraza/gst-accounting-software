@@ -54,6 +54,8 @@ type SellingFields = Required<
 
 export type ItemRecord = CreateItemInput & {
   id: string
+  /** Changed only through the photo upload. */
+  photoKey?: string
   alias: string
   itemGroup: string
   alternateUnit: string

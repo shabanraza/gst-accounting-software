@@ -110,6 +110,7 @@ import { useRefreshVouchers } from '#/features/documents/components/use-refresh-
 import { AmountField } from '#/features/accounting/components/amount-field.tsx'
 import { isValidAmount } from '#/lib/amount-schema.ts'
 import { toastActionError } from '#/features/app-shell/form-error.ts'
+import { useBillFile } from '#/features/documents/components/use-bill-file.ts'
 import { formatMediumDate, localCalendarDate } from '#/lib/calendar-date.ts'
 import { cn } from '#/lib/utils.ts'
 import {
@@ -285,16 +286,14 @@ function VoucherEntryForm({
   const markGrnConverted = useMutation(
     trpc.purchaseGrns.markConverted.mutationOptions(),
   )
-  const createAttachment = useMutation(
-    trpc.documents.uploadAttachment.mutationOptions(),
-  )
+  const billFile = useBillFile()
 
   const saving =
     postSales.isPending ||
     postPurchase.isPending ||
     markDocumentConverted.isPending ||
     markGrnConverted.isPending ||
-    createAttachment.isPending
+    billFile.isPending
 
   const parties = partiesQuery.data.filter((party) =>
     isSales
@@ -382,7 +381,6 @@ function VoucherEntryForm({
   const [previewTarget, setPreviewTarget] =
     React.useState<VoucherPreviewTarget | null>(null)
   const [previewOpen, setPreviewOpen] = React.useState(false)
-  const [attachmentFile, setAttachmentFile] = React.useState<File | null>(null)
   const [partyCreateOpen, setPartyCreateOpen] = React.useState(false)
   const [itemCreateOpen, setItemCreateOpen] = React.useState(false)
   const [scanCode, setScanCode] = React.useState('')
@@ -1431,6 +1429,7 @@ function VoucherEntryForm({
           })),
         })
         trackEvent('sales_invoice_created')
+        await billFile.attach('sales', companyId, invoice.id)
         if (sourceDocumentId) {
           await markDocumentConverted.mutateAsync({
             companyId,
@@ -1520,28 +1519,7 @@ function VoucherEntryForm({
             queryKey: trpc.purchaseGrns.list.queryKey({ companyId }),
           })
         }
-        if (attachmentFile) {
-          const buffer = await attachmentFile.arrayBuffer()
-          const bytes = new Uint8Array(buffer)
-          let binary = ''
-          for (const byte of bytes) {
-            binary += String.fromCharCode(byte)
-          }
-          // The bill is already saved: a failed upload must not read as a failed save.
-          try {
-            await createAttachment.mutateAsync({
-              companyId,
-              linkedDocumentType: 'purchase_bill',
-              linkedDocumentId: bill.id,
-              originalFilename: attachmentFile.name,
-              contentType: attachmentFile.type || 'application/octet-stream',
-              contentBase64: btoa(binary),
-            })
-          } catch (error) {
-            toastActionError(error, 'Bill saved, but the file was not attached')
-          }
-          setAttachmentFile(null)
-        }
+        await billFile.attach('purchase', companyId, bill.id)
         showSaved(
           {
             kind: 'purchase',
@@ -1951,7 +1929,7 @@ function VoucherEntryForm({
                     filledCount={billIsReverseCharge ? 1 : undefined}
                     title={
                       isSales
-                        ? 'GST, godown & invoice series'
+                        ? 'GST, godown, series & attachment'
                         : 'GST, godown & attachment'
                     }
                   />
@@ -2099,24 +2077,24 @@ function VoucherEntryForm({
                           />
                           Reverse charge
                         </Label>
-                        <div className="flex flex-col gap-1.5 sm:col-span-2">
-                          <Label
-                            className="text-xs font-normal text-muted-foreground"
-                            htmlFor="bill-attachment"
-                          >
-                            Photo or PDF of the bill
-                          </Label>
-                          <Input
-                            accept="image/*,.pdf"
-                            id="bill-attachment"
-                            onChange={(event) =>
-                              setAttachmentFile(event.target.files?.[0] ?? null)
-                            }
-                            type="file"
-                          />
-                        </div>
                       </>
                     )}
+                    <div className="flex flex-col gap-1.5 sm:col-span-2">
+                      <Label
+                        className="text-xs font-normal text-muted-foreground"
+                        htmlFor="bill-attachment"
+                      >
+                        Photo or PDF of the bill
+                      </Label>
+                      <Input
+                        accept="image/*,.pdf"
+                        id="bill-attachment"
+                        onChange={(event) =>
+                          billFile.setFile(event.target.files?.[0] ?? null)
+                        }
+                        type="file"
+                      />
+                    </div>
                   </section>
                 </CollapsibleContent>
               </Collapsible>

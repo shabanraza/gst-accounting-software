@@ -425,6 +425,12 @@ export const createSalesRouter = (
   sharing: InvoiceSharingDependencies,
   eWayBills?: Pick<EWayBillRepository, 'findBySource'>,
   receipts?: SaleReceiptDependencies,
+  /** Moves a replaced invoice's files onto the new invoice. */
+  onReplaced?: (
+    companyId: string,
+    oldInvoiceId: string,
+    newInvoiceId: string,
+  ) => Promise<void>,
 ) => {
   async function issueShareToken(invoice: SalesInvoiceRecord) {
     return signShareToken(
@@ -492,8 +498,8 @@ export const createSalesRouter = (
       ),
     postInvoice: capabilityProcedure('post_sales')
       .input(postSalesInvoiceInputSchema)
-      .mutation(({ ctx, input }) =>
-        transaction(async (tx) => {
+      .mutation(async ({ ctx, input }) => {
+        const saved = await transaction(async (tx) => {
           // Editing is cancel and reissue, in one transaction, so a failure
           // leaves the original invoice as it was.
           let payments = input.payments
@@ -538,8 +544,22 @@ export const createSalesRouter = (
             ctx.userId,
             receipts,
           )
-        }),
-      ),
+        })
+        if (input.replacesInvoiceId) {
+          // The sale is saved: a failure here must not read as a failed save,
+          // or it would be entered twice.
+          try {
+            await onReplaced?.(
+              input.companyId,
+              input.replacesInvoiceId,
+              saved.id,
+            )
+          } catch (error) {
+            console.error('[sales] attachments not moved', error)
+          }
+        }
+        return saved
+      }),
     cancelInvoice: capabilityProcedure('post_sales')
       .input(cancelSalesInvoiceInputSchema)
       .mutation(({ ctx, input }) =>

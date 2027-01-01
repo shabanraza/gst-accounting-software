@@ -244,8 +244,12 @@ export function VoucherPreviewSheet({
             ) : (
               <Skeleton className="mx-auto h-[32rem] w-full max-w-[794px]" />
             )}
-            {bill && companyId ? (
-              <BillAttachments billId={bill.id} companyId={companyId} />
+            {record && target && companyId ? (
+              <BillAttachments
+                companyId={companyId}
+                documentId={record.id}
+                kind={target.kind}
+              />
             ) : null}
             {viewing && target && record ? (
               <VoucherHistoryList
