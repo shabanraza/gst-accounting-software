@@ -73,10 +73,13 @@ export function convertRate(
 ): string {
   // Half-typed rates are left as they are.
   if (!/^(\d+(\.\d*)?|\.\d+)$/.test(rate.trim())) return rate
-  const value = new Decimal(rate)
+  const exact = new Decimal(rate)
     .mul(toFactor)
     .div(fromFactor)
     .toDecimalPlaces(4)
+  // 100 a box is 8.3333 a piece; the way back must read 100, not 99.9996.
+  const paise = exact.toDecimalPlaces(2)
+  const value = exact.minus(paise).abs().lt('0.001') ? paise : exact
   return value.decimalPlaces() > 2 ? value.toString() : value.toFixed(2)
 }
 

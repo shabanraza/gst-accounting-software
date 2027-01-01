@@ -50,5 +50,10 @@ export function useBillFile() {
     setFile(null)
   }
 
-  return { setFile, attach, isPending: purchase.isPending || sale.isPending }
+  return {
+    file,
+    setFile,
+    attach,
+    isPending: purchase.isPending || sale.isPending,
+  }
 }

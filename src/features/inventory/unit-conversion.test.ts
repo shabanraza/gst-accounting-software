@@ -28,9 +28,9 @@ describe('second unit', () => {
   })
 
   test('a saved bill keeps the conversion it was made with', () => {
-    expect(unitFactorFor({ ...item, conversionFactor: '24' }, 'BOX', '12')).toBe(
-      '12',
-    )
+    expect(
+      unitFactorFor({ ...item, conversionFactor: '24' }, 'BOX', '12'),
+    ).toBe('12')
     expect(unitFactorFor(item, 'PCS', '12')).toBe('1')
     expect(unitFactorFor(item, 'BOX', 'abc')).toBe('12')
     expect(unitFactorFor(item, 'BOX', '0')).toBe('12')
@@ -42,6 +42,12 @@ describe('second unit', () => {
     ).toBe('30')
     expect(baseQuantity({ quantity: '0.1', unitFactor: '0.3' })).toBe('0.03')
     expect(baseQuantity({ quantity: '3' })).toBe('3')
+  })
+
+  test('a typed rate survives switching units and back', () => {
+    expect(convertRate(convertRate('100.00', '12', '1'), '1', '12')).toBe(
+      '100.00',
+    )
   })
 
   test('a rate converts with the unit', () => {

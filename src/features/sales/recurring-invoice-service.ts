@@ -32,6 +32,7 @@ export type RecurringInvoiceTemplate = {
   godownName: string | null
   poReference: string
   terms?: string
+  salesperson?: string
   lines: Array<SalesInvoiceLineInput>
 }
 
@@ -231,6 +232,7 @@ export async function createRecurringInvoice(
       godownName: invoice.godownName,
       poReference: invoice.poReference,
       terms: invoice.terms,
+      salesperson: invoice.salesperson,
       lines: invoice.lines.map((line) => ({
         itemId: line.itemId,
         description: line.description,
@@ -242,6 +244,7 @@ export async function createRecurringInvoice(
         godownName: line.godownName,
         note: line.note,
         freeQuantity: line.freeQuantity,
+        unitFactor: line.unitFactor,
       })),
     },
     lastInvoiceId: null,
@@ -347,6 +350,7 @@ export async function generateRecurringInvoice(
     godownName: template.godownName,
     poReference: template.poReference,
     terms: template.terms,
+    salesperson: template.salesperson,
     salesAccountId: ledgers.sales!,
     outputGstAccountId: ledgers.output_gst!,
     receivableAccountId: ledgers.customer_receivable!,

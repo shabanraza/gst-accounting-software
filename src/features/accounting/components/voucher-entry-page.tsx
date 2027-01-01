@@ -691,6 +691,7 @@ function VoucherEntryForm({
     enabled: !isSales && Boolean(sourceGrnId) && !prefillApplied,
   })
 
+  const repriceOnListRef = React.useRef(false)
   const priceListItemsQuery = useQuery({
     ...trpc.inventory.listPriceListItems.queryOptions(
       companyId && isReady
@@ -715,6 +716,18 @@ function VoucherEntryForm({
       nextRates[entry.itemId] = entry.rate
     }
     setPriceListRates(nextRates)
+    // A list that arrives after its customer was chosen still applies.
+    if (!repriceOnListRef.current) return
+    repriceOnListRef.current = false
+    setLines((current) =>
+      repriceLines(
+        current,
+        current,
+        (id) => items.find((item) => item.id === id),
+        (id) => ({ ...salePriceContext(id), listRate: undefined }),
+        (id) => ({ ...salePriceContext(id), listRate: nextRates[id] }),
+      ),
+    )
   }, [priceListItemsQuery.data])
 
   React.useEffect(() => {
@@ -1033,7 +1046,13 @@ function VoucherEntryForm({
   })
 
   async function saveDraft() {
-    if (await draft.save(party?.name ?? '', payable)) setUntouched(typed)
+    if (!(await draft.save(party?.name ?? '', payable))) return
+    // A draft holds no file, so leaving with one chosen must still ask.
+    if (billFile.file) {
+      toast.warning('The attached file is not kept in a draft')
+    } else {
+      setUntouched(typed)
+    }
   }
 
   /** After a save: a clean form, or the list when a bill was edited. */
@@ -1160,6 +1179,9 @@ function VoucherEntryForm({
     const nextParty =
       knownParty ?? parties.find((entry) => entry.id === nextPartyId)
     setPartyId(nextPartyId)
+    const nextListId = nextParty?.priceListId ?? null
+    repriceOnListRef.current =
+      isSales && nextListId !== null && nextListId !== activePriceListId
     setChosenDays(undefined)
     setPartyDetails({})
     if (isSales) {
@@ -1441,10 +1463,7 @@ function VoucherEntryForm({
       return
     }
     // The message is already under the payment lines.
-    if (
-      takesPayment &&
-      settlePaymentDrafts(payable, payments).error
-    ) {
+    if (takesPayment && settlePaymentDrafts(payable, payments).error) {
       document.getElementById('sales-payment-0')?.focus()
       return
     }

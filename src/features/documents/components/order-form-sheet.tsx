@@ -59,9 +59,10 @@ export type OrderFormValues = {
 }
 
 /** Order lines have no discount column, so the rate is what is charged. */
-function orderRate(item: ItemRecord, quantity: string) {
+function orderRate(item: ItemRecord, quantity: string, wholesale: boolean) {
   const { rate, discountPercent } = resolveSalePrice(item, quantity, {
     taxMode: 'exclusive',
+    wholesale,
   })
   return new Decimal(rate || '0')
     .mul(new Decimal(100).minus(discountPercent))
@@ -121,6 +122,7 @@ export function OrderFormSheet({
   const draft = { partyId, lines, date, dueDate }
   const errors = tried ? validateOrder(draft, partyKind) : null
   const party = parties.find((entry) => entry.id === partyId)
+  const wholesale = Boolean(party?.wholesalePrice)
   // The same rule as a bill: no GSTIN of ours, or an export, means no GST.
   const chargesGst =
     buying ||
@@ -149,11 +151,28 @@ export function OrderFormSheet({
     const followsItem =
       partyKind === 'customer' &&
       item &&
-      line.rate === orderRate(item, line.quantity)
+      line.rate === orderRate(item, line.quantity, wholesale)
     updateLine(line.key, {
       quantity,
-      ...(followsItem ? { rate: orderRate(item, quantity) } : {}),
+      ...(followsItem ? { rate: orderRate(item, quantity, wholesale) } : {}),
     })
+  }
+
+  /** Lines still at the item's own price follow the customer chosen. */
+  function selectParty(nextPartyId: string, nextWholesale?: boolean) {
+    const toWholesale =
+      nextWholesale ??
+      Boolean(parties.find((entry) => entry.id === nextPartyId)?.wholesalePrice)
+    setPartyId(nextPartyId)
+    if (buying || toWholesale === wholesale) return
+    setLines((current) =>
+      current.map((line) => {
+        const item = items.find((entry) => entry.id === line.itemId)
+        return item && line.rate === orderRate(item, line.quantity, wholesale)
+          ? { ...line, rate: orderRate(item, line.quantity, toWholesale) }
+          : line
+      }),
+    )
   }
 
   function pickItem(key: string, item: ItemRecord) {
@@ -162,7 +181,7 @@ export function OrderFormSheet({
       itemId: item.id,
       rate:
         partyKind === 'customer'
-          ? orderRate(item, quantity)
+          ? orderRate(item, quantity, wholesale)
           : item.purchaseRate,
     })
     requestAnimationFrame(() =>
@@ -243,7 +262,7 @@ export function OrderFormSheet({
                       onSelect: () => setPartyCreateOpen(true),
                     }}
                     emptyText="No matches."
-                    onValueChange={setPartyId}
+                    onValueChange={selectParty}
                     options={parties.map((party) => ({
                       value: party.id,
                       label: party.name,
@@ -516,7 +535,9 @@ export function OrderFormSheet({
       </Sheet>
       <CreatePartyDialog
         defaultPartyType={partyKind}
-        onCreated={(party) => setPartyId(party.id)}
+        onCreated={(party) =>
+          selectParty(party.id, Boolean(party.wholesalePrice))
+        }
         onOpenChange={setPartyCreateOpen}
         open={partyCreateOpen}
       />

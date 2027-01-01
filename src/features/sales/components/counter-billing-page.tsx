@@ -281,6 +281,22 @@ function Counter({
   const priceOf = (item: ItemRecord) =>
     resolveSalePrice(item, '1', priceContext(item.id))
   const itemById = (id: string) => items.find((item) => item.id === id)
+  // A list that arrives after its customer was chosen still applies.
+  const repriceOnListRef = React.useRef(false)
+  const priceListData = priceListQuery.data
+  React.useEffect(() => {
+    if (!repriceOnListRef.current || !priceListData) return
+    repriceOnListRef.current = false
+    patchBill({
+      lines: repriceLines(
+        bill.lines,
+        bill.lines,
+        itemById,
+        (id) => ({ ...priceContext(id), listRate: undefined }),
+        (id) => priceContext(id),
+      ),
+    })
+  }, [priceListData, priceListId])
   /** Lines still at the item's own price follow their quantity. */
   const reprice = (next: Array<VoucherLineDraft>) =>
     repriceLines(bill.lines, next, itemById, (id) => priceContext(id))
@@ -1075,6 +1091,9 @@ function Counter({
         }
         onOpenChange={setCustomerOpen}
         onSelect={(next) => {
+          const nextListId = next?.priceListId ?? null
+          repriceOnListRef.current =
+            nextListId !== null && nextListId !== priceListId
           patchBill({
             customerId: next?.id ?? null,
             lines: repriceForBuyer(bill.lines, itemById, priceContext, {

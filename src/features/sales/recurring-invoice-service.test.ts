@@ -189,6 +189,21 @@ describe('createRecurringInvoice', () => {
     expect(await repo.listByCompanyId(companyId)).toHaveLength(1)
   })
 
+  test('keeps the unit conversion and salesperson on repeats', async () => {
+    const invoice = sourceInvoice()
+    invoice.salesperson = 'Asha'
+    invoice.lines[0] = { ...invoice.lines[0], unit: 'BOX', unitFactor: '12' }
+    const recurring = await createRecurringInvoice(repo, {
+      companyId,
+      invoice,
+      frequency: 'monthly',
+      startDate: '2026-03-01',
+    })
+
+    expect(recurring.template.salesperson).toBe('Asha')
+    expect(recurring.template.lines[0].unitFactor).toBe('12')
+  })
+
   test('refuses a cancelled invoice, another company or a bad end date', async () => {
     await expect(
       createRecurringInvoice(repo, {
