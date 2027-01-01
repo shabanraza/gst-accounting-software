@@ -47,6 +47,7 @@ import { Route as AppPurchaseGrnsRouteImport } from './routes/app/purchase-grns'
 import { Route as AppPaymentsRouteImport } from './routes/app/payments'
 import { Route as AppOtherIncomeRouteImport } from './routes/app/other-income'
 import { Route as AppOcrRouteImport } from './routes/app/ocr'
+import { Route as AppManufacturingRouteImport } from './routes/app/manufacturing'
 import { Route as AppInventoryRouteImport } from './routes/app/inventory'
 import { Route as AppImportsRouteImport } from './routes/app/imports'
 import { Route as AppExpiryRouteImport } from './routes/app/expiry'
@@ -284,6 +285,11 @@ const AppOtherIncomeRoute = AppOtherIncomeRouteImport.update({
 const AppOcrRoute = AppOcrRouteImport.update({
   id: '/ocr',
   path: '/ocr',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppManufacturingRoute = AppManufacturingRouteImport.update({
+  id: '/manufacturing',
+  path: '/manufacturing',
   getParentRoute: () => AppRoute,
 } as any)
 const AppInventoryRoute = AppInventoryRouteImport.update({
@@ -537,6 +543,7 @@ export interface FileRoutesByFullPath {
   '/app/expiry': typeof AppExpiryRoute
   '/app/imports': typeof AppImportsRoute
   '/app/inventory': typeof AppInventoryRoute
+  '/app/manufacturing': typeof AppManufacturingRoute
   '/app/ocr': typeof AppOcrRoute
   '/app/other-income': typeof AppOtherIncomeRoute
   '/app/payments': typeof AppPaymentsRoute
@@ -621,6 +628,7 @@ export interface FileRoutesByTo {
   '/app/expiry': typeof AppExpiryRoute
   '/app/imports': typeof AppImportsRoute
   '/app/inventory': typeof AppInventoryRoute
+  '/app/manufacturing': typeof AppManufacturingRoute
   '/app/ocr': typeof AppOcrRoute
   '/app/other-income': typeof AppOtherIncomeRoute
   '/app/payments': typeof AppPaymentsRoute
@@ -704,6 +712,7 @@ export interface FileRoutesById {
   '/app/expiry': typeof AppExpiryRoute
   '/app/imports': typeof AppImportsRoute
   '/app/inventory': typeof AppInventoryRoute
+  '/app/manufacturing': typeof AppManufacturingRoute
   '/app/ocr': typeof AppOcrRoute
   '/app/other-income': typeof AppOtherIncomeRoute
   '/app/payments': typeof AppPaymentsRoute
@@ -790,6 +799,7 @@ export interface FileRouteTypes {
     | '/app/expiry'
     | '/app/imports'
     | '/app/inventory'
+    | '/app/manufacturing'
     | '/app/ocr'
     | '/app/other-income'
     | '/app/payments'
@@ -874,6 +884,7 @@ export interface FileRouteTypes {
     | '/app/expiry'
     | '/app/imports'
     | '/app/inventory'
+    | '/app/manufacturing'
     | '/app/ocr'
     | '/app/other-income'
     | '/app/payments'
@@ -956,6 +967,7 @@ export interface FileRouteTypes {
     | '/app/expiry'
     | '/app/imports'
     | '/app/inventory'
+    | '/app/manufacturing'
     | '/app/ocr'
     | '/app/other-income'
     | '/app/payments'
@@ -1322,6 +1334,13 @@ declare module '@tanstack/react-router' {
       path: '/ocr'
       fullPath: '/app/ocr'
       preLoaderRoute: typeof AppOcrRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/manufacturing': {
+      id: '/app/manufacturing'
+      path: '/manufacturing'
+      fullPath: '/app/manufacturing'
+      preLoaderRoute: typeof AppManufacturingRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/inventory': {
@@ -1706,6 +1725,7 @@ interface AppRouteChildren {
   AppExpiryRoute: typeof AppExpiryRoute
   AppImportsRoute: typeof AppImportsRoute
   AppInventoryRoute: typeof AppInventoryRoute
+  AppManufacturingRoute: typeof AppManufacturingRoute
   AppOcrRoute: typeof AppOcrRoute
   AppOtherIncomeRoute: typeof AppOtherIncomeRoute
   AppPaymentsRoute: typeof AppPaymentsRoute
@@ -1743,6 +1763,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppExpiryRoute: AppExpiryRoute,
   AppImportsRoute: AppImportsRoute,
   AppInventoryRoute: AppInventoryRoute,
+  AppManufacturingRoute: AppManufacturingRoute,
   AppOcrRoute: AppOcrRoute,
   AppOtherIncomeRoute: AppOtherIncomeRoute,
   AppPaymentsRoute: AppPaymentsRoute,

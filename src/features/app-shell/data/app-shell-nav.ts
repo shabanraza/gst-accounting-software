@@ -20,6 +20,7 @@ import {
   ListTreeIcon,
   PackageCheckIcon,
   PackageIcon,
+  FactoryIcon,
   PiggyBankIcon,
   Repeat2Icon,
   ReceiptIcon,
@@ -67,6 +68,7 @@ export type AppNavPath =
   | '/app/bank-reconciliation'
   | '/app/expenses'
   | '/app/other-income'
+  | '/app/manufacturing'
   | '/app/returns'
   | '/app/inventory'
   | '/app/imports'
@@ -271,6 +273,7 @@ export const appNav: Array<AppNavSection> = [
         },
       },
       { label: 'Stock', path: '/app/inventory', icon: LayersIcon },
+      { label: 'Manufacturing', path: '/app/manufacturing', icon: FactoryIcon },
       { label: 'Batch expiry', path: '/app/expiry', icon: CalendarClockIcon },
       { label: 'Godowns', path: '/app/masters/godowns', icon: WarehouseIcon },
     ],
