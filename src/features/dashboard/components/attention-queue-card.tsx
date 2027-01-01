@@ -11,7 +11,6 @@ import {
   ReceiptIndianRupeeIcon,
   ScanTextIcon,
 } from 'lucide-react'
-import type { CSSProperties } from 'react'
 
 import {
   Card,
@@ -27,26 +26,7 @@ import { cn } from '#/lib/utils.ts'
 import type {
   AttentionItem,
   AttentionItemKind,
-  AttentionTone,
 } from '#/features/dashboard/attention-queue.ts'
-
-const TONE_VAR: Record<AttentionTone, string> = {
-  'money-in': 'var(--money-in)',
-  'money-out': 'var(--money-out)',
-  gst: 'var(--gst)',
-  inventory: 'var(--inventory)',
-  banking: 'var(--banking)',
-  neutral: 'var(--muted-foreground)',
-}
-
-const TONE_TEXT: Record<AttentionTone, string> = {
-  'money-in': 'text-money-in',
-  'money-out': 'text-money-out',
-  gst: 'text-gst',
-  inventory: 'text-inventory',
-  banking: 'text-banking',
-  neutral: 'text-foreground',
-}
 
 const KIND_ICON: Record<AttentionItemKind, typeof ReceiptIndianRupeeIcon> = {
   'gst-due': ReceiptIndianRupeeIcon,
@@ -65,20 +45,17 @@ const rowClassName =
 function ToneIcon({
   kind,
   size = 'row',
-  tone,
 }: {
   kind?: AttentionItemKind
   size?: 'row' | 'hero'
-  tone: AttentionTone
 }) {
   const Icon = kind ? KIND_ICON[kind] : CircleCheckBigIcon
   return (
     <span
       className={cn(
-        'icon-duotone grid shrink-0 place-items-center rounded-full bg-[color-mix(in_oklch,var(--icon-tone)_16%,transparent)]',
+        'grid shrink-0 place-items-center rounded-full bg-muted text-muted-foreground',
         size === 'hero' ? 'size-12' : 'size-8',
       )}
-      style={{ '--icon-tone': TONE_VAR[tone] } as CSSProperties}
     >
       <Icon className={size === 'hero' ? 'size-6' : 'size-4'} />
     </span>
@@ -88,7 +65,7 @@ function ToneIcon({
 function RowBody({ item }: { item: AttentionItem }) {
   return (
     <>
-      <ToneIcon kind={item.kind} tone={item.tone} />
+      <ToneIcon kind={item.kind} />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="truncate text-sm font-medium">{item.title}</span>
         <span className="truncate text-xs text-muted-foreground">
@@ -97,10 +74,7 @@ function RowBody({ item }: { item: AttentionItem }) {
       </span>
       {item.amount ? (
         <span
-          className={cn(
-            'shrink-0 text-sm font-medium tabular-nums',
-            TONE_TEXT[item.tone],
-          )}
+          className="shrink-0 text-sm font-medium tabular-nums"
         >
           {formatInr(item.amount)}
         </span>
@@ -269,7 +243,7 @@ export function AttentionQueueCard({
           ))
         ) : items.length === 0 ? (
           <div className="flex flex-col items-center gap-3 border-t border-border/60 px-(--card-spacing) py-10 text-center">
-            <ToneIcon size="hero" tone="money-in" />
+            <ToneIcon size="hero" />
             <span className="text-base font-medium">
               Nothing needs your attention
             </span>
