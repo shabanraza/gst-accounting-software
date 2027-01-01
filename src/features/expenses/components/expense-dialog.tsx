@@ -78,6 +78,7 @@ const AUTOMATIC_LEDGERS = new Set([
   'cash_difference',
   'loan_interest',
   'loan_charges',
+  'manufacturing_cost',
 ])
 
 function useExpenseCategories() {

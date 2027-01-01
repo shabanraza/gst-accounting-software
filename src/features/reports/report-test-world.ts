@@ -548,6 +548,8 @@ export async function seedReportWorld() {
     items: repositories.items,
     sequences: repositories.sequences,
     financialYears: repositories.financialYears,
+    posting: repositories.posting,
+    ledgers: repositories.ledgers,
   }
   const { documentNumber } = await postManufacture(making, {
     companyId,

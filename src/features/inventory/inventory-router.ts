@@ -221,6 +221,11 @@ const manufactureInputSchema = z.object({
   itemId: z.string().uuid(),
   quantity: z.string().min(1).max(20),
   materials: stockJournalLinesSchema,
+  otherCost: z.string().max(20).optional(),
+  batchNo: z.string().trim().max(60).optional(),
+  expiryDate: z
+    .union([z.literal(''), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)])
+    .optional(),
 })
 
 const listByCompanyInputSchema = z.object({
@@ -807,6 +812,8 @@ export const createInventoryRouter = (
               items: tx.items,
               sequences: tx.sequences,
               financialYears: financialYearRepository,
+              posting: tx.posting,
+              ledgers: tx.ledgers ?? ledgerAccountRepository,
             },
             {
               ...input,
@@ -838,7 +845,12 @@ export const createInventoryRouter = (
             input.companyId,
           )
           await cancelManufacture(
-            { stock: tx.stock, items: tx.items },
+            {
+              stock: tx.stock,
+              items: tx.items,
+              posting: tx.posting,
+              ledgers: tx.ledgers ?? ledgerAccountRepository,
+            },
             {
               ...input,
               defaultGodownName: (

@@ -1,9 +1,14 @@
 import Decimal from 'decimal.js'
 
+import { ensureSystemLedger } from '#/features/accounting/chart-of-accounts.ts'
+import { postLedgerEntry } from '#/features/accounting/posting-engine.ts'
 import { nextDocumentNumber } from '#/features/documents/document-sequence-service.ts'
 import {
   allocateBatches,
+  assertBatchesUnsold,
   batchStock,
+  BatchStockError,
+  settleBatchExpiry,
 } from '#/features/inventory/batch-stock.ts'
 import { godownQuantity } from '#/features/inventory/godown-stock-service.ts'
 import {
@@ -12,6 +17,8 @@ import {
 } from '#/features/inventory/stock-movement-service.ts'
 import { DomainError } from '#/lib/domain-error.ts'
 
+import type { LedgerAccountRepository } from '#/features/accounting/chart-of-accounts.ts'
+import type { LedgerPostingRepository } from '#/features/accounting/posting-engine.ts'
 import type { FinancialYearRepository } from '#/features/companies/financial-year-service.ts'
 import type { DocumentSequenceRepository } from '#/features/documents/document-sequence-service.ts'
 import type {
@@ -34,6 +41,8 @@ export type ManufacturingDependencies = {
   items: ItemRepository
   sequences: DocumentSequenceRepository
   financialYears: FinancialYearRepository
+  posting: LedgerPostingRepository
+  ledgers: LedgerAccountRepository
 }
 
 export type MaterialInput = { itemId: string; quantity: string }
@@ -46,6 +55,11 @@ export type PostManufactureInput = {
   quantity: string
   /** Total used for the whole quantity made. */
   materials: Array<MaterialInput>
+  /** Labour, power and the like, added to the made item's cost. */
+  otherCost?: string
+  /** Needed when the made item is kept by batch. */
+  batchNo?: string
+  expiryDate?: string
   godownName?: string
 }
 
@@ -55,8 +69,11 @@ export type ManufactureEntry = {
   itemId: string
   quantity: string
   unit: string
-  /** What the materials cost, and so what the finished stock is worth. */
+  /** Materials and other costs: what the finished stock is worth. */
   cost: string
+  otherCost: string
+  batchNo: string
+  expiryDate: string
   materials: Array<MaterialInput & { unit: string; cost: string }>
   cancelled: boolean
 }
@@ -140,8 +157,49 @@ const sumValues = (movements: Array<StockMovementRecord>) =>
   movements.reduce((sum, row) => sum.plus(row.value), new Decimal(0))
 
 /**
+ * Moves other costs into stock, or back out when `amount` is negative. The
+ * payment itself is an expense, recorded on its own; this takes it out of
+ * expenses so it reaches profit only when the goods are sold.
+ */
+async function postOtherCost(
+  deps: Pick<ManufacturingDependencies, 'posting' | 'ledgers'>,
+  input: {
+    companyId: string
+    date: string
+    narration: string
+    amount: Decimal
+  },
+) {
+  if (input.amount.isZero()) return
+  const stockAccount = await ensureSystemLedger(
+    deps.ledgers,
+    input.companyId,
+    'stock_in_hand',
+  )
+  const applied = await ensureSystemLedger(
+    deps.ledgers,
+    input.companyId,
+    'manufacturing_cost',
+  )
+  const [debit, credit] = input.amount.gt(0)
+    ? [stockAccount, applied]
+    : [applied, stockAccount]
+  const amount = input.amount.abs().toFixed(2)
+  await postLedgerEntry(deps.posting, {
+    companyId: input.companyId,
+    entryDate: input.date,
+    narration: input.narration,
+    voucherType: 'journal',
+    lines: [
+      { ledgerAccountId: debit.id, debit: amount, credit: '0.00' },
+      { ledgerAccountId: credit.id, debit: '0.00', credit: amount },
+    ],
+  })
+}
+
+/**
  * Uses up raw materials and brings the finished item in at their total cost.
- * Both sides are stock, so nothing is posted to the ledger.
+ * Materials are stock already, so only other costs are posted to the ledger.
  */
 export async function postManufacture(
   deps: ManufacturingDependencies,
@@ -152,11 +210,29 @@ export async function postManufacture(
     throw new InvalidManufactureError('Add at least one raw material')
   }
   const finished = await stockedItem(deps.items, input.companyId, input.itemId)
-  if (finished.tracksBatch) {
+  const batchNo = finished.tracksBatch ? (input.batchNo?.trim() ?? '') : ''
+  let expiryDate = finished.tracksBatch ? (input.expiryDate ?? '') : ''
+  if (finished.tracksBatch && !batchNo) {
     throw new InvalidManufactureError(
-      `${finished.name} is kept by batch, which manufacturing does not support yet`,
+      `Enter a batch number for ${finished.name}`,
     )
   }
+  if (batchNo) {
+    // Making more of a batch keeps the date already on record.
+    const line = { itemId: finished.id, batchNo, expiryDate }
+    await settleBatchExpiry(deps.stock, input.companyId, [line])
+    expiryDate = line.expiryDate
+  }
+  if (expiryDate && expiryDate < input.date) {
+    throw new InvalidManufactureError(
+      'The expiry date is before the date of making',
+    )
+  }
+  const otherText = input.otherCost?.trim() || '0'
+  if (!/^\d{1,12}(\.\d{1,2})?$/.test(otherText)) {
+    throw new InvalidManufactureError('Enter the other costs as an amount')
+  }
+  const otherCost = new Decimal(otherText)
   const seen = new Set<string>()
   const materials: Array<{ item: ItemRecord; quantity: string }> = []
   for (const row of input.materials) {
@@ -176,6 +252,11 @@ export async function postManufacture(
   }
 
   if (input.godownName) {
+    // Locked first, so two entries cannot both pass the check.
+    await deps.stock.getBalances?.(
+      input.companyId,
+      materials.map(({ item }) => item.id),
+    )
     await assertInGodown(
       deps.stock,
       input.companyId,
@@ -231,13 +312,23 @@ export async function postManufacture(
     }
     if (!item.tracksBatch) return [line]
     // Counted in thousandths, so part quantities are shared out exactly.
-    return allocateBatches(batches, {
-      itemId: item.id,
-      itemName: item.name,
-      quantity: new Decimal(needed).times(1000).toString(),
-      unitFactor: '0.001',
-      onDate: input.date,
-    }).map((part) => ({
+    let parts: ReturnType<typeof allocateBatches>
+    try {
+      parts = allocateBatches(batches, {
+        itemId: item.id,
+        itemName: item.name,
+        quantity: new Decimal(needed).times(1000).toString(),
+        unitFactor: '0.001',
+        onDate: input.date,
+      })
+    } catch (error) {
+      if (!(error instanceof BatchStockError)) throw error
+      // The shortage would otherwise be quoted in thousandths.
+      throw new BatchStockError(
+        `${item.name}: the batches in date do not have ${needed}.`,
+      )
+    }
+    return parts.map((part) => ({
       ...line,
       batchNo: part.batchNo,
       expiryDate: part.expiryDate,
@@ -253,9 +344,17 @@ export async function postManufacture(
       movementType: 'adjustment' as const,
       quantity,
       unit: finished.baseUnit,
-      value: sumValues(used).toFixed(2),
+      value: sumValues(used).plus(otherCost).toFixed(2),
+      batchNo,
+      expiryDate,
     },
   ])
+  await postOtherCost(deps, {
+    companyId: input.companyId,
+    date: input.date,
+    narration: `Manufacturing ${documentNumber}: other costs`,
+    amount: otherCost,
+  })
   return toEntry([...used, ...made], false)
 }
 
@@ -282,6 +381,11 @@ function toEntry(
     quantity: made.quantity,
     unit: made.unit,
     cost: made.value,
+    otherCost: new Decimal(made.value)
+      .minus(sumValues(movements.filter((row) => row.direction === 'out')))
+      .toFixed(2),
+    batchNo: made.batchNo ?? '',
+    expiryDate: made.expiryDate ?? '',
     materials: [...materials.values()],
     cancelled,
   }
@@ -320,7 +424,10 @@ export async function listManufactures(
  * proportion they went in, so the total stock value does not move.
  */
 export async function cancelManufacture(
-  deps: Pick<ManufacturingDependencies, 'stock' | 'items'>,
+  deps: Pick<
+    ManufacturingDependencies,
+    'stock' | 'items' | 'posting' | 'ledgers'
+  >,
   input: {
     companyId: string
     documentNumber: string
@@ -368,6 +475,20 @@ export async function cancelManufacture(
       [{ itemId: made.itemId, name: madeName, quantity: made.quantity }],
     )
   }
+  if (made.batchNo) {
+    await assertBatchesUnsold(
+      deps.stock,
+      input.companyId,
+      [
+        {
+          itemId: made.itemId,
+          batchNo: made.batchNo,
+          quantity: made.quantity,
+        },
+      ],
+      new Map([[made.itemId, madeName]]),
+    )
+  }
   const [taken] = await recordStockMovements(deps.stock, deps.stock, [
     {
       ...base,
@@ -377,11 +498,20 @@ export async function cancelManufacture(
       quantity: made.quantity,
       unit: made.unit,
       godownName: made.godownName,
+      batchNo: made.batchNo,
+      expiryDate: made.expiryDate,
     },
   ])
 
+  // Other costs come back out of stock; the materials share the rest.
   const total = sumValues(used)
-  let left = new Decimal(taken.value)
+  const takenValue = new Decimal(taken.value)
+  const otherBack = Decimal.max(
+    0,
+    Decimal.min(takenValue, new Decimal(made.value).minus(total)),
+  )
+  const materialsValue = takenValue.minus(otherBack)
+  let left = materialsValue
   await recordStockMovements(
     deps.stock,
     deps.stock,
@@ -393,10 +523,7 @@ export async function cancelManufacture(
           : total.gt(0)
             ? Decimal.min(
                 left,
-                new Decimal(taken.value)
-                  .times(row.value)
-                  .div(total)
-                  .toDecimalPlaces(2),
+                materialsValue.times(row.value).div(total).toDecimalPlaces(2),
               )
             : new Decimal(0)
       left = left.minus(share)
@@ -413,4 +540,10 @@ export async function cancelManufacture(
       }
     }),
   )
+  await postOtherCost(deps, {
+    companyId: input.companyId,
+    date: made.occurredOn,
+    narration: `Manufacturing ${input.documentNumber} cancelled: other costs`,
+    amount: otherBack.negated(),
+  })
 }

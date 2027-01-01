@@ -96,7 +96,7 @@ export function ManufacturingPanel() {
                   <TableHead className="pl-4 sm:pl-2">Item made</TableHead>
                   <TableHead className="text-right">Quantity</TableHead>
                   <TableHead className="hidden text-right sm:table-cell">
-                    Material cost
+                    Cost
                   </TableHead>
                   <TableHead className="w-0 pr-4">
                     <span className="sr-only">Actions</span>
@@ -119,13 +119,17 @@ export function ManufacturingPanel() {
                         ) : null}
                       </span>
                       <span className="block truncate text-xs text-muted-foreground">
-                        {row.documentNumber} ·{' '}
+                        {row.documentNumber}
+                        {row.batchNo ? ` · Batch ${row.batchNo}` : ''} ·{' '}
                         {row.materials
                           .map(
                             (material) =>
                               `${material.quantity} ${material.unit} ${names.get(material.itemId) ?? ''}`,
                           )
                           .join(', ')}
+                        {Number(row.otherCost) > 0
+                          ? ` · Other costs ${formatInr(row.otherCost)}`
+                          : ''}
                       </span>
                     </TableCell>
                     <TableCell className="text-right tabular-nums">

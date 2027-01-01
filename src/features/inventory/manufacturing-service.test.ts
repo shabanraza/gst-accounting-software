@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'vitest'
 
+import { setupDefaultChartOfAccounts } from '#/features/accounting/chart-of-accounts.ts'
+import { InMemoryLedgerAccountRepository } from '#/features/accounting/ledger-account-store.ts'
+import { InMemoryLedgerPostingRepository } from '#/features/accounting/ledger-posting-store.ts'
 import { createFinancialYear } from '#/features/companies/financial-year-service.ts'
 import { InMemoryFinancialYearRepository } from '#/features/companies/financial-year-store.ts'
 import { InMemoryDocumentSequenceRepository } from '#/features/documents/document-sequence-store.ts'
@@ -8,6 +11,7 @@ import {
   InMemoryStockStore,
 } from '#/features/inventory/inventory-store.ts'
 import { createItem } from '#/features/inventory/item-service.ts'
+import { batchStock } from '#/features/inventory/batch-stock.ts'
 import { recordStockMovement } from '#/features/inventory/stock-movement-service.ts'
 import {
   cancelManufacture,
@@ -55,9 +59,17 @@ async function context() {
   const cloth = await add('Cloth', '10', '1000.00')
   const button = await add('Button', '100', '200.00')
   const shirt = await add('Shirt', '0', '0')
+  const ledgers = new InMemoryLedgerAccountRepository()
+  await setupDefaultChartOfAccounts(ledgers, {
+    companyId,
+    businessType: 'wholesale',
+  })
+  const posting = new InMemoryLedgerPostingRepository()
   const deps = {
     stock,
     items,
+    ledgers,
+    posting,
     financialYears,
     sequences: new InMemoryDocumentSequenceRepository(),
   }
@@ -237,12 +249,158 @@ describe('manufacturing', () => {
         quantity: '1',
         materials: [{ itemId: dye.id, quantity }],
       })
-    await expect(make('3')).rejects.toThrow('batches in date')
+    await expect(make('3')).rejects.toThrow(
+      'Dye: the batches in date do not have 3.',
+    )
     await make('2.5')
     const used = (await stock.listByCompanyId(companyId)).filter(
       (row) => row.referenceType === 'manufacture' && row.itemId === dye.id,
     )
     expect(used).toMatchObject([{ batchNo: 'NEW', quantity: '2.5' }])
     expect((await on(dye.id))[0]).toBe('2.5')
+  })
+
+  const book = async (deps: Awaited<ReturnType<typeof context>>['deps']) => {
+    const sums = await deps.posting.sumByAccount(companyId)
+    const accounts = await deps.ledgers.listByCompanyId(companyId)
+    return (key: string) => {
+      const row = sums.get(accounts.find((a) => a.systemKey === key)?.id ?? '')
+      return Number(row?.debit ?? 0) - Number(row?.credit ?? 0)
+    }
+  }
+
+  test('labour and other costs go into the stock value and the ledger', async () => {
+    const { deps, cloth, shirt, on } = await context()
+    const entry = await postManufacture(deps, {
+      companyId,
+      date: '2026-05-10',
+      itemId: shirt.id,
+      quantity: '4',
+      materials: [{ itemId: cloth.id, quantity: '6' }],
+      otherCost: '150',
+    })
+    expect(entry).toMatchObject({ cost: '750.00', otherCost: '150.00' })
+    expect(await on(shirt.id)).toEqual(['4', '750.00'])
+    let net = await book(deps)
+    expect(net('stock_in_hand')).toBe(150)
+    expect(net('manufacturing_cost')).toBe(-150)
+
+    await cancelManufacture(deps, {
+      companyId,
+      documentNumber: entry.documentNumber,
+    })
+    expect(await on(cloth.id)).toEqual(['10', '1000.00'])
+    net = await book(deps)
+    expect(net('stock_in_hand')).toBe(0)
+    expect(net('manufacturing_cost')).toBe(0)
+  })
+
+  test('refuses other costs that are not an amount', async () => {
+    const { deps, cloth, shirt } = await context()
+    await expect(
+      postManufacture(deps, {
+        companyId,
+        date: '2026-05-10',
+        itemId: shirt.id,
+        quantity: '1',
+        materials: [{ itemId: cloth.id, quantity: '1' }],
+        otherCost: '-5',
+      }),
+    ).rejects.toThrow('other costs')
+  })
+
+  test('an item kept by batch is made into a batch with its expiry', async () => {
+    const { deps, stock, cloth } = await context()
+    const sauce = await createItem(deps.items, {
+      companyId,
+      name: 'Sauce',
+      hsnCode: '2103',
+      gstRate: '12.00',
+      baseUnit: 'KG',
+      purchaseRate: '10.00',
+      saleRate: '20.00',
+      tracksInventory: true,
+      tracksBatch: true,
+    })
+    const make = (batch: { batchNo?: string; expiryDate?: string }) =>
+      postManufacture(deps, {
+        companyId,
+        date: '2026-05-10',
+        itemId: sauce.id,
+        quantity: '2',
+        materials: [{ itemId: cloth.id, quantity: '1' }],
+        ...batch,
+      })
+    await expect(make({})).rejects.toThrow('batch number')
+    await expect(
+      make({ batchNo: 'B1', expiryDate: '2026-05-01' }),
+    ).rejects.toThrow('expiry')
+    const entry = await make({ batchNo: 'B1', expiryDate: '2027-01-31' })
+    expect(entry).toMatchObject({ batchNo: 'B1', expiryDate: '2027-01-31' })
+    expect(await batchStock(stock, companyId, [sauce.id])).toMatchObject([
+      { batchNo: 'B1', quantity: '2', expiryDate: '2027-01-31' },
+    ])
+
+    await recordStockMovement(stock, stock, {
+      companyId,
+      itemId: sauce.id,
+      movementType: 'sale_out',
+      quantity: '1',
+      unit: 'KG',
+      referenceType: 'sales_invoice',
+      referenceId: 'sale-1',
+      occurredOn: '2026-05-11',
+      batchNo: 'B1',
+    })
+    await recordStockMovement(stock, stock, {
+      companyId,
+      itemId: sauce.id,
+      movementType: 'purchase_in',
+      quantity: '5',
+      unit: 'KG',
+      referenceType: 'purchase_bill',
+      referenceId: 'bill-9',
+      occurredOn: '2026-05-12',
+      value: '50.00',
+      batchNo: 'B2',
+    })
+    // Enough of the item, but not of the batch that was made.
+    await expect(
+      cancelManufacture(deps, {
+        companyId,
+        documentNumber: entry.documentNumber,
+      }),
+    ).rejects.toThrow('B1')
+  })
+
+  test('adding to a batch keeps its expiry date', async () => {
+    const { deps, stock, cloth } = await context()
+    const jam = await createItem(deps.items, {
+      companyId,
+      name: 'Jam',
+      hsnCode: '2007',
+      gstRate: '12.00',
+      baseUnit: 'KG',
+      purchaseRate: '10.00',
+      saleRate: '20.00',
+      tracksInventory: true,
+      tracksBatch: true,
+    })
+    const make = (expiryDate?: string) =>
+      postManufacture(deps, {
+        companyId,
+        date: '2026-05-10',
+        itemId: jam.id,
+        quantity: '1',
+        materials: [{ itemId: cloth.id, quantity: '1' }],
+        batchNo: 'J1',
+        expiryDate,
+      })
+    await make('2027-01-31')
+    await expect(make('2028-01-31')).rejects.toThrow('already recorded')
+    expect(await make()).toMatchObject({ expiryDate: '2027-01-31' })
+    expect(await batchStock(stock, companyId, [jam.id])).toMatchObject([
+      { batchNo: 'J1', quantity: '2', expiryDate: '2027-01-31' },
+    ])
   })
 })

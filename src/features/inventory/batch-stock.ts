@@ -58,9 +58,11 @@ export function batchBalances(
     balance.quantity = new Decimal(balance.quantity)
       .plus(movement.direction === 'in' ? quantity : quantity.neg())
       .toString()
+    // Goods made in-house bring their expiry with them, as bought ones do.
     const purchased =
       movement.movementType === undefined ||
-      movement.movementType === 'purchase_in'
+      movement.movementType === 'purchase_in' ||
+      movement.referenceType === 'manufacture'
     if (
       movement.direction === 'in' &&
       purchased &&
