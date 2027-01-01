@@ -4,6 +4,7 @@ import { DomainError } from '#/lib/domain-error.ts'
 import { salesSeriesOptions } from '#/features/app-shell/data/india-masters.ts'
 import { SERIES_MAX_LENGTH } from '#/features/sales/invoice-number.ts'
 
+import { saleValue } from '#/features/sales/sales-invoice-service.ts'
 import type { TaxMode } from '#/features/accounting/voucher-math.ts'
 import type {
   PaymentMode,
@@ -213,7 +214,8 @@ export async function createRecurringInvoice(
       ? Math.max(0, daysBetween(invoice.invoiceDate, invoice.dueDate))
       : 0,
     status: 'active',
-    totalAmount: invoice.totalAmount,
+    // Repeated bills carry no TCS, so the schedule shows the value without it.
+    totalAmount: saleValue(invoice),
     template: {
       series: seriesOf(invoice.invoiceNumber),
       customerStateCode: invoice.placeOfSupply,

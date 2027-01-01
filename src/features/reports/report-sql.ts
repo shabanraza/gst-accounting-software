@@ -12,6 +12,7 @@ import {
 import {
   CHARGES_LABEL,
   NO_CATEGORY_LABEL,
+  NO_SALESPERSON_LABEL,
 } from '#/features/reports/report-sources.ts'
 import { KIND_LABELS, reportSpec } from '#/features/reports/report-specs.ts'
 
@@ -83,6 +84,7 @@ function documents(companyId: string) {
     i.invoice_date as date, ${epochMs(sql`i.created_at`)} as "createdAt",
     i.invoice_number as number, i.customer_id::text as "partyId",
     p.name as "partyName", '' as category,
+    coalesce(nullif(i.salesperson, ''), ${NO_SALESPERSON_LABEL}::text) as salesperson,
     i.ledger_entry_id as "entryId", null::uuid as "otherEntryId",
     case i.payment_mode when 'cash' then 'cash' else '' end as mode,
     case i.payment_mode when 'cash' then ${KIND_LABELS.cash}::text else coalesce((
@@ -93,7 +95,7 @@ function documents(companyId: string) {
         where coalesce(pay.value ->> 'cancelled', 'false') <> 'true'
         group by 1
       ) modes), '') end as "paidBy",
-    i.total_amount::numeric - i.total_gst_amount::numeric as net,
+    i.total_amount::numeric - i.total_gst_amount::numeric - i.tcs_amount::numeric as net,
     i.total_gst_amount::numeric as gst, i.total_amount::numeric as total,
     i.total_amount::numeric as amount, i.outstanding_amount::numeric as balance,
     case i.payment_mode when 'cash' then i.total_amount::numeric else 0 end as "moneyIn",
@@ -102,7 +104,7 @@ function documents(companyId: string) {
       select sum(l.discount_amount::numeric) from sales_invoice_lines l
       where l.sales_invoice_id = i.id), 0) as discount,
     coalesce(c.cost, 0) as cost,
-    i.total_amount::numeric - i.total_gst_amount::numeric - coalesce(c.cost, 0) as profit
+    i.total_amount::numeric - i.total_gst_amount::numeric - i.tcs_amount::numeric - coalesce(c.cost, 0) as profit
   from sales_invoices i
   join parties p on p.id = i.customer_id and p.company_id = ${companyId}
   left join (
@@ -115,10 +117,10 @@ function documents(companyId: string) {
   union all
   select b.id::text, b.id::text, 'purchase', b.bill_date,
     ${epochMs(sql`b.created_at`)}, b.supplier_bill_number, b.supplier_id::text,
-    p.name, '', b.ledger_entry_id, null::uuid, '', '',
-    b.total_amount::numeric - case when b.reverse_charge then 0 else b.total_gst_amount::numeric end,
+    p.name, '', '', b.ledger_entry_id, null::uuid, '', '',
+    b.total_amount::numeric + b.tds_amount::numeric - case when b.reverse_charge then 0 else b.total_gst_amount::numeric end,
     case when b.reverse_charge then 0 else b.total_gst_amount::numeric end,
-    b.total_amount::numeric, b.total_amount::numeric,
+    b.total_amount::numeric + b.tds_amount::numeric, b.total_amount::numeric + b.tds_amount::numeric,
     b.outstanding_amount::numeric, 0, 0,
     b.bill_discount::numeric + coalesce((
       select sum(l.discount_amount::numeric) from purchase_bill_lines l
@@ -131,7 +133,9 @@ function documents(companyId: string) {
   select n.id::text, n.reference_document_id,
     case n.note_type when 'credit' then 'sale_return' else 'purchase_return' end,
     n.note_date, ${epochMs(sql`n.created_at`)}, n.note_number,
-    n.party_id::text, p.name, '', n.ledger_entry_id, null::uuid, '', '',
+    n.party_id::text, p.name, '',
+    case n.note_type when 'credit' then coalesce(nullif(s.salesperson, ''), ${NO_SALESPERSON_LABEL}::text) else '' end,
+    n.ledger_entry_id, null::uuid, '', '',
     -n.taxable_amount::numeric, n.taxable_amount::numeric - n.total_amount::numeric,
     -n.total_amount::numeric, n.total_amount::numeric, 0, 0, 0, 0,
     case n.note_type when 'credit' then -coalesce(m.cost, 0) else 0 end,
@@ -139,11 +143,13 @@ function documents(companyId: string) {
   from credit_debit_notes n
   join parties p on p.id = n.party_id and p.company_id = ${companyId}
   left join (${returnMatches(companyId)}) m on m.note_id = n.id
+  left join sales_invoices s on s.id::text = n.reference_document_id::text
+    and s.company_id = ${companyId}
   where n.company_id = ${companyId}
   union all
   select v.id::text, v.id::text, v.kind, v.voucher_date,
     ${epochMs(sql`v.created_at`)}, v.voucher_number, v.party_id::text, p.name,
-    '', v.ledger_entry_id, v.cheque_ledger_entry_id, v.mode, ${modeLabel(sql`v.mode`)}, 0, 0, 0,
+    '', '', v.ledger_entry_id, v.cheque_ledger_entry_id, v.mode, ${modeLabel(sql`v.mode`)}, 0, 0, 0,
     v.amount::numeric, 0,
     case v.kind when 'receipt' then v.amount::numeric else 0 end,
     case v.kind when 'receipt' then 0 else v.amount::numeric end, 0, 0, 0
@@ -153,7 +159,7 @@ function documents(companyId: string) {
   union all
   select e.id::text, e.id::text, 'expense', e.expense_date,
     ${epochMs(sql`e.created_at`)}, coalesce(nullif(e.expense_number, ''), e.bill_number),
-    null, coalesce(nullif(e.narration, ''), e.supplier_name), a.name,
+    null, coalesce(nullif(e.narration, ''), e.supplier_name), a.name, '',
     e.ledger_entry_id, null::uuid, paid.mode, ${modeLabel(sql`paid.mode`)},
     coalesce(e.taxable_amount, e.amount)::numeric, e.gst_amount::numeric,
     e.amount::numeric, e.amount::numeric, 0, 0, e.amount::numeric, 0, 0, 0
@@ -170,7 +176,7 @@ function documents(companyId: string) {
   select t.id::text, t.id::text,
     case when t.kind like 'loan%' then 'loan' else t.kind end, t.entry_date,
     ${epochMs(sql`t.created_at`)}, t.entry_number, null,
-    f.name || ' to ' || d.name, '', t.ledger_entry_id, null::uuid, '', '', 0, 0, 0,
+    f.name || ' to ' || d.name, '', '', t.ledger_entry_id, null::uuid, '', '', 0, 0, 0,
     t.amount::numeric, 0,
     case when d.is_money and not f.is_money then t.amount::numeric else 0 end,
     case when f.is_money and not d.is_money then t.amount::numeric else 0 end,
@@ -261,14 +267,14 @@ function lines(companyId: string) {
     where b.company_id = ${companyId} and b.status <> 'cancelled'
     union all
     select i.id::text, 'charge', 'sale', i.invoice_date, i.customer_id, null::uuid,
-      0, 0, i.total_amount::numeric - i.total_gst_amount::numeric - t.taxable, 0, 0
+      0, 0, i.total_amount::numeric - i.total_gst_amount::numeric - i.tcs_amount::numeric - t.taxable, 0, 0
     from sales_invoices i
     cross join lateral (
       select coalesce(sum(taxable_amount::numeric), 0) as taxable
       from sales_invoice_lines where sales_invoice_id = i.id
     ) t
     where i.company_id = ${companyId} and i.status <> 'cancelled'
-      and i.total_amount::numeric - i.total_gst_amount::numeric <> t.taxable
+      and i.total_amount::numeric - i.total_gst_amount::numeric - i.tcs_amount::numeric <> t.taxable
     union all
     select r.note_id::text || ':' || r.line_id::text, 'line',
       case n.note_type when 'credit' then 'sale_return' else 'purchase_return' end,

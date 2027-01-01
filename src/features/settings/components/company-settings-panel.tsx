@@ -48,6 +48,7 @@ const groups: Array<{
       { key: 'roundOffTotals', label: 'Round off bills to the nearest rupee' },
       { key: 'showLastPrices', label: 'Show last prices of an item' },
       { key: 'showProfit', label: 'Show profit on the sales form' },
+      { key: 'useTdsTcs', label: 'TDS and TCS on bills' },
     ],
   },
   {

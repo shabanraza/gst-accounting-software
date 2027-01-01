@@ -81,6 +81,14 @@ export function buildInvoicePrintDocument(input: {
     taxableAmount: invoice.taxableAmount,
     totalGstAmount: invoice.totalGstAmount,
     totalAmount: invoice.totalAmount,
+    withholding:
+      Number(invoice.tcsAmount ?? 0) > 0
+        ? {
+            label: `TCS @ ${invoice.tcsRate}%`,
+            amount: invoice.tcsAmount ?? '0.00',
+            less: false,
+          }
+        : undefined,
     outstandingAmount: invoice.outstandingAmount,
     upiUri: upiUri ?? undefined,
   })

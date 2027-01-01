@@ -29,6 +29,8 @@ export type CompanySettings = {
   showProfit: boolean
   useDueDates: boolean
   roundOffTotals: boolean
+  /** TDS on purchases and TCS on sales can be added to bills. */
+  useTdsTcs: boolean
   /** Credit days a new party starts with. */
   defaultPaymentTermsDays: number
   prefixes: Record<NumberedDocument, string>
@@ -40,6 +42,7 @@ export const defaultCompanySettings: CompanySettings = {
   showProfit: false,
   useDueDates: true,
   roundOffTotals: false,
+  useTdsTcs: false,
   defaultPaymentTermsDays: 30,
   prefixes: defaultPrefixes,
 }
@@ -70,6 +73,7 @@ export const companySettingsPatchSchema = z
     showProfit: z.boolean(),
     useDueDates: z.boolean(),
     roundOffTotals: z.boolean(),
+    useTdsTcs: z.boolean(),
     defaultPaymentTermsDays: z.number().int().min(0).max(365),
     prefixes: z
       .object({
@@ -104,6 +108,7 @@ export function readCompanySettings(stored: unknown): CompanySettings {
     useDueDates: pick('useDueDates') ?? defaultCompanySettings.useDueDates,
     roundOffTotals:
       pick('roundOffTotals') ?? defaultCompanySettings.roundOffTotals,
+    useTdsTcs: pick('useTdsTcs') ?? defaultCompanySettings.useTdsTcs,
     defaultPaymentTermsDays:
       pick('defaultPaymentTermsDays') ??
       defaultCompanySettings.defaultPaymentTermsDays,

@@ -66,6 +66,7 @@ type BuildVoucherInput = {
   taxableAmount: string
   totalGstAmount: string
   totalAmount: string
+  withholding?: VoucherPrintDocument['withholding']
   outstandingAmount: string
   upiUri?: string
 }
@@ -188,6 +189,7 @@ export function buildVoucherPrintDocument(
     totalIgst,
     totalGstAmount: input.totalGstAmount,
     totalAmount: input.totalAmount,
+    withholding: input.withholding,
     amountInWords: amountInWords(input.totalAmount),
     outstandingAmount: input.outstandingAmount,
     upiUri: input.upiUri,

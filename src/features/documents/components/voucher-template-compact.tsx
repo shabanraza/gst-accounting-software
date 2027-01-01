@@ -59,6 +59,12 @@ export function CompactVoucher({
       'Round Off',
       Number(document.roundOff) !== 0 ? formatInr(document.roundOff) : '',
     ],
+    [
+      document.withholding?.label ?? 'TDS / TCS',
+      document.withholding
+        ? `${document.withholding.less ? '-' : ''}${formatInr(document.withholding.amount)}`
+        : '',
+    ],
   ]
 
   return (

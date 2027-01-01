@@ -390,6 +390,15 @@ export function ClassicVoucher({
                       </td>
                     </tr>
                   ) : null}
+                  {document.withholding ? (
+                    <tr>
+                      <td className="py-0.5">{document.withholding.label}</td>
+                      <td className="py-0.5 text-right tabular-nums">
+                        {document.withholding.less ? '-' : ''}
+                        {formatInr(document.withholding.amount)}
+                      </td>
+                    </tr>
+                  ) : null}
                   <tr className="border-t border-black font-bold">
                     <td className="pt-1">Grand Total</td>
                     <td className="pt-1 text-right tabular-nums">

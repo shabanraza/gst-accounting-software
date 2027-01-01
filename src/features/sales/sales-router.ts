@@ -13,12 +13,21 @@ import { activeSalePayments } from '#/features/sales/sale-payments.ts'
 import type { LedgerAccountRepository } from '#/features/accounting/chart-of-accounts.ts'
 import type { FinancialYearRepository } from '#/features/companies/financial-year-service.ts'
 
+import {
+  assertDraftUnused,
+  consumeDraft,
+} from '#/features/drafts/consume-draft.ts'
+import {
+  assertWithholdingAllowed,
+  withholdingAccountId,
+} from '#/features/tax-withholding/withholding-ledger.ts'
 import { recordDocumentEvent } from '#/features/audit/audit-service.ts'
 import { recordSalesSummary } from '#/features/dashboard/dashboard-summary-service.ts'
 import {
   assertInvoiceEditable,
   cancelSalesInvoice,
   postSalesInvoice,
+  saleValue,
 } from '#/features/sales/sales-invoice-service.ts'
 import {
   InvalidInvoiceNumberError,
@@ -124,6 +133,10 @@ const postSalesInvoiceInputSchema = z.object({
   packing: amountSchema,
   roundOff: amountSchema,
   billDiscount: amountSchema,
+  tcsRate: z.string().max(10).optional(),
+  salesperson: z.string().max(80).optional(),
+  /** The draft this sale was finished from, deleted with the posting. */
+  draftId: z.string().uuid().optional(),
   godownName: z.string().nullable().optional(),
   dueDate: z.string().optional(),
   poReference: z.string().optional(),
@@ -357,6 +370,12 @@ export async function postSalesInvoiceWithEffects(
   const posted = await postSalesInvoice(tx, {
     ...input,
     invoiceNumber,
+    tcsAccountId: await withholdingAccountId(
+      tx.ledgers,
+      input.companyId,
+      'tcs_payable',
+      input.tcsRate,
+    ),
   })
   if (input.payments?.length && !receipts) {
     throw new Error('Receipt dependencies are needed to take a payment')
@@ -371,7 +390,7 @@ export async function postSalesInvoiceWithEffects(
   await recordSalesSummary(tx.dashboard, {
     companyId: invoice.companyId,
     summaryDate: invoice.invoiceDate,
-    salesAmount: invoice.totalAmount,
+    salesAmount: saleValue(invoice),
     receivableAmount: invoice.outstandingAmount,
     stockOutQuantity,
   })
@@ -481,6 +500,12 @@ export const createSalesRouter = (
           input,
         ),
       ),
+    listSalespersons: capabilityProcedure('view')
+      .input(z.object({ companyId: z.string().uuid() }))
+      .query(
+        async ({ input }) =>
+          (await invoices.listSalespersons?.(input.companyId)) ?? [],
+      ),
     listSeries: capabilityProcedure('view')
       .input(z.object({ companyId: z.string().uuid() }))
       .query(({ input }) =>
@@ -497,16 +522,26 @@ export const createSalesRouter = (
           // Editing is cancel and reissue, in one transaction, so a failure
           // leaves the original invoice as it was.
           let payments = input.payments
+          await assertDraftUnused(tx, input.companyId, input.draftId)
+          const found = input.replacesInvoiceId
+            ? await tx.invoices.findById(input.replacesInvoiceId)
+            : null
+          const replaced = found?.companyId === input.companyId ? found : null
+          // A form that leaves these out keeps what the invoice had.
+          const tcsRate = input.tcsRate ?? replaced?.tcsRate
+          const salesperson = input.salesperson ?? replaced?.salesperson
+          await assertWithholdingAllowed(
+            tx.settings,
+            input.companyId,
+            tcsRate,
+            replaced?.tcsRate,
+          )
           if (input.replacesInvoiceId) {
             // A form that knows nothing of payments must not lose the money.
             if (!payments && input.paymentMode === 'credit') {
-              const replaced = await tx.invoices.findById(
-                input.replacesInvoiceId,
-              )
-              const kept =
-                replaced?.companyId === input.companyId
-                  ? activeSalePayments(replaced.payments)
-                  : []
+              const kept = replaced
+                ? activeSalePayments(replaced.payments)
+                : []
               if (kept.length > 0) {
                 payments = kept.map((payment) => ({
                   mode: payment.mode,
@@ -532,12 +567,14 @@ export const createSalesRouter = (
               ctx.userId,
             )
           }
-          return postSalesInvoiceWithEffects(
+          const invoice = await postSalesInvoiceWithEffects(
             tx,
-            { ...input, payments },
+            { ...input, payments, tcsRate, salesperson },
             ctx.userId,
             receipts,
           )
+          await consumeDraft(tx, input.companyId, input.draftId, 'sales')
+          return invoice
         }),
       ),
     cancelInvoice: capabilityProcedure('post_sales')

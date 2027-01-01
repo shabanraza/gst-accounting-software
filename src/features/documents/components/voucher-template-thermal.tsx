@@ -190,6 +190,12 @@ export function ThermalVoucher({
         {Number(document.roundOff) !== 0 ? (
           <Row label="Round Off" value={formatInr(document.roundOff)} />
         ) : null}
+        {document.withholding ? (
+          <Row
+            label={document.withholding.label}
+            value={`${document.withholding.less ? '-' : ''}${formatInr(document.withholding.amount)}`}
+          />
+        ) : null}
         <div className="mt-0.5 border-t border-black pt-0.5 text-xs">
           <Row
             label="Grand Total"

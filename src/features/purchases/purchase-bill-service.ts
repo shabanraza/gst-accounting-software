@@ -14,6 +14,10 @@ import type {
   ItemUnitRepository,
 } from '#/features/inventory/item-unit-service.ts'
 import Decimal from 'decimal.js'
+import {
+  InvalidWithholdingError,
+  computeWithholding,
+} from '#/features/tax-withholding/withholding.ts'
 
 import { postLedgerEntry } from '#/features/accounting/posting-engine.ts'
 import {
@@ -90,6 +94,10 @@ export type PostPurchaseBillInput = {
    * GST. Otherwise it comes off the total, after GST.
    */
   billDiscountBeforeGst?: boolean
+  /** TDS percent typed by the user, held back on the value before GST. */
+  tdsRate?: string
+  /** "TDS Payable" ledger; required with a rate. */
+  tdsAccountId?: string
   godownName?: string | null
   poReference?: string
   transportMode?: string
@@ -140,7 +148,10 @@ export type PurchaseBillRecord = {
   challanRef: string
   taxableAmount: string
   totalGstAmount: string
+  /** What the supplier is owed: the bill less TDS. */
   totalAmount: string
+  tdsRate?: string
+  tdsAmount?: string
   outstandingAmount: string
   ledgerEntryId: string
   lines: Array<PurchaseBillLineRecord>
@@ -213,6 +224,14 @@ export class DuplicateSupplierBillError extends DomainError {
     )
     this.name = 'DuplicateSupplierBillError'
   }
+}
+
+/** What was bought: the amount owed plus the TDS held back from it. */
+export function purchaseValue(bill: {
+  totalAmount: string
+  tdsAmount?: string
+}) {
+  return new Decimal(bill.totalAmount).plus(bill.tdsAmount || 0).toFixed(2)
 }
 
 Decimal.set({ precision: 20, rounding: Decimal.ROUND_HALF_UP })
@@ -370,9 +389,17 @@ export async function postPurchaseBill(
   const billDiscount = money(beforeGst ? '0' : (input.billDiscount ?? '0'))
   const sundryNet = freight.plus(packing).plus(roundOff).minus(billDiscount)
   // Under reverse charge the supplier's bill carries no GST.
-  const totalAmount = taxableTotal
+  const billAmount = taxableTotal
     .plus(reverseCharge ? 0 : gstTotal)
     .plus(sundryNet)
+  const tds = computeWithholding(taxableTotal.plus(sundryNet), input.tdsRate)
+  if (money(tds.amount).gt(0) && !input.tdsAccountId) {
+    throw new InvalidWithholdingError('The TDS Payable ledger is missing.')
+  }
+  if (money(tds.amount).gt(billAmount)) {
+    throw new InvalidWithholdingError('TDS is more than the bill.')
+  }
+  const totalAmount = billAmount.minus(tds.amount)
   const billId = crypto.randomUUID()
 
   assertTaxInvoiceCompanyAddress({
@@ -388,7 +415,7 @@ export async function postPurchaseBill(
     partyName: supplier.name,
     partyGstin: supplier.gstin,
     billingAddress: partySnapshot.partyBillingAddressSnapshot,
-    invoiceTotal: formatMoney(totalAmount),
+    invoiceTotal: formatMoney(billAmount),
   })
 
   const inventoryDebit = taxableTotal.plus(sundryNet)
@@ -437,6 +464,15 @@ export async function postPurchaseBill(
       debit: '0.00',
       credit: formatMoney(totalAmount),
     },
+    ...(money(tds.amount).gt(0) && input.tdsAccountId
+      ? [
+          {
+            ledgerAccountId: input.tdsAccountId,
+            debit: '0.00',
+            credit: tds.amount,
+          },
+        ]
+      : []),
     ...(reverseCharge && input.reverseChargeAccountId
       ? [
           {
@@ -518,6 +554,8 @@ export async function postPurchaseBill(
     taxableAmount: formatMoney(taxableTotal),
     totalGstAmount: formatMoney(gstTotal),
     totalAmount: formatMoney(totalAmount),
+    tdsRate: tds.rate,
+    tdsAmount: tds.amount,
     outstandingAmount: formatMoney(totalAmount),
     ledgerEntryId: ledgerEntry.id,
     lines,

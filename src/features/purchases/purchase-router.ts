@@ -14,7 +14,18 @@ import {
 } from '#/features/payments/bill-payments.ts'
 import { recordDocumentEvent } from '#/features/audit/audit-service.ts'
 import { recordPurchaseSummary } from '#/features/dashboard/dashboard-summary-service.ts'
-import { postPurchaseBill } from '#/features/purchases/purchase-bill-service.ts'
+import {
+  postPurchaseBill,
+  purchaseValue,
+} from '#/features/purchases/purchase-bill-service.ts'
+import {
+  assertDraftUnused,
+  consumeDraft,
+} from '#/features/drafts/consume-draft.ts'
+import {
+  assertWithholdingAllowed,
+  withholdingAccountId,
+} from '#/features/tax-withholding/withholding-ledger.ts'
 import {
   BillNotCancellableError,
   cancelPurchaseBill,
@@ -81,6 +92,9 @@ const postPurchaseBillInputSchema = z.object({
   roundOff: amountSchema,
   billDiscount: amountSchema,
   billDiscountBeforeGst: z.boolean().optional(),
+  tdsRate: z.string().max(10).optional(),
+  /** The draft this bill was finished from, deleted with the posting. */
+  draftId: z.string().uuid().optional(),
   /** Money paid to the supplier as the bill is saved. */
   payments: z.array(billPaymentSchema).max(10).optional(),
   godownName: z.string().nullable().optional(),
@@ -142,7 +156,7 @@ async function postBillWithEffects(
   await recordPurchaseSummary(tx.dashboard, {
     companyId: bill.companyId,
     summaryDate: bill.billDate,
-    purchaseAmount: bill.totalAmount,
+    purchaseAmount: purchaseValue(bill),
     payableAmount: bill.outstandingAmount,
     stockInQuantity: bill.lines
       .reduce((sum, line) => sum + Number(suppliedQuantity(line)), 0)
@@ -259,7 +273,34 @@ export const createPurchasesRouter = (
 
         const posting = { ...input, reverseChargeAccountId }
         const postAndPay = async (tx: PostingRepositories) => {
-          const bill = await postBillWithEffects(tx, posting, ctx.userId)
+          await assertDraftUnused(tx, input.companyId, input.draftId)
+          const found = input.replacesBillId
+            ? await tx.bills.findById(input.replacesBillId)
+            : null
+          const replaced = found?.companyId === input.companyId ? found : null
+          // A form that leaves the rate out keeps what the bill had.
+          const tdsRate = input.tdsRate ?? replaced?.tdsRate
+          await assertWithholdingAllowed(
+            tx.settings,
+            input.companyId,
+            tdsRate,
+            replaced?.tdsRate,
+          )
+          const bill = await postBillWithEffects(
+            tx,
+            {
+              ...posting,
+              tdsRate,
+              tdsAccountId: await withholdingAccountId(
+                tx.ledgers,
+                input.companyId,
+                'tds_payable',
+                tdsRate,
+              ),
+            },
+            ctx.userId,
+          )
+          await consumeDraft(tx, input.companyId, input.draftId, 'purchase')
           if (!input.payments?.length) return bill
           if (!financialYears) {
             throw new TRPCError({

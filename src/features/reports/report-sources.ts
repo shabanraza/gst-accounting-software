@@ -4,6 +4,7 @@ import { isCashOrBankLedger } from '#/features/accounting/chart-of-accounts.ts'
 import { needsRestock } from '#/features/inventory/low-stock.ts'
 import { runReportInMemory } from '#/features/reports/report-engine.ts'
 import { KIND_LABELS } from '#/features/reports/report-specs.ts'
+import { purchaseValue } from '#/features/purchases/purchase-bill-service.ts'
 import { activeSalePayments } from '#/features/sales/sale-payments.ts'
 
 import type { LedgerAccountRepository } from '#/features/accounting/chart-of-accounts.ts'
@@ -54,6 +55,7 @@ export type ReportRepositories = {
 
 export const CHARGES_LABEL = 'Charges and bill discount'
 export const NO_CATEGORY_LABEL = 'No category'
+export const NO_SALESPERSON_LABEL = 'No salesperson'
 
 type Money = Decimal.Value | null | undefined
 
@@ -247,6 +249,9 @@ class SourceRows {
       trade.movements.filter((row) => row.referenceType === 'sales_invoice'),
       (row) => row.referenceId,
     )
+    const salespersonByInvoice = new Map(
+      trade.allInvoices.map((row) => [row.id, row.salesperson]),
+    )
     const rows: Array<ReportRow> = []
     const add = (
       row: ReportRow & { id: string; kind: string },
@@ -268,6 +273,7 @@ class SourceRows {
         partyId: null,
         partyName: '',
         category: '',
+        salesperson: '',
         // How the money itself moved; a credit sale's receipts carry theirs.
         mode: '',
         paidBy: KIND_LABELS[row.mode ?? ''] ?? '',
@@ -291,7 +297,9 @@ class SourceRows {
     }
 
     for (const invoice of trade.invoices) {
-      const net = dec(invoice.totalAmount).minus(invoice.totalGstAmount)
+      const net = dec(invoice.totalAmount)
+        .minus(invoice.totalGstAmount)
+        .minus(invoice.tcsAmount || 0)
       const cost = sum(saleCost.get(invoice.id) ?? [], (row) => row.value)
       add(
         {
@@ -302,6 +310,7 @@ class SourceRows {
           number: invoice.invoiceNumber,
           partyId: invoice.customerId,
           partyName: trade.partyName(invoice.customerId),
+          salesperson: invoice.salesperson || NO_SALESPERSON_LABEL,
           entryId: invoice.ledgerEntryId,
           ...(invoice.paymentMode === 'cash'
             ? { mode: 'cash' }
@@ -345,10 +354,10 @@ class SourceRows {
           entryId: bill.ledgerEntryId,
         },
         {
-          net: dec(bill.totalAmount).minus(gst),
+          net: dec(purchaseValue(bill)).minus(gst),
           gst,
-          total: bill.totalAmount,
-          amount: bill.totalAmount,
+          total: purchaseValue(bill),
+          amount: purchaseValue(bill),
           balance: bill.outstandingAmount,
           discount: sum(bill.lines, (line) => line.discountAmount).plus(
             dec(bill.billDiscount),
@@ -374,6 +383,10 @@ class SourceRows {
           number: note.noteNumber,
           partyId: note.partyId,
           partyName: trade.partyName(note.partyId),
+          salesperson: isSale
+            ? salespersonByInvoice.get(note.referenceDocumentId ?? '') ||
+              NO_SALESPERSON_LABEL
+            : '',
           entryId: note.ledgerEntryId,
         },
         {
@@ -546,7 +559,9 @@ class SourceRows {
         id: invoice.id,
         date: invoice.invoiceDate,
         partyId: invoice.customerId,
-        net: dec(invoice.totalAmount).minus(invoice.totalGstAmount),
+        net: dec(invoice.totalAmount)
+          .minus(invoice.totalGstAmount)
+          .minus(invoice.tcsAmount || 0),
         lines: invoice.lines,
       })
     }
@@ -555,7 +570,7 @@ class SourceRows {
         id: bill.id,
         date: bill.billDate,
         partyId: bill.supplierId,
-        net: dec(bill.totalAmount).minus(
+        net: dec(purchaseValue(bill)).minus(
           bill.reverseCharge ? 0 : bill.totalGstAmount,
         ),
         lines: bill.lines,

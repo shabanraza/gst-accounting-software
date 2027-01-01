@@ -9,6 +9,7 @@ const searchSchema = z.object({
   edit: z.string().uuid().optional().catch(undefined),
   copy: z.string().uuid().optional().catch(undefined),
   party: z.string().uuid().optional().catch(undefined),
+  draft: z.string().uuid().optional().catch(undefined),
   supplierBillNumber: z.string().optional(),
   billDate: z.string().optional(),
   taxableAmount: z.string().optional(),
@@ -36,10 +37,11 @@ function NewPurchaseVoucherRoute() {
   return (
     <VoucherEntryPage
       copyId={search.copy}
+      draftId={search.draft}
       editBillId={search.edit}
       gstr2bPrefill={gstr2bPrefill}
       initialPartyId={search.party}
-      key={search.edit ?? search.copy ?? 'new'}
+      key={search.edit ?? search.copy ?? search.draft ?? 'new'}
       mode="purchase"
       sourceGrnId={search.fromGrn}
     />
