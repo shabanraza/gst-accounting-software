@@ -5,6 +5,7 @@ import {
   convertLineRates,
   convertRate,
   secondUnitFactor,
+  trustedUnitFactors,
   unitFactorFor,
 } from '#/features/inventory/unit-conversion.ts'
 
@@ -70,5 +71,26 @@ describe('second unit', () => {
       convertLineRates([line], [{ ...line, itemId: 'j', unitFactor: '12' }])[0]
         .rate,
     ).toBe('10.00')
+  })
+})
+
+describe('unit factors sent with a bill', () => {
+  const items = new Map([['i', item]])
+  const line = { itemId: 'i', unit: 'BOX', quantity: '1' }
+
+  test('a new bill counts with the item conversion, whatever was sent', () => {
+    const sent = [
+      { ...line, unitFactor: '5' },
+      { ...line, unit: 'CRATE', unitFactor: '5' },
+      { ...line, unit: 'PCS', unitFactor: '5' },
+    ]
+    expect(
+      trustedUnitFactors(sent, items, []).map((l) => l.unitFactor),
+    ).toEqual(['12', '1', '1'])
+  })
+
+  test('an edit keeps the conversion the bill was saved with', () => {
+    const saved = [{ ...line, unitFactor: '10' }]
+    expect(trustedUnitFactors(saved, items, saved)[0].unitFactor).toBe('10')
   })
 })

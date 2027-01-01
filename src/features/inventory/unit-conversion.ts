@@ -105,3 +105,30 @@ export function convertLineRates<TLine extends RatedLine>(
       : line
   })
 }
+
+/**
+ * The conversion each line is counted with. The client's figure is only taken
+ * where the bill being edited was already saved with it.
+ */
+export function trustedUnitFactors<
+  TLine extends { itemId: string; unit: string; unitFactor?: string },
+>(
+  lines: Array<TLine>,
+  itemOf: ReadonlyMap<string, UnitItem>,
+  saved: ReadonlyArray<{ itemId: string; unit: string; unitFactor?: string }>,
+): Array<TLine> {
+  return lines.map((line) => {
+    const kept = saved.some(
+      (old) =>
+        old.itemId === line.itemId &&
+        old.unit === line.unit &&
+        (old.unitFactor || '1') === (line.unitFactor || '1'),
+    )
+    return kept
+      ? line
+      : {
+          ...line,
+          unitFactor: unitFactorFor(itemOf.get(line.itemId), line.unit),
+        }
+  })
+}

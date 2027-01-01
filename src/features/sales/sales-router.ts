@@ -1,3 +1,4 @@
+import { withItemUnitFactors } from '#/features/inventory/line-unit-trust.ts'
 import { baseQuantity } from '#/features/inventory/unit-conversion.ts'
 import { z } from 'zod'
 import {
@@ -577,7 +578,17 @@ export const createSalesRouter = (
           }
           const invoice = await postSalesInvoiceWithEffects(
             tx,
-            { ...input, payments, tcsRate, salesperson },
+            {
+              ...input,
+              lines: await withItemUnitFactors(
+                tx.items,
+                input.lines,
+                replaced?.lines,
+              ),
+              payments,
+              tcsRate,
+              salesperson,
+            },
             ctx.userId,
             receipts,
           )

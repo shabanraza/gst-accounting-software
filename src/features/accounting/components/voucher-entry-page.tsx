@@ -1019,6 +1019,8 @@ function VoucherEntryForm({
     draftId: canDraft ? draftId : undefined,
     fields: {
       series: [chosenSeries, setSeries],
+      addingSeries: [addingSeries, setAddingSeries],
+      seriesDraft: [seriesDraft, setSeriesDraft],
       customInvoiceNumber: [customInvoiceNumber, setCustomInvoiceNumber],
       voucherDate: [voucherDate, setVoucherDate],
       region: [region, setRegion],
@@ -1696,7 +1698,7 @@ function VoucherEntryForm({
       await refreshVouchers()
     } catch (error) {
       // The stock on screen may be what made the save fail.
-      void stockQuery.refetch()
+      if (isSales) void stockQuery.refetch()
       reportSaveError(error, 'Could not save the bill')
     }
   }
@@ -2036,6 +2038,9 @@ function VoucherEntryForm({
               reverseCharge={billIsReverseCharge}
               showsGst={showsGst}
               totalQuantity={formatTotalQuantity(lines)}
+              itemBaseUnit={(id) =>
+                items.find((item) => item.id === id)?.baseUnit
+              }
               showsLastPrices={settings.showLastPrices}
               stock={stock}
               taxMode={taxMode}
@@ -2284,6 +2289,12 @@ function VoucherEntryForm({
                         }
                         type="file"
                       />
+                      {/* The box comes back empty after the section closes. */}
+                      {billFile.file ? (
+                        <p className="truncate text-xs">
+                          Attached: {billFile.file.name}
+                        </p>
+                      ) : null}
                     </div>
                   </section>
                 </CollapsibleContent>

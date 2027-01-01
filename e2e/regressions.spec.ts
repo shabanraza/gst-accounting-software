@@ -1,9 +1,4 @@
-/**
- * Bugs found by testing and not yet fixed. Each test describes the right
- * behaviour and is marked `test.fail()`. When its bug is fixed Playwright
- * reports an unexpected pass: delete the marker and move the test beside the
- * others for that feature.
- */
+/** Bugs found by testing, kept as tests so they stay fixed. */
 import { expect, test } from './fixtures.ts'
 import { pdf } from './files.ts'
 import {
@@ -20,7 +15,6 @@ import {
 const attachmentSection = 'GST, godown, series & attachment'
 
 test('a draft keeps a newly typed invoice series', async ({ page }) => {
-  test.fail()
   await page.goto('/app/dashboard')
   const customer = await addParty(page, `Cust ${uid()}`, 'customer')
   await openNew(page, 'sales')
@@ -44,7 +38,6 @@ test('a draft keeps a newly typed invoice series', async ({ page }) => {
 test('the items table of an invoice with TCS totals its own rows', async ({
   page,
 }) => {
-  test.fail()
   await page.goto('/app/settings', { waitUntil: 'networkidle' })
   const setting = page.getByRole('switch', { name: 'TDS and TCS on bills' })
   if ((await setting.getAttribute('aria-checked')) !== 'true') {
@@ -74,7 +67,6 @@ test('the items table of an invoice with TCS totals its own rows', async ({
 test('a short stock warning on a Box line says which unit it counts', async ({
   page,
 }) => {
-  test.fail()
   await page.goto('/app/dashboard')
   const item = await addItem(page, `Reel ${uid()}`, {
     alternateUnit: 'Box',
@@ -93,7 +85,6 @@ test('a short stock warning on a Box line says which unit it counts', async ({
 test('a chosen file is still shown after its section is closed', async ({
   page,
 }) => {
-  test.fail()
   await page.goto('/app/dashboard')
   await openNew(page, 'sales')
   const section = page.getByRole('button', { name: attachmentSection })
@@ -102,19 +93,13 @@ test('a chosen file is still shown after its section is closed', async ({
   await section.click()
   await expect(page.locator('#bill-attachment')).toHaveCount(0)
   await section.click()
-  // The file is still held and would be uploaded, but the field looks empty.
-  expect(
-    await page
-      .locator('#bill-attachment')
-      .evaluate((input) => (input as HTMLInputElement).files?.length),
-  ).toBe(1)
+  await expect(page.getByText(`Attached: ${pdf.name}`)).toBeVisible()
 })
 
 test('a refused purchase save logs no console error', async ({
   page,
   expected,
 }) => {
-  test.fail()
   await page.goto('/app/dashboard')
   const id = uid()
   const supplier = await addParty(page, `Supp ${id}`, 'supplier')

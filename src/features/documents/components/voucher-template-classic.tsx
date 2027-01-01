@@ -1,3 +1,4 @@
+import Decimal from 'decimal.js'
 import { cn } from '#/lib/utils.ts'
 import { formatInr } from '#/lib/format-inr.ts'
 import {
@@ -254,7 +255,16 @@ export function ClassicVoucher({
                 <td className={numCell}>{formatInr(document.totalSgst)}</td>
               </>
             )}
-            <td className={numCell}>{formatInr(document.totalAmount)}</td>
+            <td className={numCell}>
+              {formatInr(
+                document.lines
+                  .reduce(
+                    (total, line) => total.plus(line.lineTotal),
+                    new Decimal(0),
+                  )
+                  .toFixed(2),
+              )}
+            </td>
           </tr>
 
           <tr>
@@ -408,9 +418,7 @@ export function ClassicVoucher({
                   </tr>
                   {document.reverseCharge ? (
                     <tr>
-                      <td className="py-0.5">
-                        Tax payable on reverse charge
-                      </td>
+                      <td className="py-0.5">Tax payable on reverse charge</td>
                       <td className="py-0.5 text-right tabular-nums">
                         {formatInr(document.totalGstAmount)}
                       </td>

@@ -57,6 +57,7 @@ type VoucherLinesGridProps = {
   showsGst: boolean
   /** Quantities of the bill added up, by unit. */
   totalQuantity: string
+  itemBaseUnit: (itemId: string) => string | undefined
   region: SupplyRegion
   taxMode: TaxMode
   reverseCharge: boolean
@@ -193,6 +194,8 @@ function useLineParts(props: VoucherLinesGridProps) {
     const showsExtras =
       opened.includes(line.key) ||
       Boolean(line.note || Number(line.freeQuantity || 0) || freeProblem)
+    // Stock is counted in the base unit, whatever the line is billed in.
+    const stockLabel = props.itemBaseUnit(line.itemId) ?? line.unit
     return (
       <>
         <div
@@ -222,8 +225,8 @@ function useLineParts(props: VoucherLinesGridProps) {
               role={stock.short ? 'status' : undefined}
             >
               {stock.short
-                ? `Only ${stock.available} in stock`
-                : `${stock.available} in stock`}
+                ? `Only ${stock.available} ${stockLabel} in stock`
+                : `${stock.available} ${stockLabel} in stock`}
             </span>
           ) : null}
           {line.hsnCode ? <span>HSN {line.hsnCode}</span> : null}

@@ -1,3 +1,4 @@
+import { withItemUnitFactors } from '#/features/inventory/line-unit-trust.ts'
 import { baseQuantity } from '#/features/inventory/unit-conversion.ts'
 import { z } from 'zod'
 import { imeisSchema } from '#/features/inventory/imei.ts'
@@ -294,6 +295,11 @@ export const createPurchasesRouter = (
             tx,
             {
               ...posting,
+              lines: await withItemUnitFactors(
+                tx.items,
+                posting.lines,
+                replaced?.lines,
+              ),
               tdsRate,
               tdsAccountId: await withholdingAccountId(
                 tx.ledgers,

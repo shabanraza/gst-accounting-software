@@ -27,6 +27,7 @@ import type {
 } from '#/features/sales/sale-payments.ts'
 
 type PaymentLinesProps = {
+  direction?: 'received' | 'paid'
   /** Prefix for field ids; the first amount is `${id}-0`. */
   id: string
   total: string
@@ -41,6 +42,7 @@ type PaymentLinesProps = {
 
 /** Money received for one bill, split over as many ways of paying as needed. */
 export function PaymentLines({
+  direction = 'received',
   id,
   total,
   drafts,
@@ -100,7 +102,7 @@ export function PaymentLines({
             <Input
               aria-describedby={error ? `${id}-error` : undefined}
               aria-invalid={error ? true : undefined}
-              aria-label={`${SALE_PAYMENT_LABELS[draft.mode]} received`}
+              aria-label={`${SALE_PAYMENT_LABELS[draft.mode]} ${direction}`}
               className={cn('min-w-0 flex-1 text-right tabular-nums', large)}
               id={`${id}-${index}`}
               inputMode="decimal"

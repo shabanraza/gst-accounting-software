@@ -79,8 +79,7 @@ test('purchase with part payment posts to the ledgers and blocks cancel', async 
   await pick(page, '0-item', item.name)
   await page.getByLabel('Supplier bill no.').fill(`PB-${id}`)
   await page.getByLabel('Quantity, row 1').fill('10')
-  // The payment box on a purchase is also labelled "received".
-  await page.getByRole('textbox', { name: 'Cash received' }).fill('200')
+  await page.getByRole('textbox', { name: 'Cash paid' }).fill('200')
   await save(page)
 
   expect(await latestBill(page, supplier.id)).toMatchObject({
