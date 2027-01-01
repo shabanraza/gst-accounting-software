@@ -16,6 +16,7 @@ import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
 import {
   Field,
   FormDialog,
+  MoneyField,
   OptionSelect,
   TextField,
   useFormProblems,
@@ -52,6 +53,9 @@ export function ManufacturingDialog({ onClose }: { onClose: () => void }) {
   const [itemId, setItemId] = React.useState('')
   const [quantity, setQuantity] = React.useState('')
   const [typed, setTyped] = React.useState<Array<Row> | null>(null)
+  const [otherCost, setOtherCost] = React.useState('')
+  const [batchNo, setBatchNo] = React.useState('')
+  const [expiryDate, setExpiryDate] = React.useState('')
 
   const items = allItems.filter(
     (item) => item.tracksInventory && !item.tracksImei,
@@ -78,10 +82,16 @@ export function ManufacturingDialog({ onClose }: { onClose: () => void }) {
   const change = (key: string, patch: Partial<Row>) =>
     setTyped(rows.map((row) => (row.key === key ? { ...row, ...patch } : row)))
 
+  const byBatch = items.find((item) => item.id === itemId)?.tracksBatch
   const filled = rows.filter((row) => row.itemId || row.quantity.trim())
   const form = useFormProblems({
     'made-item': !itemId && 'Choose the item you are making',
     'made-quantity': !isQuantity(quantity) && 'Enter the quantity made',
+    'made-batch': byBatch && !batchNo.trim() && 'Enter the batch number',
+    'made-cost':
+      otherCost.trim() !== '' &&
+      !/^\d{1,12}(\.\d{1,2})?$/.test(otherCost.trim()) &&
+      'Use numbers only, like 150 or 150.50',
     'materials-0':
       (filled.length === 0 && 'Add at least one raw material') ||
       (filled.some((row) => !row.itemId || !isQuantity(row.quantity)) &&
@@ -100,6 +110,9 @@ export function ManufacturingDialog({ onClose }: { onClose: () => void }) {
           itemId: row.itemId,
           quantity: row.quantity.trim(),
         })),
+        otherCost: otherCost.trim(),
+        batchNo: byBatch ? batchNo.trim() : '',
+        expiryDate: byBatch ? expiryDate : '',
       })
       await queryClient.invalidateQueries({
         queryKey: trpc.inventory.pathKey(),
@@ -113,7 +126,9 @@ export function ManufacturingDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <FormDialog
-      dirty={Boolean(itemId || quantity || typed || date !== today)}
+      dirty={Boolean(
+        itemId || quantity || typed || otherCost || date !== today,
+      )}
       onOpenChange={(open) => !open && onClose()}
       onSubmit={() => void save()}
       open
@@ -135,7 +150,7 @@ export function ManufacturingDialog({ onClose }: { onClose: () => void }) {
             setItemId(value)
             setTyped(null)
           }}
-          options={options(items.filter((item) => !item.tracksBatch))}
+          options={options(items)}
           placeholder="Choose item"
           value={itemId}
         />
@@ -153,6 +168,25 @@ export function ManufacturingDialog({ onClose }: { onClose: () => void }) {
           <DatePicker id="made-date" onChange={setDate} value={date} />
         </Field>
       </div>
+      {byBatch ? (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextField
+            error={form.error('made-batch')}
+            id="made-batch"
+            label="Batch no."
+            maxLength={60}
+            onValueChange={setBatchNo}
+            value={batchNo}
+          />
+          <Field id="made-expiry" label="Expiry date (optional)">
+            <DatePicker
+              id="made-expiry"
+              onChange={setExpiryDate}
+              value={expiryDate}
+            />
+          </Field>
+        </div>
+      ) : null}
       <Field
         error={form.error('materials-0')}
         id="materials-0"
@@ -209,6 +243,13 @@ export function ManufacturingDialog({ onClose }: { onClose: () => void }) {
           </Button>
         </div>
       </Field>
+      <MoneyField
+        error={form.error('made-cost')}
+        id="made-cost"
+        label="Labour and other costs"
+        onValueChange={setOtherCost}
+        value={otherCost}
+      />
     </FormDialog>
   )
 }

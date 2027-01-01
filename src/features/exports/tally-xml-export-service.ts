@@ -177,6 +177,7 @@ const GROUP_BY_SYSTEM_KEY: Record<
   cash_difference: 'Indirect Expenses',
   loan_interest: 'Indirect Expenses',
   loan_charges: 'Indirect Expenses',
+  manufacturing_cost: 'Direct Expenses',
   tds_payable: DUTIES_AND_TAXES,
   tcs_payable: DUTIES_AND_TAXES,
 }

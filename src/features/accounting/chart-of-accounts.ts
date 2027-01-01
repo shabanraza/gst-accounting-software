@@ -26,6 +26,7 @@ export type LedgerAccountSystemKey =
   | 'cash_difference'
   | 'loan_interest'
   | 'loan_charges'
+  | 'manufacturing_cost'
   | 'tds_payable'
   | 'tcs_payable'
 
@@ -203,6 +204,13 @@ const onDemandLedgers: Array<LedgerTemplate> = [
     name: 'Loan Charges',
     accountType: 'expense',
     systemKey: 'loan_charges',
+  },
+  {
+    // Credited when labour and the like become part of a made item's cost.
+    code: '5520',
+    name: 'Manufacturing Cost Applied',
+    accountType: 'expense',
+    systemKey: 'manufacturing_cost',
   },
   {
     code: '2120',
