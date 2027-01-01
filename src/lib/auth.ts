@@ -17,13 +17,16 @@ const database = getDb()
 const googleClientId = process.env.GOOGLE_CLIENT_ID
 const googleClientSecret = process.env.GOOGLE_CLIENT_SECRET
 
-const configuredTrustedOrigins = process.env.BETTER_AUTH_TRUSTED_ORIGINS?.split(',')
+const configuredTrustedOrigins = process.env.BETTER_AUTH_TRUSTED_ORIGINS?.split(
+  ',',
+)
   .map((origin) => origin.trim())
   .filter(Boolean)
 
 /**
  * Better Auth points the verification link back to `/` unless the client sent
- * a `callbackURL`. Send those people to the app instead of the landing page.
+ * a `callbackURL`. Send those people to the confirmation page, which opens
+ * the app or explains why the link did not work.
  */
 export function withAppCallback(verificationUrl: string) {
   const placeholderOrigin = 'http://placeholder.invalid'
@@ -31,7 +34,7 @@ export function withAppCallback(verificationUrl: string) {
     const url = new URL(verificationUrl, placeholderOrigin)
     const callback = url.searchParams.get('callbackURL')
     if (callback && callback !== '/') return verificationUrl
-    url.searchParams.set('callbackURL', '/app/dashboard')
+    url.searchParams.set('callbackURL', '/verify-email')
     return url.origin === placeholderOrigin
       ? `${url.pathname}${url.search}`
       : url.toString()
@@ -70,17 +73,39 @@ export const auth = betterAuth({
     sendResetPassword: async ({ user, url }) => {
       await sendPasswordResetEmail({ to: user.email, url })
     },
+    // Someone else may have signed up with this address first. A reset proves
+    // who reads the mailbox: confirm the email and sign everyone else out.
+    revokeSessionsOnPasswordReset: true,
+    onPasswordReset: async ({ user }): Promise<void> => {
+      const context = await auth.$context
+      await context.internalAdapter.updateUser(user.id, { emailVerified: true })
+    },
   },
-  // Verification is recorded, not enforced: `requireEmailVerification` stays
-  // off so existing unverified accounts and new sign-ups keep full access.
+  // `requireEmailVerification` stays off: it would lock out every existing
+  // unverified account. New accounts are held back by the tRPC procedures, see
+  // `needsEmailVerification`.
+  //
+  // Account linking keeps Better Auth's defaults: Google joins an existing
+  // account only when both Google and this app have verified the email, so
+  // a stranger's unconfirmed account is never joined. A password reset takes
+  // such an account back.
   emailVerification: {
     sendOnSignUp: true,
     autoSignInAfterVerification: true,
-    sendVerificationEmail: async ({ user, url }) => {
-      await sendVerificationEmail({
-        to: user.email,
-        url: withAppCallback(url),
-      })
+    sendVerificationEmail: async ({ user, url }, request): Promise<void> => {
+      try {
+        await sendVerificationEmail({
+          to: user.email,
+          url: withAppCallback(url),
+        })
+      } catch (error) {
+        // Only a signed-in caller hears of the failure: an error for some
+        // addresses and not others would say which ones have accounts.
+        const session =
+          request && (await auth.api.getSession({ headers: request.headers }))
+        if (session) throw error
+        console.error(error)
+      }
     },
   },
   socialProviders:

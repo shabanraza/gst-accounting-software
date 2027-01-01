@@ -1,3 +1,5 @@
+import { LineBatch } from '#/features/accounting/components/line-batch.tsx'
+import type { BatchOption } from '#/features/accounting/components/line-batch.tsx'
 import * as React from 'react'
 import Decimal from 'decimal.js'
 
@@ -65,6 +67,8 @@ type VoucherLinesGridProps = {
   companyId: string | null | undefined
   partyId: string
   tracksImei: (itemId: string) => boolean
+  tracksBatch: (itemId: string) => boolean
+  batches: Array<BatchOption>
   onUpdateLine: (key: string, patch: Partial<VoucherLineDraft>) => void
   onSelectItem: (key: string, itemId: string) => void
   onItemPicked: (rowIndex: number) => void
@@ -215,6 +219,18 @@ function useLineParts(props: VoucherLinesGridProps) {
             >
               IMEI {line.imeis?.length ?? 0} of {line.quantity || 0}
             </Button>
+          ) : null}
+          {props.tracksBatch(line.itemId) ? (
+            <LineBatch
+              batchNo={line.batchNo ?? ''}
+              expiryDate={line.expiryDate ?? ''}
+              isSales={props.isSales}
+              onChange={(batch) => props.onUpdateLine(line.key, batch)}
+              options={props.batches.filter(
+                (batch) => batch.itemId === line.itemId,
+              )}
+              row={props.lines.findIndex((other) => other.key === line.key) + 1}
+            />
           ) : null}
           {stock ? (
             <span

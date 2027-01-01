@@ -18,15 +18,16 @@ type SendEmailInput = {
  * Sends transactional email via Resend's REST API (free tier).
  * When `RESEND_API_KEY` is not set (local dev), it logs the message and any
  * action link to the console so flows remain testable without a provider.
+ * Resolves `false` when Resend refuses the message.
  */
-export async function sendEmail(input: SendEmailInput): Promise<void> {
+export async function sendEmail(input: SendEmailInput): Promise<boolean> {
   const apiKey = process.env.RESEND_API_KEY
   const from = process.env.EMAIL_FROM ?? 'HisaabKro <onboarding@resend.dev>'
 
   if (!apiKey) {
     console.info(`[email:stub] To: ${input.to} · Subject: ${input.subject}`)
     console.info(input.html)
-    return
+    return true
   }
 
   const response = await fetch('https://api.resend.com/emails', {
@@ -48,6 +49,7 @@ export async function sendEmail(input: SendEmailInput): Promise<void> {
     const body = await response.text()
     console.error(`[email] send failed (${response.status}): ${body}`)
   }
+  return response.ok
 }
 
 function emailShell(
@@ -74,7 +76,7 @@ export function buildVerificationEmail(url: string) {
     subject: 'Confirm your email for HisaabKro',
     html: emailShell(
       'Confirm your email',
-      'Please confirm this is your email address. If you did not create a HisaabKro account, you can ignore this email.',
+      'Please confirm this is your email address. If you did not create a HisaabKro account, do not click the button; just ignore this email.',
       { label: 'Confirm email', url: escapeHtml(url) },
     ),
   }
@@ -84,7 +86,11 @@ export async function sendVerificationEmail(input: {
   to: string
   url: string
 }) {
-  await sendEmail({ to: input.to, ...buildVerificationEmail(input.url) })
+  const sent = await sendEmail({
+    to: input.to,
+    ...buildVerificationEmail(input.url),
+  })
+  if (!sent) throw new Error('Unable to send the email. Try again later.')
 }
 
 export async function sendPasswordResetEmail(input: {

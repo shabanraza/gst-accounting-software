@@ -9,6 +9,7 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as VerifyEmailRouteImport } from './routes/verify-email'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as PrivacyRouteImport } from './routes/privacy'
@@ -47,6 +48,7 @@ import { Route as AppPaymentsRouteImport } from './routes/app/payments'
 import { Route as AppOcrRouteImport } from './routes/app/ocr'
 import { Route as AppInventoryRouteImport } from './routes/app/inventory'
 import { Route as AppImportsRouteImport } from './routes/app/imports'
+import { Route as AppExpiryRouteImport } from './routes/app/expiry'
 import { Route as AppExpensesRouteImport } from './routes/app/expenses'
 import { Route as AppDashboardRouteImport } from './routes/app/dashboard'
 import { Route as AppChequesRouteImport } from './routes/app/cheques'
@@ -89,6 +91,11 @@ import { Route as AppPaymentsVoucherIdPrintRouteImport } from './routes/app/paym
 import { Route as AppMastersPartiesPartyIdRouteImport } from './routes/app/masters/parties.$partyId'
 import { Route as AppMastersItemsItemIdRouteImport } from './routes/app/masters/items.$itemId'
 
+const VerifyEmailRoute = VerifyEmailRouteImport.update({
+  id: '/verify-email',
+  path: '/verify-email',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SignupRoute = SignupRouteImport.update({
   id: '/signup',
   path: '/signup',
@@ -281,6 +288,11 @@ const AppInventoryRoute = AppInventoryRouteImport.update({
 const AppImportsRoute = AppImportsRouteImport.update({
   id: '/imports',
   path: '/imports',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppExpiryRoute = AppExpiryRouteImport.update({
+  id: '/expiry',
+  path: '/expiry',
   getParentRoute: () => AppRoute,
 } as any)
 const AppExpensesRoute = AppExpensesRouteImport.update({
@@ -508,6 +520,7 @@ export interface FileRoutesByFullPath {
   '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/verify-email': typeof VerifyEmailRoute
   '/alternatives/$competitor': typeof AlternativesCompetitorRoute
   '/app/assistant': typeof AppAssistantRoute
   '/app/bank-reconciliation': typeof AppBankReconciliationRoute
@@ -515,6 +528,7 @@ export interface FileRoutesByFullPath {
   '/app/cheques': typeof AppChequesRoute
   '/app/dashboard': typeof AppDashboardRoute
   '/app/expenses': typeof AppExpensesRoute
+  '/app/expiry': typeof AppExpiryRoute
   '/app/imports': typeof AppImportsRoute
   '/app/inventory': typeof AppInventoryRoute
   '/app/ocr': typeof AppOcrRoute
@@ -589,6 +603,7 @@ export interface FileRoutesByTo {
   '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/verify-email': typeof VerifyEmailRoute
   '/alternatives/$competitor': typeof AlternativesCompetitorRoute
   '/app/assistant': typeof AppAssistantRoute
   '/app/bank-reconciliation': typeof AppBankReconciliationRoute
@@ -596,6 +611,7 @@ export interface FileRoutesByTo {
   '/app/cheques': typeof AppChequesRoute
   '/app/dashboard': typeof AppDashboardRoute
   '/app/expenses': typeof AppExpensesRoute
+  '/app/expiry': typeof AppExpiryRoute
   '/app/imports': typeof AppImportsRoute
   '/app/inventory': typeof AppInventoryRoute
   '/app/ocr': typeof AppOcrRoute
@@ -669,6 +685,7 @@ export interface FileRoutesById {
   '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/verify-email': typeof VerifyEmailRoute
   '/alternatives/$competitor': typeof AlternativesCompetitorRoute
   '/app/assistant': typeof AppAssistantRoute
   '/app/bank-reconciliation': typeof AppBankReconciliationRoute
@@ -676,6 +693,7 @@ export interface FileRoutesById {
   '/app/cheques': typeof AppChequesRoute
   '/app/dashboard': typeof AppDashboardRoute
   '/app/expenses': typeof AppExpensesRoute
+  '/app/expiry': typeof AppExpiryRoute
   '/app/imports': typeof AppImportsRoute
   '/app/inventory': typeof AppInventoryRoute
   '/app/ocr': typeof AppOcrRoute
@@ -752,6 +770,7 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/reset-password'
     | '/signup'
+    | '/verify-email'
     | '/alternatives/$competitor'
     | '/app/assistant'
     | '/app/bank-reconciliation'
@@ -759,6 +778,7 @@ export interface FileRouteTypes {
     | '/app/cheques'
     | '/app/dashboard'
     | '/app/expenses'
+    | '/app/expiry'
     | '/app/imports'
     | '/app/inventory'
     | '/app/ocr'
@@ -833,6 +853,7 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/reset-password'
     | '/signup'
+    | '/verify-email'
     | '/alternatives/$competitor'
     | '/app/assistant'
     | '/app/bank-reconciliation'
@@ -840,6 +861,7 @@ export interface FileRouteTypes {
     | '/app/cheques'
     | '/app/dashboard'
     | '/app/expenses'
+    | '/app/expiry'
     | '/app/imports'
     | '/app/inventory'
     | '/app/ocr'
@@ -912,6 +934,7 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/reset-password'
     | '/signup'
+    | '/verify-email'
     | '/alternatives/$competitor'
     | '/app/assistant'
     | '/app/bank-reconciliation'
@@ -919,6 +942,7 @@ export interface FileRouteTypes {
     | '/app/cheques'
     | '/app/dashboard'
     | '/app/expenses'
+    | '/app/expiry'
     | '/app/imports'
     | '/app/inventory'
     | '/app/ocr'
@@ -994,6 +1018,7 @@ export interface RootRouteChildren {
   PrivacyRoute: typeof PrivacyRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SignupRoute: typeof SignupRoute
+  VerifyEmailRoute: typeof VerifyEmailRoute
   AlternativesCompetitorRoute: typeof AlternativesCompetitorRoute
   CompareSlugRoute: typeof CompareSlugRoute
   DesignAccountingRoute: typeof DesignAccountingRouteWithChildren
@@ -1021,6 +1046,13 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/verify-email': {
+      id: '/verify-email'
+      path: '/verify-email'
+      fullPath: '/verify-email'
+      preLoaderRoute: typeof VerifyEmailRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/signup': {
       id: '/signup'
       path: '/signup'
@@ -1285,6 +1317,13 @@ declare module '@tanstack/react-router' {
       path: '/imports'
       fullPath: '/app/imports'
       preLoaderRoute: typeof AppImportsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/expiry': {
+      id: '/app/expiry'
+      path: '/expiry'
+      fullPath: '/app/expiry'
+      preLoaderRoute: typeof AppExpiryRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/expenses': {
@@ -1645,6 +1684,7 @@ interface AppRouteChildren {
   AppChequesRoute: typeof AppChequesRoute
   AppDashboardRoute: typeof AppDashboardRoute
   AppExpensesRoute: typeof AppExpensesRoute
+  AppExpiryRoute: typeof AppExpiryRoute
   AppImportsRoute: typeof AppImportsRoute
   AppInventoryRoute: typeof AppInventoryRoute
   AppOcrRoute: typeof AppOcrRoute
@@ -1680,6 +1720,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppChequesRoute: AppChequesRoute,
   AppDashboardRoute: AppDashboardRoute,
   AppExpensesRoute: AppExpensesRoute,
+  AppExpiryRoute: AppExpiryRoute,
   AppImportsRoute: AppImportsRoute,
   AppInventoryRoute: AppInventoryRoute,
   AppOcrRoute: AppOcrRoute,
@@ -1734,6 +1775,7 @@ const rootRouteChildren: RootRouteChildren = {
   PrivacyRoute: PrivacyRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SignupRoute: SignupRoute,
+  VerifyEmailRoute: VerifyEmailRoute,
   AlternativesCompetitorRoute: AlternativesCompetitorRoute,
   CompareSlugRoute: CompareSlugRoute,
   DesignAccountingRoute: DesignAccountingRouteWithChildren,

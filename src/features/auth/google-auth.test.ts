@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest'
 import { isGoogleAuthEnabled } from '#/features/auth/google-auth.ts'
 
 describe('isGoogleAuthEnabled', () => {
-  test('defaults to enabled so a fresh clone gets Google without any setup', () => {
+  test('is not switched off by default', () => {
     expect(isGoogleAuthEnabled(undefined)).toBe(true)
   })
 
@@ -15,7 +15,7 @@ describe('isGoogleAuthEnabled', () => {
     expect(isGoogleAuthEnabled('true')).toBe(true)
   })
 
-  test('only an explicit "false" disables it — this is what the deploy sets', () => {
+  test('only an explicit "false" disables it — a build-time kill switch', () => {
     expect(isGoogleAuthEnabled('false')).toBe(false)
   })
 

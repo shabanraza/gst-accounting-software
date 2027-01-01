@@ -61,11 +61,17 @@ export function WorkspaceLoadingGate({
     if (needsCompany) void navigate({ to: '/onboarding' })
   }, [needsCompany, navigate])
 
+  // A page opened directly skips the route's own check.
+  const unverified = errorAction === 'verify-email'
+  React.useEffect(() => {
+    if (unverified) void navigate({ to: '/verify-email' })
+  }, [unverified, navigate])
+
   if (action !== 'ready' || !accountId) {
     return <WorkspacePageSkeleton />
   }
 
-  if (needsCompany) {
+  if (needsCompany || unverified) {
     return <WorkspacePageSkeleton />
   }
 

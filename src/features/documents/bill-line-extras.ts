@@ -42,12 +42,20 @@ export function suppliedQuantity(line: {
 
 /** The item as it reads on paper, with its note and free goods below it. */
 export function billLineText(
-  line: BillLineExtras & { description: string; unit: string },
+  line: BillLineExtras & {
+    description: string
+    unit: string
+    batchNo?: string
+    expiryDate?: string
+  },
 ): string {
   const free = new Decimal(line.freeQuantity || '0')
   return [
     line.description,
     line.note?.trim(),
+    line.batchNo
+      ? `Batch ${line.batchNo}${line.expiryDate ? ` · Expiry ${line.expiryDate}` : ''}`
+      : '',
     free.gt(0) ? `Free: ${free.toString()} ${line.unit}` : '',
   ]
     .filter(Boolean)

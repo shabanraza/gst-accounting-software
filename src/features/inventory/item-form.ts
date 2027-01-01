@@ -29,6 +29,7 @@ export type ItemFormValues = {
   description: string
   isService: boolean
   tracksImei: boolean
+  tracksBatch: boolean
   openingQuantity: string
   openingRate: string
 }
@@ -71,6 +72,7 @@ export function newItemForm(
     description: '',
     isService: false,
     tracksImei: last?.tracksImei ?? false,
+    tracksBatch: last?.tracksBatch ?? false,
     openingQuantity: '',
     openingRate: '',
   }
@@ -99,6 +101,7 @@ export function itemToForm(item: ItemRecord): ItemFormValues {
     description: item.description ?? '',
     isService: !item.tracksInventory,
     tracksImei: item.tracksImei ?? false,
+    tracksBatch: item.tracksBatch ?? false,
     openingQuantity: '',
     openingRate: '',
   }
@@ -129,6 +132,7 @@ export function itemFormToInput(form: ItemFormValues) {
     description: form.description.trim(),
     tracksInventory,
     tracksImei: tracksInventory && form.tracksImei,
+    tracksBatch: tracksInventory && form.tracksBatch,
   }
 }
 

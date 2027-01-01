@@ -103,6 +103,7 @@ const lineSchema = z.object({
   discountPercent: z.string().optional(),
   godownName: z.string().nullable().optional(),
   imeis: imeisSchema,
+  batchNo: z.string().max(40).optional(),
   note: z.string().max(500).optional(),
   freeQuantity: z.string().max(20).optional(),
 })

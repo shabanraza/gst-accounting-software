@@ -7,6 +7,10 @@ import { assertCompanyMembership } from '#/features/companies/membership-service
 import { membershipRepository } from '#/features/companies/membership-store.ts'
 
 import type { MembershipRecord } from '#/features/companies/membership-service.ts'
+import {
+  EMAIL_UNVERIFIED_MESSAGE,
+  needsEmailVerification,
+} from '#/features/auth/email-verification-service.ts'
 import { auth } from '#/lib/auth.ts'
 
 export type AuthSession = {
@@ -14,6 +18,8 @@ export type AuthSession = {
     id: string
     email: string
     name: string
+    /** Set while a new account has not confirmed its email. */
+    mustVerifyEmail?: boolean
   }
   session: {
     id: string
@@ -30,9 +36,17 @@ export async function createTRPCContext(opts: {
   request: Request
 }): Promise<TRPCContext> {
   try {
-    const session = await auth.api.getSession({
+    let session = await auth.api.getSession({
       headers: opts.request.headers,
     })
+    // The cookie copy of the session can be minutes old, and the link may have
+    // been opened on another device: ask the database before refusing.
+    if (session && needsEmailVerification(session.user, process.env)) {
+      session = await auth.api.getSession({
+        headers: opts.request.headers,
+        query: { disableCookieCache: true },
+      })
+    }
 
     if (!session) {
       return { session: null, request: opts.request }
@@ -45,6 +59,7 @@ export async function createTRPCContext(opts: {
           id: session.user.id,
           email: session.user.email,
           name: session.user.name,
+          mustVerifyEmail: needsEmailVerification(session.user, process.env),
         },
         session: {
           id: session.session.id,
@@ -92,10 +107,20 @@ const baseProcedure = t.procedure.use(async ({ next }) => {
 export const createTRPCRouter = t.router
 export const publicProcedure = baseProcedure
 
+function assertEmailVerified(user: AuthSession['user']) {
+  if (user.mustVerifyEmail) {
+    throw new TRPCError({
+      code: 'FORBIDDEN',
+      message: EMAIL_UNVERIFIED_MESSAGE,
+    })
+  }
+}
+
 export const protectedProcedure = baseProcedure.use(({ ctx, next }) => {
   if (!ctx.session?.user) {
     throw new TRPCError({ code: 'UNAUTHORIZED' })
   }
+  assertEmailVerified(ctx.session.user)
 
   return next({
     ctx: {
@@ -120,6 +145,8 @@ export const companyProcedure = baseProcedure.use(
     if (!ctx.session?.user) {
       throw new TRPCError({ code: 'UNAUTHORIZED' })
     }
+
+    assertEmailVerified(ctx.session.user)
 
     const rawInput = await getRawInput()
     const companyId =

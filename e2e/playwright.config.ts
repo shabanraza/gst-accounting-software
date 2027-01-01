@@ -12,6 +12,8 @@ import { defineConfig, devices } from '@playwright/test'
 
 const port = Number(process.env.E2E_PORT ?? 3400)
 const baseURL = `http://localhost:${port}`
+/** A second server with email and Google "configured" against fakes. */
+export const authBaseURL = `http://localhost:${port + 1}`
 
 export const storageState = fileURLToPath(
   new URL('./.results/owner.json', import.meta.url),
@@ -45,10 +47,30 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
-    command: `bunx vite dev --port ${port} --strictPort -c e2e/vite.config.ts`,
+  webServer: [
+    server(port, {
+      RESEND_API_KEY: '',
+      EMAIL_VERIFICATION_REQUIRED_FROM: '',
+      GOOGLE_CLIENT_ID: '',
+      GOOGLE_CLIENT_SECRET: '',
+    }),
+    server(port + 1, {
+      E2E_FAKE_PROVIDERS: '1',
+      BETTER_AUTH_URL: authBaseURL,
+      BETTER_AUTH_SECRET: 'e2e-only-better-auth-secret-0123456789',
+      RESEND_API_KEY: 'e2e-fake',
+      EMAIL_VERIFICATION_REQUIRED_FROM: '2000-01-01T00:00:00Z',
+      GOOGLE_CLIENT_ID: 'e2e-fake-client',
+      GOOGLE_CLIENT_SECRET: 'e2e-fake-secret',
+    }),
+  ],
+})
+
+function server(serverPort: number, env: Record<string, string>) {
+  return {
+    command: `bunx vite dev --port ${serverPort} --strictPort -c e2e/vite.config.ts`,
     cwd: fileURLToPath(new URL('..', import.meta.url)),
-    url: `${baseURL}/signup`,
+    url: `http://localhost:${serverPort}/signup`,
     // Never reuse a server: it may hold a real database connection.
     reuseExistingServer: false,
     timeout: 120_000,
@@ -56,8 +78,8 @@ export default defineConfig({
     env: {
       DATABASE_URL: '',
       VITE_REQUIRE_AUTH: 'true',
-      RESEND_API_KEY: '',
       INVOICE_LINK_SECRET: 'e2e-only-invoice-link-secret',
+      ...env,
     },
-  },
-})
+  }
+}

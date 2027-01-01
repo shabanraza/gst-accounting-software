@@ -6,6 +6,8 @@ export const env = createEnv({
     SERVER_URL: z.string().url().optional(),
     /** HMAC key for public invoice links (`/i/<token>`); read via process.env. */
     INVOICE_LINK_SECRET: z.string().min(32).optional(),
+    /** ISO date; see `needsEmailVerification`. Read via process.env. */
+    EMAIL_VERIFICATION_REQUIRED_FROM: z.string().optional(),
   },
 
   /**

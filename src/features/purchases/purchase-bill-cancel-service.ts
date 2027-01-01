@@ -1,3 +1,7 @@
+import {
+  assertBatchesUnsold,
+  splitAcrossBatches,
+} from '#/features/inventory/batch-stock.ts'
 import { baseQuantity } from '#/features/inventory/unit-conversion.ts'
 import Decimal from 'decimal.js'
 
@@ -116,21 +120,29 @@ export async function cancelPurchaseBill<T = undefined>(
 
   let removed
   try {
+    await assertBatchesUnsold(deps.stock, companyId, bought, itemNames)
     removed = await recordStockMovements(
       deps.stock,
       deps.stock,
-      bought.map((movement) => ({
+      await splitAcrossBatches(
+        deps.stock,
         companyId,
-        itemId: movement.itemId,
-        itemName: itemNames.get(movement.itemId),
-        movementType: 'purchase_return_out',
-        quantity: movement.quantity,
-        unit: movement.unit,
-        referenceType: 'purchase_bill_cancel',
-        referenceId: bill.id,
-        occurredOn: bill.billDate,
-        godownName: movement.godownName,
-      })),
+        bought.map((movement) => ({
+          companyId,
+          itemId: movement.itemId,
+          itemName: itemNames.get(movement.itemId),
+          movementType: 'purchase_return_out',
+          quantity: movement.quantity,
+          unit: movement.unit,
+          referenceType: 'purchase_bill_cancel',
+          referenceId: bill.id,
+          occurredOn: bill.billDate,
+          godownName: movement.godownName,
+          batchNo: movement.batchNo,
+          expiryDate: movement.expiryDate,
+        })),
+        { blankFirst: true },
+      ),
     )
   } catch (error) {
     if (!(error instanceof InsufficientStockError)) throw error

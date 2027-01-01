@@ -328,6 +328,13 @@ function VoucherEntryForm({
   const items = itemsQuery.data
   const tracksImei = (itemId: string) =>
     Boolean(items.find((item) => item.id === itemId)?.tracksImei)
+  const tracksBatch = (itemId: string) =>
+    Boolean(items.find((item) => item.id === itemId)?.tracksBatch)
+  const batchesQuery = useQuery({
+    ...trpc.inventory.batches.queryOptions({ companyId: companyId ?? '' }),
+    enabled: Boolean(companyId) && items.some((item) => item.tracksBatch),
+    staleTime: 0,
+  })
   const handsetsQuery = useQuery({
     ...trpc.inventory.listHandsets.queryOptions({
       companyId: companyId ?? '',
@@ -680,6 +687,9 @@ function VoucherEntryForm({
           godownName: line.godownName ?? godown,
           // A handset is sold once, so a copy starts without its numbers.
           imeis: copyId ? [] : (line.imeis ?? []),
+          // A copy is a new sale or purchase, so its batch is chosen afresh.
+          batchNo: copyId ? '' : (line.batchNo ?? ''),
+          expiryDate: copyId ? '' : (line.expiryDate ?? ''),
         }
       }),
       emptyVoucherLine(godown),
@@ -1258,6 +1268,8 @@ function VoucherEntryForm({
         : { rate: item.purchaseRate }),
       godownName: godown,
       imeis: [],
+      batchNo: '',
+      expiryDate: '',
     }
   }
 
@@ -1590,6 +1602,7 @@ function VoucherEntryForm({
             freeQuantity: line.freeQuantity,
             godownName: line.godownName || godown,
             imeis: tracksImei(line.itemId) ? line.imeis : undefined,
+            batchNo: line.batchNo || undefined,
           })),
         })
         trackEvent('sales_invoice_created')
@@ -1673,6 +1686,8 @@ function VoucherEntryForm({
             freeQuantity: line.freeQuantity,
             godownName: line.godownName || godown,
             imeis: tracksImei(line.itemId) ? line.imeis : undefined,
+            batchNo: line.batchNo,
+            expiryDate: line.expiryDate,
           })),
         })
         trackEvent('purchase_bill_created')
@@ -2047,6 +2062,8 @@ function VoucherEntryForm({
               stock={stock}
               taxMode={taxMode}
               tracksImei={tracksImei}
+              tracksBatch={tracksBatch}
+              batches={batchesQuery.data ?? []}
             />
           </section>
 

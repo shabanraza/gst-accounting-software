@@ -30,6 +30,8 @@ export const Route = createFileRoute('/app')({
     try {
       access = await ensureAppAccess(context.queryClient, {
         hasSession: async () => Boolean((await authClient.getSession()).data),
+        needsVerification: async () =>
+          (await trpcClient.auth.verification.query()).required,
         listCompanies: () => trpcClient.companies.list.query(),
       })
     } catch {
@@ -38,6 +40,9 @@ export const Route = createFileRoute('/app')({
 
     if (access === 'login') {
       throw redirect({ to: '/login' })
+    }
+    if (access === 'verify-email') {
+      throw redirect({ to: '/verify-email' })
     }
     if (access === 'onboarding') {
       throw redirect({ to: '/onboarding' })

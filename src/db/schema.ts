@@ -287,6 +287,8 @@ export const items = pgTable(
     tracksInventory: boolean('tracks_inventory').notNull().default(true),
     /** Each piece is a handset recorded in `item_units`. */
     tracksImei: boolean('tracks_imei').notNull().default(false),
+    /** Stock is kept batch by batch, with expiry dates. */
+    tracksBatch: boolean('tracks_batch').notNull().default(false),
     /** The sale and wholesale rates already include GST. */
     saleRateInclusive: boolean('sale_rate_inclusive').notNull().default(false),
     /** Charged from `wholesaleMinQuantity` pieces up; 0 for none. */
@@ -392,6 +394,8 @@ export const stockMovements = pgTable(
     referenceType: text('reference_type').notNull(),
     referenceId: text('reference_id').notNull(),
     occurredOn: text('occurred_on').notNull(),
+    batchNo: text('batch_no').notNull().default(''),
+    expiryDate: text('expiry_date').notNull().default(''),
     /** Cost moved, at moving average for outbound. Null on legacy rows. */
     value: text('value'),
     createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -485,12 +489,14 @@ export const purchaseBills = pgTable(
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   (table) => [
-    uniqueIndex('purchase_bills_supplier_number_fy_idx').on(
-      table.companyId,
-      table.supplierId,
-      table.supplierBillNumber,
-      table.financialYearStart,
-    ).where(sql`${table.status} <> 'cancelled'`),
+    uniqueIndex('purchase_bills_supplier_number_fy_idx')
+      .on(
+        table.companyId,
+        table.supplierId,
+        table.supplierBillNumber,
+        table.financialYearStart,
+      )
+      .where(sql`${table.status} <> 'cancelled'`),
     index('purchase_bills_company_date_idx').on(
       table.companyId,
       table.billDate,
@@ -517,6 +523,8 @@ export const purchaseBillLines = pgTable(
     unit: text('unit').notNull(),
     /** Base units in one `unit`; stock moves in the item's base unit. */
     unitFactor: text('unit_factor').notNull().default('1'),
+    batchNo: text('batch_no').notNull().default(''),
+    expiryDate: text('expiry_date').notNull().default(''),
     rate: text('rate').notNull(),
     gstRate: text('gst_rate').notNull(),
     discountPercent: text('discount_percent').notNull().default('0.00'),
@@ -627,6 +635,8 @@ export const salesInvoiceLines = pgTable(
     unit: text('unit').notNull(),
     /** Base units in one `unit`; stock moves in the item's base unit. */
     unitFactor: text('unit_factor').notNull().default('1'),
+    batchNo: text('batch_no').notNull().default(''),
+    expiryDate: text('expiry_date').notNull().default(''),
     rate: text('rate').notNull(),
     gstRate: text('gst_rate').notNull(),
     discountPercent: text('discount_percent').notNull().default('0.00'),

@@ -19,6 +19,9 @@
   ],
   "vars": {
     "EMAIL_FROM": "HisaabKro <support@hisaabkro.in>",
+    // Accounts created from this moment must confirm their email (older ones
+    // never). Turn on only after a confirmation email has arrived in production.
+    // "EMAIL_VERIFICATION_REQUIRED_FROM": "2027-02-01T00:00:00Z",
     // Origin used in team invite links. Better Auth does not read this.
     "SERVER_URL": "https://hisaabkro.in",
     // Resend segment for opt-in product-update emails.

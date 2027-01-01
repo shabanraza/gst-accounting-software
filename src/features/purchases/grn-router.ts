@@ -1,3 +1,4 @@
+import { BatchStockError } from '#/features/inventory/batch-stock.ts'
 import { z } from 'zod'
 
 import { ImeiError } from '#/features/inventory/item-unit-service.ts'
@@ -53,12 +54,16 @@ export const createGrnRouter = (
   sequences: DocumentSequenceRepository,
 ) =>
   ({
-    list: capabilityProcedure('view').input(listInputSchema).query(({ input }) => {
-      return listGrnsByCompany(grnRepository, input.companyId)
-    }),
-    getById: capabilityProcedure('view').input(byIdInputSchema).query(({ input }) => {
-      return getGrnById(grnRepository, input.companyId, input.grnId)
-    }),
+    list: capabilityProcedure('view')
+      .input(listInputSchema)
+      .query(({ input }) => {
+        return listGrnsByCompany(grnRepository, input.companyId)
+      }),
+    getById: capabilityProcedure('view')
+      .input(byIdInputSchema)
+      .query(({ input }) => {
+        return getGrnById(grnRepository, input.companyId, input.grnId)
+      }),
     buildBillDraft: capabilityProcedure('view')
       .input(byIdInputSchema)
       .query(({ input }) => {
@@ -78,6 +83,11 @@ export const createGrnRouter = (
         )
         for (const line of order?.lines ?? []) {
           const item = await itemRepository.findById(line.itemId)
+          if (item?.tracksBatch) {
+            throw new BatchStockError(
+              `${item.name} is kept by batch. Enter it on a purchase bill instead of a GRN.`,
+            )
+          }
           if (item?.tracksImei) {
             throw new ImeiError(
               `${item.name} is tracked by IMEI. Enter it on a purchase bill instead of a GRN.`,

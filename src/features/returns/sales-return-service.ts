@@ -1,9 +1,7 @@
+import { returnBatch } from '#/features/inventory/batch-stock.ts'
 import Decimal from 'decimal.js'
 
-import {
-  inBaseUnit,
-  stockUnit,
-} from '#/features/inventory/unit-conversion.ts'
+import { inBaseUnit, stockUnit } from '#/features/inventory/unit-conversion.ts'
 
 import { returnHandsetsFromCustomer } from '#/features/inventory/item-unit-service.ts'
 import type { ItemUnitRepository } from '#/features/inventory/item-unit-service.ts'
@@ -13,6 +11,7 @@ import {
   InvalidReturnError,
   allocateNoteNumber,
   applyNoteToDocument,
+  assertBatchReturnable,
   fitReturnToDocument,
   priceReturnLine,
   recordCreditDebitNote,
@@ -32,6 +31,8 @@ import type {
 import type { SalesInvoiceRepository } from '#/features/sales/sales-invoice-service.ts'
 
 export type ReturnLineInput = {
+  /** Which batch came back, when the document had more than one. */
+  batchNo?: string
   itemId: string
   description: string
   quantity: string
@@ -128,6 +129,14 @@ export async function postSalesReturn(
   let taxableTotal = new Decimal(0)
   let gstTotal = new Decimal(0)
 
+  await assertBatchReturnable(
+    deps,
+    input.companyId,
+    'sales_return',
+    invoice,
+    input.lines,
+  )
+
   for (const line of input.lines) {
     const gst = priceReturnLine(invoice, line, {
       companyStateCode: input.companyStateCode,
@@ -180,12 +189,17 @@ export async function postSalesReturn(
   let returnedCost = new Decimal(0)
   for (const line of input.lines) {
     const sold = saleMovements.find(
-      (movement) => movement.itemId === line.itemId,
+      (movement) =>
+        movement.itemId === line.itemId &&
+        (line.batchNo === undefined ||
+          (movement.batchNo ?? '') === line.batchNo),
     )
     const item = await deps.items?.findById(line.itemId)
     const unitFactor = returnUnitFactor(invoice, line)
     const quantity = inBaseUnit(line.quantity, unitFactor)
+    const batch = returnBatch(invoice.lines, line)
     const movement = await recordStockMovement(deps.stock, deps.stock, {
+      ...batch,
       companyId: input.companyId,
       itemId: line.itemId,
       itemName: line.description,
@@ -259,7 +273,9 @@ export async function postSalesReturn(
     totalGstAmount: formatMoney(gstTotal),
     totalAmount: formatMoney(totalAmount),
     ledgerEntryId: ledgerEntry.id,
-    narration: input.reason?.trim() || `Sales return for invoice ${input.salesInvoiceId}`,
+    narration:
+      input.reason?.trim() ||
+      `Sales return for invoice ${input.salesInvoiceId}`,
   })
   await deps.invoices.save({ ...invoice, ...amountDue })
 

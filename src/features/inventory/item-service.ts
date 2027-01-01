@@ -23,6 +23,7 @@ export type CreateItemInput = {
   tracksInventory: boolean
   /** Each piece is a handset with its own IMEI. Stock items only. */
   tracksImei?: boolean
+  tracksBatch?: boolean
   /** The sale and wholesale rates already include GST. */
   saleRateInclusive?: boolean
   wholesaleRate?: string
@@ -164,6 +165,8 @@ async function resolveBarcode(
   return barcode
 }
 
+const IMEI_AND_BATCH = 'An item is tracked by IMEI or by batch, not both.'
+
 export async function createItem(
   repository: ItemRepository,
   input: CreateItemInput,
@@ -186,6 +189,10 @@ export async function createItem(
     input.barcode,
   )
 
+  if (input.tracksImei && input.tracksBatch) {
+    throw new InvalidItemError(IMEI_AND_BATCH)
+  }
+
   return repository.create({
     ...input,
     ...resolveSellingFields(input),
@@ -202,6 +209,7 @@ export async function createItem(
     purchaseRate: input.purchaseRate,
     saleRate: input.saleRate,
     tracksImei: input.tracksInventory && (input.tracksImei ?? false),
+    tracksBatch: input.tracksInventory && (input.tracksBatch ?? false),
     id: crypto.randomUUID(),
     createdAt: new Date(),
   })
@@ -210,7 +218,7 @@ export async function createItem(
 export async function updateItem(
   repository: ItemRepository,
   input: UpdateItemInput,
-  state: { hasStock?: boolean } = {},
+  state: { hasStock?: boolean; hasBatchStock?: boolean } = {},
 ): Promise<ItemRecord> {
   const existing = await repository.findById(input.itemId)
 
@@ -241,8 +249,10 @@ export async function updateItem(
         )
 
   const tracksImei =
-    input.tracksInventory &&
-    (input.tracksImei ?? existing.tracksImei ?? false)
+    input.tracksInventory && (input.tracksImei ?? existing.tracksImei ?? false)
+  if (tracksImei && (input.tracksBatch ?? existing.tracksBatch)) {
+    throw new InvalidItemError(IMEI_AND_BATCH)
+  }
   // Stock already on hand has no IMEI records, or would lose them.
   if (tracksImei !== (existing.tracksImei ?? false) && state.hasStock) {
     throw new InvalidItemError(
@@ -250,10 +260,24 @@ export async function updateItem(
     )
   }
 
+  // Batch figures would go stale while bills stopped recording them.
+  if (
+    existing.tracksBatch &&
+    input.tracksBatch === false &&
+    state.hasBatchStock
+  ) {
+    throw new InvalidItemError(
+      'Batch tracking can be turned off once no batch has stock left.',
+    )
+  }
+
   return repository.update({
     ...existing,
     ...resolveSellingFields(input, existing),
     tracksImei,
+    tracksBatch:
+      input.tracksInventory &&
+      (input.tracksBatch ?? existing.tracksBatch ?? false),
     name,
     alias: input.alias?.trim() ?? '',
     barcode,

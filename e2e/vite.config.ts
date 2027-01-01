@@ -11,12 +11,14 @@ import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import viteReact, { reactCompilerPreset } from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
+import { fakeProviders } from './fake-providers.ts'
+
 const root = fileURLToPath(new URL('..', import.meta.url))
 
 export default defineConfig({
   root,
   // Its own cache, so a running `bun run dev` is left alone.
-  cacheDir: `${root}node_modules/.vite-e2e`,
+  cacheDir: `${root}node_modules/.vite-e2e${process.env.E2E_FAKE_PROVIDERS ? '-auth' : ''}`,
   resolve: {
     tsconfigPaths: true,
     alias: {
@@ -25,8 +27,11 @@ export default defineConfig({
       ),
     },
   },
-  server: { watch: { ignored: ['**/e2e/**', '**/test-results/**'] } },
+  server: {
+    watch: { ignored: ['**/e2e/**', '**/test-results/**', '**/.claude/**'] },
+  },
   plugins: [
+    process.env.E2E_FAKE_PROVIDERS ? fakeProviders() : null,
     tailwindcss(),
     tanstackStart(),
     viteReact(),

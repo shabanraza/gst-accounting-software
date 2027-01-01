@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Link, useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate, useSearch } from '@tanstack/react-router'
 
 import { Button } from '#/components/ui/button.tsx'
 import { Input } from '#/components/ui/input.tsx'
@@ -11,14 +11,17 @@ import {
   AuthPage,
 } from '#/features/auth/components/auth-form-layout.tsx'
 import { GoogleSignInButton } from '#/features/auth/components/google-sign-in-button.tsx'
-import { SHOW_GOOGLE_AUTH } from '#/features/auth/google-auth.ts'
+import { authErrorMessage } from '#/features/auth/email-verification-service.ts'
+import { useShowGoogle } from '#/features/auth/google-auth.ts'
 import { authClient } from '#/lib/auth-client.ts'
 
 export function LoginForm() {
   const navigate = useNavigate()
+  const search = useSearch({ from: '/login' })
+  const showGoogle = useShowGoogle()
   const [email, setEmail] = React.useState('')
   const [password, setPassword] = React.useState('')
-  const [error, setError] = React.useState<string | null>(null)
+  const [error, setError] = React.useState(authErrorMessage(search.error))
   const [isSubmitting, setIsSubmitting] = React.useState(false)
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -84,10 +87,15 @@ export function LoginForm() {
             {error}
           </p>
         ) : null}
+        {search.error === 'account_not_linked' ? (
+          <Button asChild variant="link">
+            <Link to="/forgot-password">Reset password</Link>
+          </Button>
+        ) : null}
         <Button className="w-full" disabled={isSubmitting} type="submit">
           {isSubmitting ? 'Signing in...' : 'Sign in'}
         </Button>
-        {SHOW_GOOGLE_AUTH ? (
+        {showGoogle ? (
           <>
             <AuthDivider />
             <GoogleSignInButton label="Continue with Google" />

@@ -664,6 +664,16 @@ function ItemForm({
                 Record the IMEI of every handset
               </Label>
             </div>
+            <div className="flex items-center gap-2 sm:col-span-2">
+              <Checkbox
+                checked={form.tracksBatch}
+                id="item-batch"
+                onCheckedChange={(checked) =>
+                  set({ tracksBatch: checked === true })
+                }
+              />
+              <Label htmlFor="item-batch">Keep stock by batch and expiry</Label>
+            </div>
           </FormSection>
         )}
         {item && !form.isService && form.tracksImei

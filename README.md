@@ -78,7 +78,7 @@ cp .env.example .env.local
 | `BETTER_AUTH_URL` | Yes | `http://localhost:3000` locally |
 | `GOOGLE_CLIENT_ID` | No | Google sign-in (optional) |
 | `GOOGLE_CLIENT_SECRET` | No | Google sign-in (optional) |
-| `VITE_ENABLE_GOOGLE_AUTH` | No | Google buttons show by default; `false` hides them (build-time) |
+| `VITE_ENABLE_GOOGLE_AUTH` | No | `false` hides the Google buttons (build-time) |
 | `RESEND_API_KEY` | No | Email (optional in dev) |
 | `VITE_GA_MEASUREMENT_ID` | No | Google Analytics 4 ID; blank turns analytics off (build-time) |
 | `VITE_GOOGLE_SITE_VERIFICATION` | No | Search Console HTML-tag value (build-time) |
@@ -91,26 +91,12 @@ cp .env.example .env.local
 2. Add an authorised redirect URI of `<BETTER_AUTH_URL>/api/auth/callback/google`
    — `http://localhost:3000/api/auth/callback/google` for local dev, plus your
    deployed URL for production.
-3. Put the client ID/secret in `.env.local`. The buttons are already visible —
-   they show by default so a fresh clone needs no extra flag.
+3. Put the client ID/secret in `.env.local`.
 4. For production, set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` as
    Cloudflare Worker secrets.
 
-Until the two secrets are set the buttons still render, and clicking one shows
-a "Google sign-in is unavailable" toast rather than failing silently.
-
-#### Hiding the Google buttons
-
-`VITE_ENABLE_GOOGLE_AUTH=false` hides them. Vite inlines it at build time, so a
-Cloudflare Worker secret will not work — it has to be set for the build:
-
-```bash
-VITE_ENABLE_GOOGLE_AUTH=false bun run build
-```
-
-`bun run deploy` already does this, so the deployed Worker ships without the
-buttons. If you deploy some other way (Cloudflare Workers Builds, or your own
-CI), set `VITE_ENABLE_GOOGLE_AUTH=false` as a build-time variable there too.
+The buttons appear once both secrets are set; no rebuild is needed.
+`VITE_ENABLE_GOOGLE_AUTH=false`, set at build time, hides them anyway.
 
 ### 4. Set up the database
 
@@ -221,10 +207,7 @@ Go to **Workers & Pages → your worker → Settings → Variables and secrets**
 
 Optional: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `RESEND_API_KEY`
 
-`bun run deploy` builds with the Google buttons hidden. To show them on the
-deployed app, run `bun run build && wrangler deploy` instead of `bun run deploy`
-— the Google secrets above have no effect on their own, because the toggle is
-inlined into the client bundle at build time.
+The Google buttons appear on the deployed app once both Google secrets are set.
 
 ### 4. Verify
 

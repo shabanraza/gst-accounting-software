@@ -32,6 +32,9 @@ export type VoucherLineDraft = {
   godownName: string
   /** Handsets on the line, for an IMEI-tracked item. */
   imeis?: Array<{ imei1: string; imei2?: string }>
+  /** For an item kept by batch; blank on a sale means soonest expiry. */
+  batchNo?: string
+  expiryDate?: string
 }
 
 export type ComputedVoucherLine = VoucherLineDraft & {

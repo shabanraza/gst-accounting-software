@@ -22,19 +22,19 @@ const { auth, withAppCallback } = await import('#/lib/auth.ts')
 const password = 'a-long-test-password'
 
 describe('withAppCallback', () => {
-  it('points the default callback at the app', () => {
+  it('points the default callback at the confirmation page', () => {
     expect(
       withAppCallback(
         'https://hisaabkro.in/api/auth/verify-email?token=t&callbackURL=%2F',
       ),
     ).toBe(
-      'https://hisaabkro.in/api/auth/verify-email?token=t&callbackURL=%2Fapp%2Fdashboard',
+      'https://hisaabkro.in/api/auth/verify-email?token=t&callbackURL=%2Fverify-email',
     )
   })
 
   it('handles a relative link', () => {
     expect(withAppCallback('/api/auth/verify-email?token=t')).toBe(
-      '/api/auth/verify-email?token=t&callbackURL=%2Fapp%2Fdashboard',
+      '/api/auth/verify-email?token=t&callbackURL=%2Fverify-email',
     )
   })
 
@@ -62,12 +62,16 @@ describe('auth email verification', () => {
     expect(sendVerificationEmail).toHaveBeenCalledTimes(1)
     const [{ to, url }] = sendVerificationEmail.mock.calls[0]
     expect(to).toBe('new-user@example.test')
-    expect(new URL(url).searchParams.get('callbackURL')).toBe('/app/dashboard')
+    expect(new URL(url).searchParams.get('callbackURL')).toBe('/verify-email')
   })
 
   it('lets an unverified user sign in with their password', async () => {
     await auth.api.signUpEmail({
-      body: { name: 'Second User', email: 'second-user@example.test', password },
+      body: {
+        name: 'Second User',
+        email: 'second-user@example.test',
+        password,
+      },
     })
 
     const result = await auth.api.signInEmail({
@@ -82,7 +86,11 @@ describe('auth email verification', () => {
     sendVerificationEmail.mockRejectedValueOnce(new Error('Resend is down'))
 
     const result = await auth.api.signUpEmail({
-      body: { name: 'Fourth User', email: 'fourth-user@example.test', password },
+      body: {
+        name: 'Fourth User',
+        email: 'fourth-user@example.test',
+        password,
+      },
     })
 
     expect(result.token).toBeTruthy()

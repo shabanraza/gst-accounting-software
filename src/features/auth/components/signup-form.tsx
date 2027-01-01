@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 
 import { trackEvent } from '#/features/analytics/events.ts'
@@ -15,7 +15,7 @@ import {
   AuthPage,
 } from '#/features/auth/components/auth-form-layout.tsx'
 import { GoogleSignInButton } from '#/features/auth/components/google-sign-in-button.tsx'
-import { SHOW_GOOGLE_AUTH } from '#/features/auth/google-auth.ts'
+import { useShowGoogle } from '#/features/auth/google-auth.ts'
 import { useTRPC } from '#/integrations/trpc/react.ts'
 import { authClient } from '#/lib/auth-client.ts'
 
@@ -34,13 +34,17 @@ function signupErrorMessage(error: { message?: string }) {
 export function SignupForm() {
   const navigate = useNavigate()
   const trpc = useTRPC()
+  const queryClient = useQueryClient()
+  const showGoogle = useShowGoogle()
   const [name, setName] = React.useState('')
   const [email, setEmail] = React.useState('')
   const [password, setPassword] = React.useState('')
   const [productUpdates, setProductUpdates] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = React.useState(false)
-  const optIn = useMutation(trpc.preferences.setProductUpdates.mutationOptions())
+  const optIn = useMutation(
+    trpc.preferences.setProductUpdates.mutationOptions(),
+  )
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -60,12 +64,19 @@ export function SignupForm() {
     }
     trackEvent('sign_up', { method: 'email' })
 
-    if (productUpdates) {
+    const { required } = await queryClient
+      .fetchQuery({
+        ...trpc.auth.verification.queryOptions(),
+        staleTime: 0,
+      })
+      .catch(() => ({ required: false }))
+
+    if (productUpdates && !required) {
       // The account exists either way; the in-app prompt asks again if this fails.
       await optIn.mutateAsync({ enabled: true }).catch(() => undefined)
     }
     setIsSubmitting(false)
-    void navigate({ to: '/onboarding' })
+    void navigate({ to: required ? '/verify-email' : '/onboarding' })
   }
 
   return (
@@ -125,7 +136,7 @@ export function SignupForm() {
         <Button className="w-full" disabled={isSubmitting} type="submit">
           {isSubmitting ? 'Creating account...' : 'Create account'}
         </Button>
-        {SHOW_GOOGLE_AUTH ? (
+        {showGoogle ? (
           <>
             <AuthDivider />
             <GoogleSignInButton label="Sign up with Google" />

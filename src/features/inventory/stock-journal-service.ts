@@ -1,3 +1,4 @@
+import { splitAcrossBatches } from '#/features/inventory/batch-stock.ts'
 import { DomainError } from '#/lib/domain-error.ts'
 import Decimal from 'decimal.js'
 
@@ -334,7 +335,7 @@ export async function postStockAdjustment(
   const movements = await recordStockMovements(
     deps.stock,
     deps.stock,
-    movementInputs,
+    await splitAcrossBatches(deps.stock, input.companyId, movementInputs),
   )
 
   const net = movements.reduce(

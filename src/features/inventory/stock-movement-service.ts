@@ -26,6 +26,9 @@ export type RecordStockMovementInput = {
   referenceId: string
   occurredOn: string
   godownName?: string | null
+  /** For items kept by batch; blank is stock with no batch. */
+  batchNo?: string
+  expiryDate?: string
   /**
    * Cost of an inbound movement (2dp). Omitted, stock comes in at the item's
    * current moving average. Ignored for outbound movements, which always leave
@@ -51,6 +54,11 @@ export type StockMovementRecord = Omit<
 }
 
 export interface StockMovementRepository {
+  /** Every movement of these items, for working out batch stock. */
+  listByItemIds: (
+    companyId: string,
+    itemIds: Array<string>,
+  ) => Promise<Array<StockMovementRecord>>
   createMovement: (
     movement: StockMovementRecord,
   ) => Promise<StockMovementRecord>
@@ -180,7 +188,9 @@ function valueWithShortage(
   shortageRate: string,
 ): Decimal {
   const onHand = Decimal.max(balanceQuantity, 0)
-  const onHandValue = onHand.gt(0) ? Decimal.max(balanceValue, 0) : new Decimal(0)
+  const onHandValue = onHand.gt(0)
+    ? Decimal.max(balanceValue, 0)
+    : new Decimal(0)
   return onHandValue
     .plus(moved.minus(onHand).times(shortageRate || '0'))
     .toDecimalPlaces(2, Decimal.ROUND_HALF_UP)

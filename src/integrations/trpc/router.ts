@@ -81,6 +81,7 @@ import { createProductUpdatesService } from '#/features/product-updates/product-
 import { createResendAudience } from '#/features/product-updates/resend-audience.ts'
 import { sendEmail } from '#/lib/email.ts'
 
+import { createAuthRouter } from '#/features/auth/auth-router.ts'
 import { createTRPCRouter, publicProcedure } from './init'
 
 const financialYearRepository = createFinancialYearRepository()
@@ -111,6 +112,7 @@ const postingTransaction = createPostingTransaction({
 const eWayBillRepository = createEWayBillRepository()
 
 export const trpcRouter = createTRPCRouter({
+  auth: createTRPCRouter(createAuthRouter()),
   health: {
     ping: publicProcedure.query(() => ({ ok: true })),
   },
