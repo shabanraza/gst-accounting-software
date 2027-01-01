@@ -13,8 +13,44 @@ built. Never include customer names, balances or other real data.
 
 ## [Unreleased]
 
+## [0.8.0] - 2027-01-01
+
+### Added
+
+- Counter billing: a fast billing screen with split payment and a thermal receipt.
+- Cash & bank: bank accounts, cash in hand, transfers, cheques, loans, expenses and other income such as rent or commission.
+- Manufacturing: make an item from raw materials, with labour and other costs added to its cost.
+- Batch and expiry tracking, with a Batch expiry page. Sales use the batch that expires first, and expired stock is not sold.
+- IMEI tracking for mobile phones: record each handset when you buy it, and pick it by scanning when you sell.
+- Bill in a second unit, and give wholesale customers wholesale prices.
+- A reports centre with more reports, including profit, discounts and sales by salesperson.
+- Save a sale or purchase as a draft, add a salesperson, TDS or TCS, and attach files to a sale.
+- Your signature on invoices, and photos on items.
+- A choice of four invoice designs, and a new default layout with GST for each item and a tax summary.
+- Type your own sales invoice number.
+- Bill customers outside India without GST, reported as exports in GSTR-1 and GSTR-3B.
+- Edit a sales invoice, and edit or cancel a purchase bill.
+- Add many items to a bill at once, and duplicate, insert or move lines.
+- Delete items that have no transactions, and add item groups without leaving the item form.
+- Take a payment to the supplier while saving a purchase bill.
+- See the last prices for an item while billing, and use + in the menu to start a new entry.
+- A Contact support button on the Ask AI page.
+
+### Changed
+
+- A new navy design, reworked sale, purchase, party and item screens, and a calmer dashboard.
+- Purchase bills: a discount on the whole bill before or after GST, round off, and total quantity. IMEI numbers can be added later.
+- Pages load faster.
+
 ### Fixed
 
+- A sales invoice with a receipt or return against it can no longer be cancelled by mistake.
+- Returns are no longer counted twice in party statements.
+- Invoice and receipt numbers now carry on into a new financial year.
+- Files attached to purchase bills are now kept and can be downloaded.
+- Inviting a teammate again, and opening the app over a plain http address, no longer fail.
+- A repeated item name now says the item already exists.
+- Any item on a bill or invoice can be returned, not only the first.
 - Item rates, MRP, conversion, reorder level and opening stock qty now accept numbers only. Something like "50 BOX" or "80 Rs" asks you to correct it, instead of failing with a technical error or being saved as typed.
 
 ## [0.7.0] - 2026-12-08
