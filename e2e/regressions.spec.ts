@@ -58,7 +58,7 @@ test('the items table of an invoice with TCS totals its own rows', async ({
   await page.goto(`/app/sales/${invoice.id}/print`, {
     waitUntil: 'networkidle',
   })
-  const totalRow = page.getByRole('row', { name: /^Total ₹/ })
+  const totalRow = page.getByRole('row', { name: /Total 10 Piece/ })
   await expect(totalRow.getByRole('cell').last()).toHaveText('₹1,180.00', {
     timeout: 5_000,
   })
