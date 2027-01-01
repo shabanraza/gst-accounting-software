@@ -1,3 +1,4 @@
+import { baseQuantity } from '#/features/inventory/unit-conversion.ts'
 import { z } from 'zod'
 import {
   itemPricesInputSchema,
@@ -26,7 +27,6 @@ import {
   parseSeries,
 } from '#/features/sales/invoice-number.ts'
 import { salesSeriesOptions } from '#/features/app-shell/data/india-masters.ts'
-import { suppliedQuantity } from '#/features/documents/bill-line-extras.ts'
 import { nextDocumentNumber } from '#/features/documents/document-sequence-service.ts'
 import {
   ShareSecretMissingError,
@@ -84,6 +84,10 @@ const lineSchema = z.object({
   description: z.string().min(1),
   quantity: z.string().min(1),
   unit: z.string().min(1),
+  unitFactor: z
+    .string()
+    .regex(/^\d{1,9}(\.\d{1,6})?$/)
+    .optional(),
   rate: z.string().min(1),
   gstRate: z.string().min(1),
   discountPercent: z.string().optional(),
@@ -365,7 +369,7 @@ export async function postSalesInvoiceWithEffects(
     ? await postSaleReceipts(tx, receipts, posted, input, actorUserId)
     : posted
   const stockOutQuantity = invoice.lines
-    .reduce((sum, line) => sum + Number(suppliedQuantity(line)), 0)
+    .reduce((sum, line) => sum + Number(baseQuantity(line)), 0)
     .toFixed(0)
 
   await recordSalesSummary(tx.dashboard, {

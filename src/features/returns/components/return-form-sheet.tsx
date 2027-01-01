@@ -113,6 +113,7 @@ export function ReturnFormSheet({
     quantity: string
     description: string
     unit: string
+    unitFactor?: string
     rate: string
     gstRate: string
     imeis?: Array<ImeiPair> | null

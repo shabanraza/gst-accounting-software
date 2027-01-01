@@ -3,6 +3,11 @@ import {
   billLineExtras,
   suppliedQuantity,
 } from '#/features/documents/bill-line-extras.ts'
+import {
+  baseQuantity,
+  stockUnit,
+  unitFactorFor,
+} from '#/features/inventory/unit-conversion.ts'
 import type { BillLineExtras } from '#/features/documents/bill-line-extras.ts'
 import { registerHandsets } from '#/features/inventory/item-unit-service.ts'
 import type {
@@ -52,6 +57,8 @@ export type PurchaseBillLineInput = BillLineExtras & {
   gstRate: string
   discountPercent?: string
   godownName?: string | null
+  /** Base units in one `unit`; kept from the saved line when editing. */
+  unitFactor?: string
   /** One entry per handset, for an IMEI-tracked item. */
   imeis?: Array<ImeiPair> | null
 }
@@ -396,6 +403,7 @@ export async function postPurchaseBill(
   const stockedLines: Array<{
     line: PurchaseBillLineRecord
     itemName: string
+    baseUnit: string | undefined
     value: Decimal
   }> = []
   if (!input.skipStockMovement) {
@@ -407,6 +415,7 @@ export async function postPurchaseBill(
       stockedLines.push({
         line,
         itemName: item?.name ?? line.description,
+        baseUnit: item?.baseUnit,
         value: lineCosts[index],
       })
     }
@@ -450,6 +459,7 @@ export async function postPurchaseBill(
 
   for (const line of lines) {
     const item = deps.items ? await deps.items.findById(line.itemId) : null
+    line.unitFactor = unitFactorFor(item, line.unit, line.unitFactor)
     if (!item) continue
     const imeis = await registerHandsets(deps.units, item, {
       quantity: suppliedQuantity(line),
@@ -475,14 +485,14 @@ export async function postPurchaseBill(
   await recordStockMovements(
     deps.stock,
     deps.stock,
-    stockedLines.map(({ line, itemName, value }) => ({
+    stockedLines.map(({ line, itemName, baseUnit, value }) => ({
       companyId: input.companyId,
       itemId: line.itemId,
       itemName,
       value: formatMoney(value),
       movementType: 'purchase_in',
-      quantity: suppliedQuantity(line),
-      unit: line.unit,
+      quantity: baseQuantity(line),
+      unit: stockUnit(baseUnit ? { baseUnit } : null, line),
       referenceType: 'purchase_bill',
       referenceId: billId,
       occurredOn: input.billDate,

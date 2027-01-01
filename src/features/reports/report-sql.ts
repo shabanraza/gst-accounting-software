@@ -205,17 +205,20 @@ function returnedLines(companyId: string) {
       from (
         select n.id as note_id, n.taxable_amount::numeric as taxable,
           n.total_gst_amount::numeric as gst, l.id as line_id, l.item_id, l.gst_rate,
-          l.taxable_amount::numeric as line_taxable, l.quantity::numeric as line_quantity,
-          sum(l.quantity::numeric) over (partition by n.id, l.item_id) as billed,
+          l.taxable_amount::numeric as line_taxable,
+          l.quantity::numeric * l.unit_factor::numeric as line_quantity,
+          sum(l.quantity::numeric * l.unit_factor::numeric) over (partition by n.id, l.item_id) as billed,
           coalesce(r.quantity, 0) as back,
           coalesce(l.taxable_amount::numeric * r.quantity
-            / nullif(sum(l.quantity::numeric) over (partition by n.id, l.item_id), 0), 0) as stock_weight
+            / nullif(sum(l.quantity::numeric * l.unit_factor::numeric) over (partition by n.id, l.item_id), 0), 0) as stock_weight
         from credit_debit_notes n
         join (
-          select id, sales_invoice_id::text as document_id, item_id, gst_rate, quantity, taxable_amount from sales_invoice_lines
+          select id, sales_invoice_id::text as document_id, item_id, gst_rate, quantity, unit_factor, taxable_amount
+          from sales_invoice_lines
           where sales_invoice_id in (select id from sales_invoices where company_id = ${companyId})
           union all
-          select id, purchase_bill_id::text, item_id, gst_rate, quantity, taxable_amount from purchase_bill_lines
+          select id, purchase_bill_id::text, item_id, gst_rate, quantity, unit_factor, taxable_amount
+          from purchase_bill_lines
           where purchase_bill_id in (select id from purchase_bills where company_id = ${companyId})
         ) l on l.document_id = n.reference_document_id
         left join (${returnMatches(companyId)}) m on m.note_id = n.id
@@ -247,14 +250,16 @@ function lines(companyId: string) {
   from (
     select l.id::text as id, 'line' as part, 'sale' as kind, i.invoice_date as date,
       i.customer_id as party_id, l.item_id, l.gst_rate::numeric as gst_rate,
-      l.quantity::numeric as quantity, l.taxable_amount::numeric as net,
+      l.quantity::numeric * l.unit_factor::numeric as quantity,
+      l.taxable_amount::numeric as net,
       l.gst_amount::numeric as gst, 0::numeric as cost
     from sales_invoice_lines l
     join sales_invoices i on i.id = l.sales_invoice_id
     where i.company_id = ${companyId} and i.status <> 'cancelled'
     union all
     select l.id::text, 'line', 'purchase', b.bill_date, b.supplier_id, l.item_id,
-      l.gst_rate::numeric, l.quantity::numeric, l.taxable_amount::numeric,
+      l.gst_rate::numeric, l.quantity::numeric * l.unit_factor::numeric,
+      l.taxable_amount::numeric,
       l.gst_amount::numeric, 0
     from purchase_bill_lines l
     join purchase_bills b on b.id = l.purchase_bill_id

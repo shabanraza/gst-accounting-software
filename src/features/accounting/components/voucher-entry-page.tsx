@@ -122,9 +122,14 @@ import { useProductUpdatesPrompt } from '#/features/product-updates/use-product-
 import type { VoucherPreviewTarget } from '#/features/documents/components/voucher-preview-sheet.tsx'
 import { CreateItemDialog } from '#/features/inventory/components/create-item-dialog.tsx'
 import {
+  repriceForBuyer,
   repriceLines,
   resolveSalePrice,
 } from '#/features/inventory/sale-price.ts'
+import {
+  baseQuantity,
+  convertLineRates,
+} from '#/features/inventory/unit-conversion.ts'
 import { useCompanySettings } from '#/features/settings/use-company-settings.ts'
 import { findItemByBarcode } from '#/features/inventory/barcode.ts'
 import { CreatePartyDialog } from '#/features/parties/components/create-party-dialog.tsx'
@@ -638,6 +643,7 @@ function VoucherEntryForm({
           // customer is changed to one in India.
           gstRate: exported ? (item?.gstRate ?? line.gstRate) : line.gstRate,
           unit: line.unit,
+          unitFactor: line.unitFactor,
           uqc: uqcForUnit(line.unit),
           quantity: line.quantity,
           rate: line.rate,
@@ -871,7 +877,12 @@ function VoucherEntryForm({
         sellableStock(
           items,
           stockQuery.data,
-          editInvoiceId ? loadedInvoice?.lines : undefined,
+          editInvoiceId
+            ? loadedInvoice?.lines.map((line) => ({
+                itemId: line.itemId,
+                quantity: baseQuantity(line),
+              }))
+            : undefined,
         ),
       )
     : {}
@@ -922,6 +933,7 @@ function VoucherEntryForm({
       .filter((line) => line.itemId)
       .map((line) => [
         line.itemId,
+        line.unit,
         line.quantity,
         line.rate,
         line.discountPercent,
@@ -995,6 +1007,7 @@ function VoucherEntryForm({
       // Without GST on the bill, a price that includes it is charged whole.
       taxMode: chargesGst ? rateMode : ('inclusive' as const),
       listRate: activePriceListId ? priceListRates[itemId] : undefined,
+      wholesale: party?.wholesalePrice,
     }
   }
 
@@ -1012,7 +1025,7 @@ function VoucherEntryForm({
           (id) => salePriceContext(id),
           (id) => salePriceContext(id, nextTaxMode),
         )
-      : after
+      : convertLineRates(before, after)
   }
 
   function updateLine(key: string, patch: Partial<VoucherLineDraft>) {
@@ -1063,6 +1076,20 @@ function VoucherEntryForm({
     setPartyId(nextPartyId)
     setChosenDays(undefined)
     setPartyDetails({})
+    if (isSales) {
+      setLines((current) =>
+        repriceForBuyer(
+          current,
+          (id) => items.find((item) => item.id === id),
+          (id) => salePriceContext(id),
+          {
+            wholesale: Boolean(nextParty?.wholesalePrice),
+            keepsPriceList:
+              (nextParty?.priceListId ?? null) === activePriceListId,
+          },
+        ),
+      )
+    }
     if (nextParty) {
       applyPartySupply(nextParty.stateCode)
       // A composition supplier charges no GST.
@@ -1101,6 +1128,7 @@ function VoucherEntryForm({
       hsnCode: item.hsnCode,
       gstRate: isSales ? item.gstRate : purchaseGstRate(item, party),
       unit: item.baseUnit,
+      unitFactor: '1',
       uqc: uqcForUnit(item.baseUnit),
       ...(isSales
         ? {
@@ -1419,6 +1447,7 @@ function VoucherEntryForm({
             description: line.itemName,
             quantity: line.quantity,
             unit: line.unit,
+            unitFactor: line.unitFactor,
             rate: line.rate,
             gstRate: line.gstRate,
             discountPercent: lineDiscountPercent(line),
@@ -1499,6 +1528,7 @@ function VoucherEntryForm({
             description: line.itemName,
             quantity: line.quantity,
             unit: line.unit,
+            unitFactor: line.unitFactor,
             rate: line.rate,
             gstRate: line.gstRate,
             discountPercent: lineDiscountPercent(line),

@@ -68,6 +68,7 @@ import {
 import { CounterCustomerDialog } from '#/features/sales/components/counter-customer.tsx'
 import { PrintedReceipt } from '#/features/sales/components/counter-receipt.tsx'
 import {
+  repriceForBuyer,
   repriceLines,
   resolveSalePrice,
 } from '#/features/inventory/sale-price.ts'
@@ -275,6 +276,7 @@ function Counter({
     // Without GST on the bill, a price that includes it is charged whole.
     taxMode: chargesGst ? taxMode : ('inclusive' as const),
     listRate: listRates.get(itemId),
+    wholesale: customer?.wholesalePrice,
   })
   const priceOf = (item: ItemRecord) =>
     resolveSalePrice(item, '1', priceContext(item.id))
@@ -290,6 +292,7 @@ function Counter({
       hsnCode: item.hsnCode,
       gstRate: item.gstRate,
       unit: item.baseUnit,
+      unitFactor: '1',
       uqc: uqcForUnit(item.baseUnit),
       ...priceOf(item),
       godownName: godown,
@@ -516,6 +519,7 @@ function Counter({
           description: line.itemName,
           quantity: line.quantity,
           unit: line.unit,
+          unitFactor: line.unitFactor,
           rate: line.rate,
           gstRate: line.gstRate,
           discountPercent: line.discountPercent || '0',
@@ -1071,7 +1075,13 @@ function Counter({
         }
         onOpenChange={setCustomerOpen}
         onSelect={(next) => {
-          patchBill({ customerId: next?.id ?? null })
+          patchBill({
+            customerId: next?.id ?? null,
+            lines: repriceForBuyer(bill.lines, itemById, priceContext, {
+              wholesale: Boolean(next?.wholesalePrice),
+              keepsPriceList: (next?.priceListId ?? null) === priceListId,
+            }),
+          })
           setSaveError(null)
           focusScan()
         }}

@@ -65,13 +65,6 @@ export function cellProblem(
     const problem = bulkCellProblem(field, typed)
     if (problem) return problem
   }
-  if (
-    field === 'wholesaleMinQuantity' &&
-    Number(cellValue(item, 'wholesaleRate', edits)) > 0 &&
-    !(Number(cellValue(item, field, edits)) > 0)
-  ) {
-    return 'Enter the quantity the wholesale price starts from'
-  }
   return null
 }
 

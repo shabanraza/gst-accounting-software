@@ -1,3 +1,4 @@
+import { inBaseUnit } from '#/features/inventory/unit-conversion.ts'
 import Decimal from 'decimal.js'
 
 import { z } from 'zod'
@@ -313,7 +314,7 @@ export function createAssistantTools(
           for (const line of row.lines) {
             add(
               items.get(line.itemId) ?? line.description,
-              line.quantity,
+              inBaseUnit(line.quantity, line.unitFactor),
               line.taxableAmount,
             )
           }

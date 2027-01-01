@@ -1,3 +1,4 @@
+import { inBaseUnit } from '#/features/inventory/unit-conversion.ts'
 import Decimal from 'decimal.js'
 
 import { isCashOrBankLedger } from '#/features/accounting/chart-of-accounts.ts'
@@ -138,6 +139,7 @@ type DocumentLine = {
   itemId: string
   quantity: string
   unit: string
+  unitFactor?: string
   gstRate: string
   taxableAmount: string
   gstAmount: string
@@ -156,7 +158,9 @@ function returnLines(
   const billed = groupBy(lines, (line) => line.itemId)
   const back = groupBy(returned?.movements ?? [], (row) => row.itemId)
   const share = (line: DocumentLine, amount: Money) => {
-    const total = sum(billed.get(line.itemId) ?? [], (row) => row.quantity)
+    const total = sum(billed.get(line.itemId) ?? [], (row) =>
+      inBaseUnit(row.quantity, row.unitFactor),
+    )
     return total.isZero()
       ? ZERO
       : dec(amount)
@@ -169,7 +173,9 @@ function returnLines(
     .map((line, index) => ({
       line,
       weight: usesStock ? byStock[index] : dec(line.taxableAmount),
-      quantity: usesStock ? share(line, line.quantity) : ZERO,
+      quantity: usesStock
+        ? share(line, inBaseUnit(line.quantity, line.unitFactor))
+        : ZERO,
     }))
     .filter((entry) => entry.weight.gt(0))
     .sort((a, b) => (a.line.id < b.line.id ? -1 : 1))
@@ -529,7 +535,7 @@ class SourceRows {
           part: 'line',
           itemId: line.itemId,
           gstRate: line.gstRate,
-          quantity: dec(line.quantity),
+          quantity: dec(inBaseUnit(line.quantity, line.unitFactor)),
           net: dec(line.taxableAmount),
           gst: dec(line.gstAmount),
         })

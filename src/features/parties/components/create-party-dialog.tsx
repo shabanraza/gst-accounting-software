@@ -155,6 +155,7 @@ function PartyForm({
       // Empty means the company's usual terms.
       paymentTermsDays: party ? String(party.paymentTermsDays) : '',
       priceListId: party?.priceListId ?? '',
+      wholesalePrice: party?.wholesalePrice ?? false,
       partyGroup: party?.partyGroup ?? '',
       whatsappNumber: party?.whatsappNumber ?? '',
       gstType: party?.gstType ?? '',
@@ -368,6 +369,8 @@ function PartyForm({
         form.paymentTermsDays || settings.defaultPaymentTermsDays,
       ),
       priceListId: form.priceListId || null,
+      wholesalePrice:
+        form.partyType !== 'supplier' && form.wholesalePrice,
       partyGroup: form.partyGroup,
       whatsappNumber: form.whatsappNumber.trim(),
       gstType: form.gstType,
@@ -678,6 +681,7 @@ function PartyForm({
           form.pan,
           form.partyGroup,
           form.priceListId,
+          form.wholesalePrice ? 'yes' : '',
         )}
         onOpenChange={toggleSection('more')}
         open={sections.more}
@@ -735,6 +739,18 @@ function PartyForm({
               value={form.priceListId || 'none'}
             />
           </Field>
+        ) : null}
+        {form.partyType !== 'supplier' ? (
+          <div className="flex items-center gap-2 sm:col-span-2">
+            <Checkbox
+              checked={form.wholesalePrice}
+              id="party-wholesale"
+              onCheckedChange={(checked) =>
+                set({ wholesalePrice: checked === true })
+              }
+            />
+            <Label htmlFor="party-wholesale">Wholesale price</Label>
+          </div>
         ) : null}
       </FormSection>
 

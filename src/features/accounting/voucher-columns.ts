@@ -2,7 +2,7 @@
 const DEFAULT_WIDTHS = {
   item: 148,
   qty: 96,
-  unit: 64,
+  unit: 84,
   rate: 128,
   disc: 112,
   // Fits ₹99,99,99,999.99.

@@ -1,6 +1,11 @@
 import Decimal from 'decimal.js'
 
 import {
+  inBaseUnit,
+  stockUnit,
+} from '#/features/inventory/unit-conversion.ts'
+
+import {
   namesEveryHandset,
   returnHandsetsToSupplier,
 } from '#/features/inventory/item-unit-service.ts'
@@ -14,6 +19,7 @@ import {
   fitReturnToDocument,
   priceReturnLine,
   recordCreditDebitNote,
+  returnUnitFactor,
 } from '#/features/returns/credit-debit-note-service.ts'
 import { recordStockMovement } from '#/features/inventory/stock-movement-service.ts'
 
@@ -160,13 +166,15 @@ export async function postPurchaseReturn(
 
   let returnedCost = new Decimal(0)
   for (const line of input.lines) {
+    const item = await deps.items?.findById(line.itemId)
+    const unitFactor = returnUnitFactor(bill, line)
     const movement = await recordStockMovement(deps.stock, deps.stock, {
       companyId: input.companyId,
       itemId: line.itemId,
       itemName: line.description,
       movementType: 'purchase_return_out',
-      quantity: line.quantity,
-      unit: line.unit,
+      quantity: inBaseUnit(line.quantity, unitFactor),
+      unit: stockUnit(item, { unit: line.unit, unitFactor }),
       referenceType: 'purchase_return',
       referenceId: returnId,
       occurredOn: input.returnDate,

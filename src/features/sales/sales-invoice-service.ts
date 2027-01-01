@@ -3,6 +3,11 @@ import {
   billLineExtras,
   suppliedQuantity,
 } from '#/features/documents/bill-line-extras.ts'
+import {
+  baseQuantity,
+  stockUnit,
+  unitFactorFor,
+} from '#/features/inventory/unit-conversion.ts'
 import type { BillLineExtras } from '#/features/documents/bill-line-extras.ts'
 import { cancelPaymentVoucher } from '#/features/payments/payment-voucher-service.ts'
 import {
@@ -83,6 +88,8 @@ export type SalesInvoiceLineInput = BillLineExtras & {
   gstRate: string
   discountPercent?: string
   godownName?: string | null
+  /** Base units in one `unit`; kept from the saved line when editing. */
+  unitFactor?: string
   /** The handsets sold, by either IMEI, for an IMEI-tracked item. */
   imeis?: Array<ImeiPair> | null
 }
@@ -480,6 +487,7 @@ export async function postSalesInvoice(
   const stockLines: Array<RecordStockMovementInput> = []
   for (const line of lines) {
     const item = await findItem(line.itemId)
+    line.unitFactor = unitFactorFor(item, line.unit, line.unitFactor)
     if (item) {
       const sold = await sellHandsets(deps.units, item, {
         quantity: suppliedQuantity(line),
@@ -499,8 +507,8 @@ export async function postSalesInvoice(
       itemId: line.itemId,
       itemName: item?.name ?? line.description,
       movementType: 'sale_out',
-      quantity: suppliedQuantity(line),
-      unit: line.unit,
+      quantity: baseQuantity(line),
+      unit: stockUnit(item, line),
       referenceType: 'sales_invoice',
       referenceId: invoiceId,
       occurredOn: input.invoiceDate,
@@ -760,8 +768,8 @@ export async function cancelSalesInvoice(
       companyId: invoice.companyId,
       itemId: line.itemId,
       movementType: 'sales_return_in',
-      quantity: suppliedQuantity(line),
-      unit: line.unit,
+      quantity: baseQuantity(line),
+      unit: stockUnit(item, line),
       referenceType: 'sales_invoice_cancel',
       referenceId: invoice.id,
       occurredOn: invoice.invoiceDate,
@@ -777,7 +785,7 @@ export async function cancelSalesInvoice(
 
   if (deps.dashboard) {
     const stockOutQuantity = invoice.lines
-      .reduce((sum, line) => sum + Number(suppliedQuantity(line)), 0)
+      .reduce((sum, line) => sum + Number(baseQuantity(line)), 0)
       .toFixed(0)
 
     await reverseSalesSummary(deps.dashboard, {

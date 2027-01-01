@@ -1,6 +1,11 @@
 import Decimal from 'decimal.js'
 
-type SoldLine = { itemId: string; quantity: string; taxableAmount: string }
+type SoldLine = {
+  itemId: string
+  quantity: string
+  unitFactor?: string
+  taxableAmount: string
+}
 
 function decimal(value: string | undefined) {
   const parsed = Number(value)
@@ -21,7 +26,11 @@ export function billProfit(
     .minus(decimal(billDiscount))
   const cost = lines.reduce(
     (sum, line) =>
-      sum.plus(decimal(line.quantity).mul(decimal(unitCostOf(line.itemId)))),
+      sum.plus(
+        decimal(line.quantity)
+          .mul(line.unitFactor || '1')
+          .mul(decimal(unitCostOf(line.itemId))),
+      ),
     new Decimal(0),
   )
   const profit = sale.minus(cost)

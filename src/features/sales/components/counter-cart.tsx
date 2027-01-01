@@ -5,6 +5,7 @@ import { Button } from '#/components/ui/button.tsx'
 import { Input } from '#/components/ui/input.tsx'
 import { formatInr } from '#/lib/format-inr.ts'
 import { isAmountTyping } from '#/lib/amount-schema.ts'
+import { LineUnitSelect } from '#/features/inventory/components/line-unit-select.tsx'
 import { cn } from '#/lib/utils.ts'
 
 import type {
@@ -122,7 +123,10 @@ export function CounterCart({
 }: CounterCartProps) {
   const short = (line: ComputedVoucherLine) => {
     const stock = stockOf(line.itemId)
-    return stock !== null && Number(line.quantity) > stock
+    return (
+      stock !== null &&
+      Number(line.quantity) * Number(line.unitFactor || '1') > stock
+    )
   }
   // A line just scanned may be past the end of a long bill.
   const list = React.useRef<HTMLUListElement>(null)
@@ -196,15 +200,19 @@ export function CounterCart({
                     </span>
                   </button>
                 ) : (
-                  <span className="truncate text-xs text-muted-foreground tabular-nums">
-                    {line.unit}
+                  <div className="truncate text-xs text-muted-foreground tabular-nums">
+                    <LineUnitSelect
+                      line={line}
+                      onChange={(patch) => onPatch(line.key, patch)}
+                      row={index}
+                    />
                     {showsGst ? ` · GST ${Number(line.gstRate)}%` : ''}
                     {short(line) ? (
                       <span className="text-destructive">
                         {` · ${stockOf(line.itemId)} in stock`}
                       </span>
                     ) : null}
-                  </span>
+                  </div>
                 )}
               </div>
               <span className="text-right font-medium tabular-nums md:hidden">
