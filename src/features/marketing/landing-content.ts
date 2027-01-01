@@ -97,7 +97,7 @@ export const SHOWCASE = {
       screenshot: {
         src: '/screenshots/sales-invoice.webp',
         width: 1200,
-        height: 950,
+        height: 1013,
         alt: 'A GST tax invoice printed from HisaabKro with item lines, HSN codes, CGST and SGST split and the invoice total',
       },
     },
@@ -115,7 +115,7 @@ export const SHOWCASE = {
       screenshot: {
         src: '/screenshots/inventory.webp',
         width: 1400,
-        height: 784,
+        height: 913,
         alt: 'HisaabKro stock screen listing items with quantity in stock, average cost and stock value',
       },
     },
@@ -132,7 +132,7 @@ export const SHOWCASE = {
       screenshot: {
         src: '/screenshots/ageing.webp',
         width: 1400,
-        height: 365,
+        height: 811,
         alt: 'HisaabKro receivables and payables ageing report grouped by how many days each amount is overdue',
       },
     },
@@ -149,7 +149,7 @@ export const SHOWCASE = {
       screenshot: {
         src: '/screenshots/hsn-summary.webp',
         width: 1400,
-        height: 375,
+        height: 412,
         alt: 'HisaabKro HSN summary report with taxable value and GST for each HSN code',
       },
     },

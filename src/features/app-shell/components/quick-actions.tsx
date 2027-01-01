@@ -23,13 +23,6 @@ const ICONS: Record<QuickActionKey, typeof FilePlusIcon> = {
   payment: BanknoteArrowUpIcon,
 }
 
-const TONES: Record<QuickActionKey, string> = {
-  sale: 'var(--money-in)',
-  purchase: 'var(--money-out)',
-  receipt: 'var(--money-in)',
-  payment: 'var(--money-out)',
-}
-
 /** Typing in a field or working in a dialog must never navigate away. */
 export function isBusyTarget(target: EventTarget | null) {
   const element = target as HTMLElement | null
@@ -87,12 +80,7 @@ export function QuickActionsBar({
             variant="ghost"
           >
             <Link search={action.search} to={action.to}>
-              <span
-                className="icon-duotone grid size-8 shrink-0 place-items-center rounded-lg bg-[color-mix(in_oklch,var(--icon-tone)_14%,transparent)]"
-                style={
-                  { '--icon-tone': TONES[action.key] } as React.CSSProperties
-                }
-              >
+              <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
                 <Icon className="size-4" />
               </span>
               <span className="truncate">{action.label}</span>

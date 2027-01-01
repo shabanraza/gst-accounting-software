@@ -14,7 +14,6 @@ import {
 import { Skeleton } from '#/components/ui/skeleton.tsx'
 import { Tabs, TabsList, TabsTrigger } from '#/components/ui/tabs.tsx'
 import { formatInr } from '#/lib/format-inr.ts'
-import { cn } from '#/lib/utils.ts'
 
 import type { PartyBalance } from '#/features/dashboard/dashboard-owner-service.ts'
 
@@ -69,10 +68,7 @@ export function TopDuesCard({
                 </Badge>
               ) : null}
               <span
-                className={cn(
-                  'shrink-0 font-medium tabular-nums',
-                  isReceivable ? 'text-money-in' : 'text-money-out',
-                )}
+                className="shrink-0 font-medium tabular-nums"
               >
                 {formatInr(row.outstandingAmount)}
               </span>

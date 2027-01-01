@@ -53,6 +53,11 @@ the mapping in the table above.
 
 ## The hybrid rule (read this before styling anything)
 
+**Owner's override for the dashboard:** its shortcuts, money tiles, to-do rows
+and party dues are neutral. Icons sit on `bg-muted`, amounts are
+`text-foreground`, and colour appears only as a signal (overdue, due soon,
+change since last month). Tinting every tile read as clutter.
+
 **Hero/summary surfaces** — dashboard priority cards, empty states,
 onboarding, confirmations/toasts — get the full "Rich Ledger" treatment:
 saturated semantic color, duotone icons, the larger `--radius-hero` corner

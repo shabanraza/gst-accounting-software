@@ -5,16 +5,14 @@ import {
   ReceiptIndianRupeeIcon,
   TrendingUpIcon,
 } from 'lucide-react'
-import type { CSSProperties, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 
 import { Badge } from '#/components/ui/badge.tsx'
 import { Card, CardContent } from '#/components/ui/card.tsx'
 import { CountUpNumber } from '#/components/ui/count-up.tsx'
 import { Skeleton } from '#/components/ui/skeleton.tsx'
-import { moneyTone } from '#/features/dashboard/money-tone.ts'
 import { periodChangeBadgeIntent } from '#/lib/badge-intent.ts'
 import { formatInr } from '#/lib/format-inr.ts'
-import { cn } from '#/lib/utils.ts'
 
 import type { OwnerDashboardSnapshot } from '#/features/dashboard/dashboard-owner-service.ts'
 import type { MonthFigure } from '#/features/dashboard/dashboard-view.ts'
@@ -24,9 +22,7 @@ type Tile = {
   label: string
   icon: typeof TrendingUpIcon
   /** Colour of the icon, from the semantic palette. */
-  iconTone: string
   value: string
-  toneClassName: string
   footer: ReactNode
   to: string
   search?: { tab: 'ageing' }
@@ -48,18 +44,12 @@ function TileCard({ tile }: { tile: Tile }) {
             <span className="truncate text-xs font-medium text-muted-foreground">
               {tile.label}
             </span>
-            <span
-              className="icon-duotone grid size-7 shrink-0 place-items-center rounded-lg bg-[color-mix(in_oklch,var(--icon-tone)_14%,transparent)]"
-              style={{ '--icon-tone': tile.iconTone } as CSSProperties}
-            >
+            <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
               <Icon className="size-4" />
             </span>
           </span>
           <span
-            className={cn(
-              'truncate text-lg font-semibold tabular-nums sm:text-xl lg:text-2xl 2xl:text-3xl',
-              moneyTone(tile.value, tile.toneClassName),
-            )}
+            className='truncate text-lg font-semibold tabular-nums sm:text-xl lg:text-2xl 2xl:text-3xl'
           >
             <CountUpNumber format={formatInr} value={Number(tile.value)} />
           </span>
@@ -108,9 +98,7 @@ export function MoneyTiles({
       key: 'receivable',
       label: "You'll get",
       icon: HandCoinsIcon,
-      iconTone: 'var(--money-in)',
       value: balances.receivableTotal,
-      toneClassName: 'text-money-in',
       to: '/app/reports',
       search: { tab: 'ageing' },
       footer:
@@ -126,9 +114,7 @@ export function MoneyTiles({
       key: 'payable',
       label: "You'll give",
       icon: ReceiptIndianRupeeIcon,
-      iconTone: 'var(--money-out)',
       value: balances.payableTotal,
-      toneClassName: 'text-money-out',
       to: '/app/reports',
       search: { tab: 'ageing' },
       footer:
@@ -144,9 +130,7 @@ export function MoneyTiles({
       key: 'sales',
       label: isToday ? "Today's sale" : 'Sale on this day',
       icon: TrendingUpIcon,
-      iconTone: 'var(--money-in)',
       value: snapshot.today.salesTotal,
-      toneClassName: 'text-foreground',
       to: '/app/sales',
       footer: (
         <span className="flex min-w-0 items-center gap-1.5">
@@ -168,9 +152,7 @@ export function MoneyTiles({
       key: 'cash',
       label: isToday ? 'Received today' : 'Received on this day',
       icon: LandmarkIcon,
-      iconTone: 'var(--banking)',
       value: snapshot.today.moneyIn,
-      toneClassName: 'text-foreground',
       to: '/app/payments',
       footer: (
         <span className={footerClassName}>

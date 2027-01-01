@@ -4,7 +4,7 @@
   <!-- Navy tile -->
   <rect x="3.5" y="3.5" width="25" height="25" rx="6.5" fill="#17305F"/>
   <!-- HK monogram -->
-  <g fill="#FFFFFF">
+  <g fill="#FFFFFF" transform="translate(-2 0)">
     <!-- H -->
     <rect x="8" y="9" width="2.4" height="11"/>
     <rect x="13.2" y="9" width="2.4" height="11"/>
