@@ -34,6 +34,7 @@ export function buildInvoicePrintDocument(input: {
 
   return buildVoucherPrintDocument({
     kind: 'sales',
+    cancelled: invoice.status === 'cancelled',
     title: isBillOfSupply ? 'Bill of Supply' : 'Tax Invoice',
     isBillOfSupply,
     documentNumber: invoice.invoiceNumber,

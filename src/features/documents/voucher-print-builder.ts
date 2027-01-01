@@ -38,6 +38,7 @@ export type VoucherRawLine = {
 
 type BuildVoucherInput = {
   kind: 'sales' | 'purchase'
+  cancelled?: boolean
   title: string
   documentNumber: string
   documentDate: string
@@ -109,11 +110,23 @@ export function buildVoucherPrintDocument(
 
   const hsnMap = new Map<
     string,
-    { taxable: Decimal; cgst: Decimal; sgst: Decimal; igst: Decimal }
+    {
+      hsnCode: string
+      gstRate: string
+      taxable: Decimal
+      cgst: Decimal
+      sgst: Decimal
+      igst: Decimal
+    }
   >()
   for (const line of lines) {
-    const key = line.hsnCode || '—'
+    // One row per code and rate, so each tax amount has a single rate.
+    const hsnCode = line.hsnCode || '—'
+    const gstRate = String(Number(line.gstRate || '0'))
+    const key = `${hsnCode}|${gstRate}`
     const existing = hsnMap.get(key) ?? {
+      hsnCode,
+      gstRate,
       taxable: new Decimal(0),
       cgst: new Decimal(0),
       sgst: new Decimal(0),
@@ -128,8 +141,9 @@ export function buildVoucherPrintDocument(
 
   const hsnSummary: Array<VoucherPrintHsnRow> = [...hsnMap.entries()]
     .sort(([left], [right]) => left.localeCompare(right))
-    .map(([hsnCode, totals]) => ({
-      hsnCode,
+    .map(([, totals]) => ({
+      hsnCode: totals.hsnCode,
+      gstRate: totals.gstRate,
       taxableAmount: totals.taxable.toFixed(2),
       cgstAmount: totals.cgst.toFixed(2),
       sgstAmount: totals.sgst.toFixed(2),
@@ -149,6 +163,7 @@ export function buildVoucherPrintDocument(
 
   return {
     kind: input.kind,
+    cancelled: input.cancelled,
     title: input.title,
     documentNumber: input.documentNumber,
     documentDate: input.documentDate,

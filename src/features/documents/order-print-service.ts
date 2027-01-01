@@ -77,6 +77,9 @@ export function buildOrderPrintDocument(input: {
         ? {
             ...input.company,
             bankName: undefined,
+            bankAccountNumber: undefined,
+            bankIfsc: undefined,
+            upiId: undefined,
             invoiceTerms: 'Please mention the order number on your bill.',
           }
         : input.company,

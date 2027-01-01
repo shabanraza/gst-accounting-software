@@ -213,7 +213,7 @@ export function CompactVoucher({
             {document.hsnSummary
               .map((row) =>
                 [
-                  `${row.hsnCode} taxable ${formatInr(row.taxableAmount)}`,
+                  `${row.hsnCode} @ ${row.gstRate}% taxable ${formatInr(row.taxableAmount)}`,
                   isInterState
                     ? `IGST ${formatInr(row.igstAmount)}`
                     : `CGST ${formatInr(row.cgstAmount)}, SGST ${formatInr(row.sgstAmount)}`,

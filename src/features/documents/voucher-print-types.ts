@@ -58,6 +58,7 @@ export type VoucherPrintLine = {
 
 export type VoucherPrintHsnRow = {
   hsnCode: string
+  gstRate: string
   taxableAmount: string
   cgstAmount: string
   sgstAmount: string
@@ -67,6 +68,8 @@ export type VoucherPrintHsnRow = {
 
 export type VoucherPrintDocument = {
   kind: 'sales' | 'purchase'
+  /** A cancelled bill prints as such, with nothing paid or due. */
+  cancelled?: boolean
   title: string
   documentNumber: string
   documentDate: string

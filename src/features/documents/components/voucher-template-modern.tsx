@@ -102,7 +102,10 @@ export function ModernVoucher({
             {contact ? <p>{contact}</p> : null}
           </div>
           <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-            <Meta label={numberLabel(document)} value={document.documentNumber} />
+            <Meta
+              label={numberLabel(document)}
+              value={document.documentNumber}
+            />
             <Meta
               label="Dated"
               value={formatIndianDate(document.documentDate)}
@@ -248,9 +251,11 @@ export function ModernVoucher({
                     {document.hsnSummary.map((row) => (
                       <tr
                         className="border-b border-neutral-200"
-                        key={row.hsnCode}
+                        key={`${row.hsnCode}-${row.gstRate}`}
                       >
-                        <td className="py-1 pr-2">{row.hsnCode}</td>
+                        <td className="py-1 pr-2">
+                          {row.hsnCode} @ {row.gstRate}%
+                        </td>
                         <td className={cn('px-1 py-1', num)}>
                           {formatInr(row.taxableAmount)}
                         </td>
