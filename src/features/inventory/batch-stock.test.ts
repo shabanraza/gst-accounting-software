@@ -141,3 +141,29 @@ describe('stock leaving without a chosen batch', () => {
     ])
   })
 })
+
+describe('undoing a purchase made before batch numbers', () => {
+  test('takes the never-numbered stock, not a batch entered since', async () => {
+    const reader = {
+      listByItemIds: async () =>
+        ['', 'A'].map((batchNo) => ({
+          ...row('purchase_in', batchNo, '', 1),
+          batchNo,
+          quantity: '10',
+        })) as never,
+    }
+    const line: {
+      itemId: string
+      quantity: string
+      movementType: string
+      batchNo?: string
+    } = { itemId: 'i', quantity: '12', movementType: 'purchase_return_out' }
+    const parts = await splitAcrossBatches(reader, 'c', [line], {
+      blankFirst: true,
+    })
+    expect(parts.map((part) => [part.batchNo, part.quantity])).toEqual([
+      [undefined, '10'],
+      ['A', '2'],
+    ])
+  })
+})

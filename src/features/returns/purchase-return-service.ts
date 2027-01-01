@@ -18,6 +18,7 @@ import {
   InvalidReturnError,
   allocateNoteNumber,
   applyNoteToDocument,
+  assertBatchReturnable,
   fitReturnToDocument,
   priceReturnLine,
   recordCreditDebitNote,
@@ -131,6 +132,14 @@ export async function postPurchaseReturn(
   let taxableTotal = new Decimal(0)
   let gstTotal = new Decimal(0)
 
+  await assertBatchReturnable(
+    deps,
+    input.companyId,
+    'purchase_return',
+    bill,
+    input.lines,
+  )
+
   for (const line of input.lines) {
     const gst = priceReturnLine(bill, line, {
       companyStateCode: input.companyStateCode,
@@ -195,20 +204,25 @@ export async function postPurchaseReturn(
     const movements = await recordStockMovements(
       deps.stock,
       deps.stock,
-      await splitAcrossBatches(deps.stock, input.companyId, [
-        {
-          ...batch,
-          companyId: input.companyId,
-          itemId: line.itemId,
-          itemName: line.description,
-          movementType: 'purchase_return_out' as const,
-          quantity: inBaseUnit(line.quantity, unitFactor),
-          unit: stockUnit(item, { unit: line.unit, unitFactor }),
-          referenceType: 'purchase_return',
-          referenceId: returnId,
-          occurredOn: input.returnDate,
-        },
-      ]),
+      await splitAcrossBatches(
+        deps.stock,
+        input.companyId,
+        [
+          {
+            ...batch,
+            companyId: input.companyId,
+            itemId: line.itemId,
+            itemName: line.description,
+            movementType: 'purchase_return_out' as const,
+            quantity: inBaseUnit(line.quantity, unitFactor),
+            unit: stockUnit(item, { unit: line.unit, unitFactor }),
+            referenceType: 'purchase_return',
+            referenceId: returnId,
+            occurredOn: input.returnDate,
+          },
+        ],
+        { blankFirst: true },
+      ),
     )
     for (const movement of movements) {
       returnedCost = returnedCost.plus(money(movement.value))

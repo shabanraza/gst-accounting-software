@@ -141,6 +141,7 @@ export async function cancelPurchaseBill<T = undefined>(
           batchNo: movement.batchNo,
           expiryDate: movement.expiryDate,
         })),
+        { blankFirst: true },
       ),
     )
   } catch (error) {

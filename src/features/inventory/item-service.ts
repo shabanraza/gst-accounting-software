@@ -165,6 +165,8 @@ async function resolveBarcode(
   return barcode
 }
 
+const IMEI_AND_BATCH = 'An item is tracked by IMEI or by batch, not both.'
+
 export async function createItem(
   repository: ItemRepository,
   input: CreateItemInput,
@@ -186,6 +188,10 @@ export async function createItem(
     input.companyId,
     input.barcode,
   )
+
+  if (input.tracksImei && input.tracksBatch) {
+    throw new InvalidItemError(IMEI_AND_BATCH)
+  }
 
   return repository.create({
     ...input,
@@ -244,6 +250,9 @@ export async function updateItem(
 
   const tracksImei =
     input.tracksInventory && (input.tracksImei ?? existing.tracksImei ?? false)
+  if (tracksImei && (input.tracksBatch ?? existing.tracksBatch)) {
+    throw new InvalidItemError(IMEI_AND_BATCH)
+  }
   // Stock already on hand has no IMEI records, or would lose them.
   if (tracksImei !== (existing.tracksImei ?? false) && state.hasStock) {
     throw new InvalidItemError(

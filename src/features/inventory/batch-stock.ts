@@ -256,6 +256,11 @@ export async function splitAcrossBatches<
   stock: BatchReader,
   companyId: string,
   lines: Array<TLine>,
+  /**
+   * Undoing a purchase takes never-numbered stock first: a bill from before
+   * batch tracking must not remove a batch entered since.
+   */
+  { blankFirst = false } = {},
 ): Promise<Array<TLine>> {
   const leaving = (line: TLine) =>
     !line.batchNo && /(_out)$/.test(line.movementType)
@@ -272,7 +277,19 @@ export async function splitAcrossBatches<
       )
     if (!leaving(line) || !own.some((batch) => batch.batchNo)) return [line]
     let left = new Decimal(line.quantity)
+    if (blankFirst) {
+      const blank = own.find((batch) => !batch.batchNo)
+      const held = Decimal.max(0, blank?.quantity ?? 0)
+      const taken = Decimal.min(held, left)
+      if (blank) blank.quantity = held.minus(taken).toString()
+      left = left.minus(taken)
+      if (left.lte(0)) return [line]
+    }
+    const fromBlank = new Decimal(line.quantity).minus(left)
     const parts: Array<TLine> = []
+    if (fromBlank.gt(0)) {
+      parts.push({ ...line, quantity: fromBlank.toString() })
+    }
     for (const batch of own) {
       const held = new Decimal(batch.quantity)
       if (!batch.batchNo || held.lte(0) || left.lte(0)) continue

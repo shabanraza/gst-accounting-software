@@ -11,6 +11,7 @@ import {
   InvalidReturnError,
   allocateNoteNumber,
   applyNoteToDocument,
+  assertBatchReturnable,
   fitReturnToDocument,
   priceReturnLine,
   recordCreditDebitNote,
@@ -127,6 +128,14 @@ export async function postSalesReturn(
 
   let taxableTotal = new Decimal(0)
   let gstTotal = new Decimal(0)
+
+  await assertBatchReturnable(
+    deps,
+    input.companyId,
+    'sales_return',
+    invoice,
+    input.lines,
+  )
 
   for (const line of input.lines) {
     const gst = priceReturnLine(invoice, line, {

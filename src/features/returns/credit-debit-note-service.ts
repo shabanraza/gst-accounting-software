@@ -77,6 +77,7 @@ type ReturnableDocument = {
     gstRate: string
     taxableAmount: string
     lineTotal: string
+    batchNo?: string
   }>
 }
 
@@ -110,6 +111,7 @@ export function priceReturnLine(
     unit?: string
     rate: string
     gstRate: string
+    batchNo?: string
   },
   supply: ReturnSupply,
 ): GstCalculation {
@@ -117,6 +119,8 @@ export function priceReturnLine(
   const charged = document.lines.filter(
     (documentLine) =>
       documentLine.itemId === line.itemId &&
+      (line.batchNo === undefined ||
+        (documentLine.batchNo ?? '') === line.batchNo) &&
       new Decimal(documentLine.quantity).gt(0),
   )
   const quantity = new Decimal(line.quantity)
@@ -124,16 +128,22 @@ export function priceReturnLine(
   if (charged.length === 0) {
     const amount = formatMoney(quantity.mul(line.rate))
     return inclusive && new Decimal(line.gstRate).gt(0)
-      ? calculateInclusiveGst({ inclusiveAmount: amount, gstRate: line.gstRate, ...supply })
-      : calculateGst({ taxableAmount: amount, gstRate: line.gstRate, ...supply })
+      ? calculateInclusiveGst({
+          inclusiveAmount: amount,
+          gstRate: line.gstRate,
+          ...supply,
+        })
+      : calculateGst({
+          taxableAmount: amount,
+          gstRate: line.gstRate,
+          ...supply,
+        })
   }
 
   // Both sides are counted in base units.
   const billedQuantity = charged.reduce(
     (sum, documentLine) =>
-      sum.plus(
-        inBaseUnit(documentLine.quantity, documentLine.unitFactor),
-      ),
+      sum.plus(inBaseUnit(documentLine.quantity, documentLine.unitFactor)),
     new Decimal(0),
   )
   const factor = returnUnitFactor(document, line)
@@ -143,19 +153,32 @@ export function priceReturnLine(
       `Return quantity is more than the ${billedQuantity.div(factor).toDecimalPlaces(3).toString()} billed`,
     )
   }
-  const rates = new Set(charged.map((documentLine) => new Decimal(documentLine.gstRate).toFixed(2)))
+  const rates = new Set(
+    charged.map((documentLine) => new Decimal(documentLine.gstRate).toFixed(2)),
+  )
   const gstRate = rates.size === 1 ? [...rates][0] : line.gstRate
   const share = (field: 'taxableAmount' | 'lineTotal') =>
     formatMoney(
       charged
-        .reduce((sum, documentLine) => sum.plus(documentLine[field]), new Decimal(0))
+        .reduce(
+          (sum, documentLine) => sum.plus(documentLine[field]),
+          new Decimal(0),
+        )
         .mul(returned)
         .div(billedQuantity),
     )
 
   return inclusive && new Decimal(gstRate).gt(0)
-    ? calculateInclusiveGst({ inclusiveAmount: share('lineTotal'), gstRate, ...supply })
-    : calculateGst({ taxableAmount: share('taxableAmount'), gstRate, ...supply })
+    ? calculateInclusiveGst({
+        inclusiveAmount: share('lineTotal'),
+        gstRate,
+        ...supply,
+      })
+    : calculateGst({
+        taxableAmount: share('taxableAmount'),
+        gstRate,
+        ...supply,
+      })
 }
 
 /**
@@ -290,4 +313,65 @@ export async function recordCreditDebitNote(
     id: crypto.randomUUID(),
     createdAt: new Date(),
   })
+}
+
+/**
+ * No more of a batch comes back than the document billed of it, counting
+ * earlier returns on the same document.
+ */
+export async function assertBatchReturnable(
+  deps: {
+    notes: Pick<CreditDebitNoteRepository, 'listByReference'>
+    stock: {
+      listByReference: (
+        companyId: string,
+        referenceType: string,
+        referenceId: string,
+      ) => Promise<
+        Array<{ itemId: string; batchNo?: string; quantity: string }>
+      >
+    }
+  },
+  companyId: string,
+  referenceType: 'sales_return' | 'purchase_return',
+  document: Pick<ReturnableDocument, 'lines'> & { id: string },
+  lines: Array<{
+    itemId: string
+    quantity: string
+    unit?: string
+    batchNo?: string
+  }>,
+) {
+  const batched = lines.filter((line) => line.batchNo)
+  if (batched.length === 0) return
+  const earlier = await deps.notes.listByReference(companyId, document.id)
+  const movements = (
+    await Promise.all(
+      earlier.map((note) =>
+        deps.stock.listByReference(companyId, referenceType, note.id),
+      ),
+    )
+  ).flat()
+  for (const line of batched) {
+    const same = (entry: { itemId?: string | null; batchNo?: string }) =>
+      entry.itemId === line.itemId && entry.batchNo === line.batchNo
+    const billed = document.lines
+      .filter(same)
+      .reduce(
+        (sum, entry) => sum.plus(inBaseUnit(entry.quantity, entry.unitFactor)),
+        new Decimal(0),
+      )
+    const back = batched.filter(same).reduce(
+      (sum, entry) =>
+        sum.plus(inBaseUnit(entry.quantity, returnUnitFactor(document, entry))),
+      movements
+        .filter(same)
+        .reduce((sum, entry) => sum.plus(entry.quantity), new Decimal(0)),
+    )
+    if (back.gt(billed)) {
+      throw new InvalidReturnError(
+        `Only ${billed.toString()} of batch ${line.batchNo} can be returned on this document.`,
+      )
+    }
+  }
 }
