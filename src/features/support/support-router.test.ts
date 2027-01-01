@@ -20,7 +20,9 @@ describe('buildProblemReportEmail', () => {
 
     expect(email.to).toBe('support@hisaabkro.in')
     expect(email.replyTo).toBe('asha@example.com')
-    expect(email.subject).toBe('Problem report (v0.2.0): Save button does nothing')
+    expect(email.subject).toBe(
+      'Problem report (v0.2.0): Save button does nothing',
+    )
     expect(email.html).toContain('/app/sales/new')
     expect(email.html).toContain('Mozilla/5.0')
   })
@@ -105,7 +107,7 @@ describe('supportRouter.reportProblem', () => {
   }
 
   function caller(session: TRPCContext['session']) {
-    const send = vi.fn(async () => {})
+    const send = vi.fn(async () => true)
     const router = createTRPCRouter({ support: createSupportRouter({ send }) })
     return {
       send,

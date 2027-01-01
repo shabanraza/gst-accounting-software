@@ -589,6 +589,7 @@ export const createSalesRouter = (
               payments,
               tcsRate,
               salesperson,
+              keptBatches: replaced?.lines,
             },
             ctx.userId,
             receipts,

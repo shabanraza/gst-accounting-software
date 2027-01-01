@@ -76,59 +76,86 @@ export function batchBalances(
 const isExpired = (batch: BatchRef, onDate: string) =>
   batch.expiryDate !== '' && batch.expiryDate < onDate
 
-/**
- * Picks the batch a sale line comes out of and takes the quantity off
- * `balances`. With no choice made, the soonest expiry that covers the whole
- * line goes first, and undated stock last.
- */
+/** Takes a sale line out of the batch the user chose. */
 export function takeFromBatch(
   balances: Array<BatchBalance>,
   line: {
     itemId: string
     itemName: string
     quantity: string
-    batchNo?: string
+    batchNo: string
     onDate: string
   },
 ): BatchRef {
-  const quantity = new Decimal(line.quantity)
-  const own = balances.filter((batch) => batch.itemId === line.itemId)
-  let batch: BatchBalance | undefined
-  if (line.batchNo) {
-    batch = own.find((entry) => entry.batchNo === line.batchNo)
-    if (!batch) {
-      throw new BatchStockError(
-        `${line.itemName} has no batch ${line.batchNo}.`,
-      )
-    }
-    if (isExpired(batch, line.onDate)) {
-      throw new BatchStockError(
-        `${line.itemName} batch ${line.batchNo} expired on ${batch.expiryDate}.`,
-      )
-    }
-    if (quantity.gt(batch.quantity)) {
-      throw new BatchStockError(
-        `${line.itemName} batch ${line.batchNo} has only ${batch.quantity} left.`,
-      )
-    }
-  } else {
-    batch = own
-      .filter(
-        (entry) =>
-          !isExpired(entry, line.onDate) && quantity.lte(entry.quantity),
-      )
-      .sort((a, b) =>
-        (a.expiryDate || '9999').localeCompare(b.expiryDate || '9999'),
-      )
-      .at(0)
-    if (!batch) {
-      throw new BatchStockError(
-        `${line.itemName}: no single batch in date has ${line.quantity}. Choose batches and split the line.`,
-      )
-    }
+  const batch = balances.find(
+    (entry) => entry.itemId === line.itemId && entry.batchNo === line.batchNo,
+  )
+  if (!batch) {
+    throw new BatchStockError(`${line.itemName} has no batch ${line.batchNo}.`)
   }
-  batch.quantity = new Decimal(batch.quantity).minus(quantity).toString()
+  if (isExpired(batch, line.onDate)) {
+    throw new BatchStockError(
+      `${line.itemName} batch ${line.batchNo} expired on ${batch.expiryDate}.`,
+    )
+  }
+  if (new Decimal(line.quantity).gt(batch.quantity)) {
+    throw new BatchStockError(
+      `${line.itemName} batch ${line.batchNo} has only ${batch.quantity} left.`,
+    )
+  }
+  batch.quantity = new Decimal(batch.quantity).minus(line.quantity).toString()
   return { batchNo: batch.batchNo, expiryDate: batch.expiryDate }
+}
+
+/**
+ * Batches for a sale line with none chosen: soonest expiry first, undated
+ * last, over as many as it takes. Quantities are in the line's unit, and a
+ * batch gives whole units only when the line is in whole units.
+ */
+export function allocateBatches(
+  balances: Array<BatchBalance>,
+  line: {
+    itemId: string
+    itemName: string
+    quantity: string
+    unitFactor?: string
+    onDate: string
+  },
+): Array<BatchRef & { quantity: string }> {
+  const factor = new Decimal(line.unitFactor || '1')
+  let left = new Decimal(line.quantity)
+  const places = left.decimalPlaces() === 0 ? 0 : 3
+  const parts: Array<BatchRef & { quantity: string }> = []
+  const usable = balances
+    .filter(
+      (batch) => batch.itemId === line.itemId && !isExpired(batch, line.onDate),
+    )
+    .sort((a, b) =>
+      (a.expiryDate || '9999').localeCompare(b.expiryDate || '9999'),
+    )
+  for (const batch of usable) {
+    if (left.lte(0)) break
+    const held = new Decimal(batch.quantity)
+      .div(factor)
+      .toDecimalPlaces(places, Decimal.ROUND_DOWN)
+    const taken = Decimal.min(held, left)
+    if (taken.lte(0)) continue
+    batch.quantity = new Decimal(batch.quantity)
+      .minus(taken.mul(factor))
+      .toString()
+    left = left.minus(taken)
+    parts.push({
+      batchNo: batch.batchNo,
+      expiryDate: batch.expiryDate,
+      quantity: taken.toString(),
+    })
+  }
+  if (left.gt(0)) {
+    throw new BatchStockError(
+      `${line.itemName}: the batches in date do not have ${line.quantity}.`,
+    )
+  }
+  return parts
 }
 
 type BatchReader = Pick<StockMovementRepository, 'listByItemIds'> &
@@ -182,6 +209,33 @@ export async function settleBatchExpiry(
       )
     }
     line.expiryDate = same.expiryDate
+  }
+}
+
+/**
+ * A bill made from a goods receipt adds no stock, so its batch has to be one
+ * the receipt took in.
+ */
+export async function assertBatchesReceived(
+  stock: BatchReader,
+  companyId: string,
+  lines: Array<{ itemId: string; batchNo?: string }>,
+) {
+  const batched = lines.filter((line) => line.batchNo)
+  const known = await batchStock(
+    stock,
+    companyId,
+    batched.map((line) => line.itemId),
+  )
+  for (const line of batched) {
+    const found = known.some(
+      (entry) => entry.itemId === line.itemId && entry.batchNo === line.batchNo,
+    )
+    if (!found) {
+      throw new BatchStockError(
+        `Batch ${line.batchNo} was not received. Use the batch on the goods receipt.`,
+      )
+    }
   }
 }
 

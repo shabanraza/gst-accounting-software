@@ -1,5 +1,8 @@
-import { batchStock, takeFromBatch } from '#/features/inventory/batch-stock.ts'
-import type { BatchRef } from '#/features/inventory/batch-stock.ts'
+import {
+  allocateBatches,
+  batchStock,
+  takeFromBatch,
+} from '#/features/inventory/batch-stock.ts'
 import { DomainError } from '#/lib/domain-error.ts'
 import {
   billLineExtras,
@@ -103,6 +106,8 @@ export type SalesInvoiceLineInput = BillLineExtras & {
 }
 
 export type PostSalesInvoiceInput = BillPartyDetails & {
+  /** Batches on the invoice being edited; they may have expired since. */
+  keptBatches?: Array<{ itemId: string; batchNo?: string }>
   companyId: string
   companyStateCode: string
   companyGstin?: string | null
@@ -353,6 +358,61 @@ export function saleValue(invoice: {
   return formatMoney(money(invoice.totalAmount).minus(invoice.tcsAmount || 0))
 }
 
+/** The calendar date in India, where the books are kept. */
+const indiaDate = () =>
+  new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10)
+
+/**
+ * Shares a line's quantity and amounts across its batches. The last part takes
+ * what is left, so the invoice totals stay exactly as priced.
+ */
+function splitBatchLine(
+  line: SalesInvoiceLineRecord,
+  parts: Array<{ batchNo: string; expiryDate: string; quantity: string }>,
+): Array<SalesInvoiceLineRecord> {
+  if (parts.length === 1) {
+    const { batchNo, expiryDate } = parts[0]
+    return [{ ...line, batchNo, expiryDate }]
+  }
+  const total = money(suppliedQuantity(line))
+  const amounts = [
+    'discountAmount',
+    'taxableAmount',
+    'gstAmount',
+    'lineTotal',
+  ] as const
+  const used = amounts.map(() => new Decimal(0))
+  let billedLeft = money(line.quantity)
+  return parts.map((part, index) => {
+    const last = index === parts.length - 1
+    // Paid-for goods are counted first, free ones after.
+    const billed = Decimal.min(billedLeft, part.quantity)
+    billedLeft = billedLeft.minus(billed)
+    const free = money(part.quantity).minus(billed)
+    const split: SalesInvoiceLineRecord = {
+      ...line,
+      id: index === 0 ? line.id : crypto.randomUUID(),
+      batchNo: part.batchNo,
+      expiryDate: part.expiryDate,
+      quantity: billed.toString(),
+      freeQuantity: free.gt(0) ? free.toString() : '',
+    }
+    amounts.forEach((field, at) => {
+      const share = last
+        ? money(line[field]).minus(used[at])
+        : money(
+            money(line[field])
+              .mul(billed)
+              .div(money(line.quantity).gt(0) ? line.quantity : total)
+              .toFixed(2),
+          )
+      used[at] = used[at].plus(share)
+      split[field] = formatMoney(share)
+    })
+    return split
+  })
+}
+
 export async function postSalesInvoice(
   deps: SalesInvoiceDependencies,
   input: PostSalesInvoiceInput,
@@ -536,23 +596,46 @@ export async function postSalesInvoice(
     }
   }
   const batches = await batchStock(deps.stock, input.companyId, batchItemIds)
+  // A backdated bill must not sell stock that has expired since. A batch the
+  // invoice being edited already had stays on its own date.
+  const today = indiaDate()
+  const onDate = (line: { itemId: string; batchNo?: string }) =>
+    input.invoiceDate > today ||
+    input.keptBatches?.some(
+      (kept) => kept.itemId === line.itemId && kept.batchNo === line.batchNo,
+    )
+      ? input.invoiceDate
+      : today
   // Lines naming a batch take theirs first, so a line left on automatic does
   // not use it up.
-  const named = new Map<(typeof lines)[number], BatchRef>()
   for (const line of lines) {
     const item = await findItem(line.itemId)
-    if (!item?.tracksBatch || !line.batchNo) continue
     line.unitFactor = unitFactorFor(item, line.unit, line.unitFactor)
-    named.set(
+    if (!item?.tracksBatch || !line.batchNo) continue
+    Object.assign(
       line,
       takeFromBatch(batches, {
         itemId: line.itemId,
         itemName: item.name,
         quantity: baseQuantity(line),
         batchNo: line.batchNo,
-        onDate: input.invoiceDate,
+        onDate: onDate(line),
       }),
     )
+  }
+  // A line with no batch chosen becomes one line for each batch it draws on.
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const line = lines[index]
+    const item = await findItem(line.itemId)
+    if (!item?.tracksBatch || line.batchNo) continue
+    const parts = allocateBatches(batches, {
+      itemId: line.itemId,
+      itemName: item.name,
+      quantity: suppliedQuantity(line),
+      unitFactor: line.unitFactor,
+      onDate: onDate(line),
+    })
+    lines.splice(index, 1, ...splitBatchLine(line, parts))
   }
   for (const line of lines) {
     const item = await findItem(line.itemId)
@@ -572,13 +655,7 @@ export async function postSalesInvoice(
     }
 
     const batch = item?.tracksBatch
-      ? (named.get(line) ??
-        takeFromBatch(batches, {
-          itemId: line.itemId,
-          itemName: item.name,
-          quantity: baseQuantity(line),
-          onDate: input.invoiceDate,
-        }))
+      ? { batchNo: line.batchNo ?? '', expiryDate: line.expiryDate ?? '' }
       : { batchNo: '', expiryDate: '' }
     Object.assign(line, batch)
     stockLines.push({

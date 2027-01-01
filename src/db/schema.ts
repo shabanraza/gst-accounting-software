@@ -1056,6 +1056,8 @@ export const purchaseGrnLines = pgTable(
     unit: text('unit').notNull(),
     rate: text('rate').notNull(),
     gstRate: text('gst_rate').notNull(),
+    batchNo: text('batch_no').notNull().default(''),
+    expiryDate: text('expiry_date').notNull().default(''),
   },
   (table) => [index('purchase_grn_lines_grn_idx').on(table.purchaseGrnId)],
 )

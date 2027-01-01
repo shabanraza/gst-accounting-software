@@ -1,5 +1,10 @@
 import * as React from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import {
+  skipToken,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import { toast } from 'sonner'
 
 import { FormField, focusFirstInvalid } from '#/components/form-field.tsx'
@@ -53,6 +58,21 @@ export function ReceiveGoodsDialog({
   const [date, setDate] = React.useState(() => localCalendarDate())
   const [godownName, setGodownName] = React.useState(godowns.at(0)?.name ?? '')
   const [tried, setTried] = React.useState(false)
+  const [batches, setBatches] = React.useState<
+    Partial<Record<string, { batchNo: string; expiryDate: string }>>
+  >({})
+  const items = useQuery(
+    trpc.inventory.listItems.queryOptions(
+      companyId ? { companyId } : skipToken,
+    ),
+  )
+  const batchLines = (
+    orders.find((order) => order.id === orderId)?.lines ?? []
+  ).filter((line) =>
+    items.data?.some((item) => item.id === line.itemId && item.tracksBatch),
+  )
+  const batchOf = (lineId: string) =>
+    batches[lineId] ?? { batchNo: '', expiryDate: '' }
   const receive = useMutation(
     trpc.purchaseGrns.receiveFromPurchaseOrder.mutationOptions(),
   )
@@ -61,7 +81,10 @@ export function ReceiveGoodsDialog({
     event.preventDefault()
     if (receive.isPending || !companyId) return
     setTried(true)
-    if (!orderId) {
+    if (
+      !orderId ||
+      batchLines.some((line) => !batchOf(line.id).batchNo.trim())
+    ) {
       focusFirstInvalid(formRef.current)
       return
     }
@@ -73,6 +96,10 @@ export function ReceiveGoodsDialog({
         financialYearId: activeFinancialYearId ?? undefined,
         grnDate: date,
         godownName: godownName || undefined,
+        batches: batchLines.map((line) => ({
+          purchaseOrderLineId: line.id,
+          ...batchOf(line.id),
+        })),
       })
       await Promise.all(
         [
@@ -174,6 +201,54 @@ export function ReceiveGoodsDialog({
               )}
             </FormField>
           ) : null}
+          {batchLines.map((line) => (
+            <React.Fragment key={line.id}>
+              <FormField
+                error={
+                  tried && !batchOf(line.id).batchNo.trim()
+                    ? 'Enter the batch number.'
+                    : undefined
+                }
+                label={`Batch number, ${line.description}`}
+                required
+              >
+                {(control) => (
+                  <Input
+                    {...control}
+                    maxLength={40}
+                    onChange={(event) =>
+                      setBatches((current) => ({
+                        ...current,
+                        [line.id]: {
+                          ...batchOf(line.id),
+                          batchNo: event.target.value,
+                        },
+                      }))
+                    }
+                    value={batchOf(line.id).batchNo}
+                  />
+                )}
+              </FormField>
+              <FormField label={`Expiry date, ${line.description}`}>
+                {(control) => (
+                  <Input
+                    {...control}
+                    onChange={(event) =>
+                      setBatches((current) => ({
+                        ...current,
+                        [line.id]: {
+                          ...batchOf(line.id),
+                          expiryDate: event.target.value,
+                        },
+                      }))
+                    }
+                    type="date"
+                    value={batchOf(line.id).expiryDate}
+                  />
+                )}
+              </FormField>
+            </React.Fragment>
+          ))}
         </form>
         <DialogFooter>
           <Button onClick={onClose} size="lg" type="button" variant="outline">

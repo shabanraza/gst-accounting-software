@@ -1,5 +1,15 @@
 import { expect, test } from './fixtures.ts'
-import { addParty, latest, openNew, pick, save, uid } from './helpers.ts'
+import {
+  addParty,
+  companyId,
+  latest,
+  openNew,
+  pick,
+  save,
+  today,
+  trpc,
+  uid,
+} from './helpers.ts'
 
 test('batches come in on purchases and go out soonest expiry first', async ({
   page,
@@ -81,4 +91,56 @@ test('batches come in on purchases and go out soonest expiry first', async ({
   await page.goto('/app/expiry', { waitUntil: 'networkidle' })
   await expect(left('SOON')).toContainText('2 ')
   await expect(left('LATE')).toContainText('5 ')
+
+  // With no batch chosen, one sale line is shared across batches.
+  await openNew(page, 'sales')
+  await pick(page, 'party', customer.name)
+  await pick(page, '0-item', name)
+  await page.getByLabel('Quantity, row 1').fill('3')
+  await page.getByLabel('Rate, row 1').fill('20')
+  await save(page)
+  const split = await latest(page, customer.id)
+  expect(
+    split.lines.map((line: { batchNo: string; quantity: string }) => [
+      line.batchNo,
+      line.quantity,
+    ]),
+  ).toEqual([
+    ['SOON', '2'],
+    ['LATE', '1'],
+  ])
+
+  // A goods receipt asks for the batch of what comes in.
+  const item = split.lines[0].itemId
+  const order = await trpc(page, 'purchaseOrders.create', {
+    companyId: companyId(),
+    supplierId: supplier.id,
+    orderDate: today(),
+    orderNumber: `PO-${id}`,
+    lines: [
+      {
+        itemId: item,
+        description: name,
+        quantity: '6',
+        unit: 'Piece',
+        rate: '10',
+        gstRate: '18',
+      },
+    ],
+  })
+  await page.goto('/app/purchase-grns', { waitUntil: 'networkidle' })
+  await page.getByRole('button', { name: 'Receive goods' }).first().click()
+  const dialog = page.getByRole('dialog')
+  const chooser = dialog.getByRole('combobox', { name: 'Purchase order' })
+  await chooser.click()
+  await page
+    .getByRole('option', { name: new RegExp(order.orderNumber) })
+    .click()
+  await dialog.getByLabel('Number', { exact: true }).fill(`GRN-${id}`)
+  await dialog.getByLabel(`Batch number, ${name}`).fill('GRN1')
+  await dialog.getByLabel(`Expiry date, ${name}`).fill('2030-01-31')
+  await dialog.getByRole('button', { name: 'Receive goods' }).click()
+  await expect(dialog).toBeHidden()
+  await page.goto('/app/expiry', { waitUntil: 'networkidle' })
+  await expect(left('GRN1')).toContainText('6 ')
 })

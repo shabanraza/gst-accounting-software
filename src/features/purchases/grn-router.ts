@@ -40,6 +40,15 @@ const receiveFromPoInputSchema = z.object({
   grnDate: z.string().min(1),
   godownName: z.string().optional(),
   narration: z.string().optional(),
+  batches: z
+    .array(
+      z.object({
+        purchaseOrderLineId: z.string().uuid(),
+        batchNo: z.string().max(40),
+        expiryDate: z.string().max(10).optional(),
+      }),
+    )
+    .optional(),
 })
 
 const markConvertedInputSchema = byIdInputSchema.extend({
@@ -83,10 +92,14 @@ export const createGrnRouter = (
         )
         for (const line of order?.lines ?? []) {
           const item = await itemRepository.findById(line.itemId)
-          if (item?.tracksBatch) {
-            throw new BatchStockError(
-              `${item.name} is kept by batch. Enter it on a purchase bill instead of a GRN.`,
+          if (
+            item?.tracksBatch &&
+            !input.batches?.some(
+              (batch) =>
+                batch.purchaseOrderLineId === line.id && batch.batchNo.trim(),
             )
+          ) {
+            throw new BatchStockError(`Enter the batch number of ${item.name}.`)
           }
           if (item?.tracksImei) {
             throw new ImeiError(

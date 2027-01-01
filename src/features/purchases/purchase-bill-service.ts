@@ -1,5 +1,6 @@
 import {
   BatchStockError,
+  assertBatchesReceived,
   settleBatchExpiry,
 } from '#/features/inventory/batch-stock.ts'
 import { DomainError } from '#/lib/domain-error.ts'
@@ -525,6 +526,9 @@ export async function postPurchaseBill(
     line.imeis = imeis.length > 0 ? imeis : null
   }
 
+  if (input.skipStockMovement) {
+    await assertBatchesReceived(deps.stock, input.companyId, lines)
+  }
   await settleBatchExpiry(
     deps.stock,
     input.companyId,
