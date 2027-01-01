@@ -162,6 +162,7 @@ export const trpcRouter = createTRPCRouter({
         oldBillId,
         newBillId,
       ),
+    financialYearRepository,
   ),
   purchaseOrders: createPurchaseOrdersRouter(
     purchaseOrderRepository,

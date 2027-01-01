@@ -17,6 +17,7 @@ import {
   VoucherColumnHead,
   useVoucherColumnWidths,
 } from '#/features/accounting/components/voucher-column-head.tsx'
+import { LineGstRate } from '#/features/accounting/components/line-gst-rate.tsx'
 import { rateFromPrice } from '#/features/accounting/item-price-history.ts'
 import type {
   LineStock,
@@ -339,8 +340,17 @@ function LineCards(props: VoucherLinesGridProps) {
                   ),
                 )}
               </div>
-              <div className="flex items-baseline justify-between gap-3 text-xs text-muted-foreground tabular-nums">
-                <span>
+              <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground tabular-nums">
+                {props.showsGst ? (
+                  <LineGstRate
+                    onChange={(gstRate) =>
+                      props.onUpdateLine(line.key, { gstRate })
+                    }
+                    row={rowIndex}
+                    value={line.gstRate}
+                  />
+                ) : null}
+                <span className="mr-auto">
                   {props.showsGst
                     ? `${formatInr(line.taxableAmount)} + GST ${formatInr(lineGstAmount(line, props.region))}`
                     : ''}
@@ -489,9 +499,18 @@ function LineTable(props: VoucherLinesGridProps) {
                       className="text-sm tabular-nums"
                       data-voucher-col="gst"
                     >
-                      {line.itemId
-                        ? formatInr(lineGstAmount(line, region))
-                        : null}
+                      {line.itemId ? (
+                        <div className="flex flex-col items-end gap-1">
+                          {formatInr(lineGstAmount(line, region))}
+                          <LineGstRate
+                            onChange={(gstRate) =>
+                              props.onUpdateLine(line.key, { gstRate })
+                            }
+                            row={rowIndex}
+                            value={line.gstRate}
+                          />
+                        </div>
+                      ) : null}
                     </TableCell>
                   </>
                 ) : null}
