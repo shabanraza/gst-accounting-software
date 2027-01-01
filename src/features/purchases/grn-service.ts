@@ -1,3 +1,4 @@
+import { settleBatchExpiry } from '#/features/inventory/batch-stock.ts'
 import { DomainError } from '#/lib/domain-error.ts'
 import Decimal from 'decimal.js'
 
@@ -16,6 +17,8 @@ import type {
 export type GrnStatus = 'open' | 'converted' | 'cancelled'
 
 export type GrnLineInput = {
+  batchNo?: string
+  expiryDate?: string
   purchaseOrderLineId?: string | null
   itemId: string
   description: string
@@ -69,6 +72,8 @@ export type PurchaseBillDraftFromGrn = {
     gstRate: string
     quantity: string
     unit: string
+    batchNo: string
+    expiryDate: string
     rate: string
   }>
 }
@@ -172,6 +177,12 @@ export async function createGrnFromPurchaseOrder(
     grnDate: string
     godownName?: string | null
     narration?: string
+    /** Batch and expiry of the order lines kept by batch. */
+    batches?: Array<{
+      purchaseOrderLineId: string
+      batchNo: string
+      expiryDate?: string
+    }>
   },
 ): Promise<GrnRecord> {
   const order = await purchaseOrderRepository.findById(
@@ -189,6 +200,18 @@ export async function createGrnFromPurchaseOrder(
     throw new InvalidGrnError('Only open purchase orders can be received')
   }
 
+  const received = order.lines.map((line) => {
+    const batch = input.batches?.find(
+      (entry) => entry.purchaseOrderLineId === line.id,
+    )
+    return {
+      itemId: line.itemId,
+      batchNo: batch?.batchNo.trim() ?? '',
+      expiryDate: batch?.expiryDate ?? '',
+    }
+  })
+  await settleBatchExpiry(stockStore, input.companyId, received)
+
   const grn = await createGrn(grnRepository, {
     companyId: input.companyId,
     purchaseOrderId: order.id,
@@ -197,7 +220,9 @@ export async function createGrnFromPurchaseOrder(
     grnDate: input.grnDate,
     narration: input.narration ?? order.narration,
     godownName: input.godownName ?? null,
-    lines: order.lines.map((line) => ({
+    lines: order.lines.map((line, index) => ({
+      batchNo: received[index].batchNo,
+      expiryDate: received[index].expiryDate,
       purchaseOrderLineId: line.id,
       itemId: line.itemId,
       description: line.description,
@@ -213,6 +238,8 @@ export async function createGrnFromPurchaseOrder(
       companyId: input.companyId,
       itemId: line.itemId,
       movementType: 'purchase_in',
+      batchNo: line.batchNo,
+      expiryDate: line.expiryDate,
       quantity: line.quantity,
       unit: line.unit,
       referenceType: 'grn',
@@ -257,6 +284,8 @@ export async function buildPurchaseBillDraftFromGrn(
       itemId: line.itemId,
       itemName: line.description || item.name,
       hsnCode: item.hsnCode,
+      batchNo: line.batchNo ?? '',
+      expiryDate: line.expiryDate ?? '',
       gstRate: line.gstRate,
       quantity: line.quantity,
       unit: line.unit,

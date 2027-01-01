@@ -825,6 +825,8 @@ function VoucherEntryForm({
           quantity: line.quantity,
           rate: line.rate,
           discountPercent: '0',
+          batchNo: line.batchNo,
+          expiryDate: line.expiryDate,
           godownName: draft.godownName ?? godown,
         })),
       )

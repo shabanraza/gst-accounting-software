@@ -55,6 +55,8 @@ function mapLineRow(row: GrnLineRow): GrnRecord['lines'][number] {
     unit: row.unit,
     rate: row.rate,
     gstRate: row.gstRate,
+    batchNo: row.batchNo,
+    expiryDate: row.expiryDate,
   }
 }
 

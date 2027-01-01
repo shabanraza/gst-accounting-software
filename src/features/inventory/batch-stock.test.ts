@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 
 import {
   BatchStockError,
+  allocateBatches,
   batchBalances,
   splitAcrossBatches,
   takeFromBatch,
@@ -25,7 +26,7 @@ const stock = () =>
     movement('X', 'in', '1', '', 'other'),
   ])
 
-const take = (quantity: string, batchNo?: string, balances = stock()) =>
+const take = (quantity: string, batchNo: string, balances = stock()) =>
   takeFromBatch(balances, {
     itemId: 'i',
     itemName: 'Syrup',
@@ -44,34 +45,48 @@ describe('batch stock', () => {
     })
   })
 
-  test('without a choice, the soonest expiry that can cover it goes first', () => {
-    expect(take('2')).toEqual({ batchNo: 'SOON', expiryDate: '2027-03-31' })
-    expect(take('4')).toEqual({ batchNo: 'LATE', expiryDate: '2027-12-31' })
+  const auto = (quantity: string, unitFactor?: string) =>
+    allocateBatches(stock(), {
+      itemId: 'i',
+      itemName: 'Syrup',
+      quantity,
+      unitFactor,
+      onDate: '2027-01-15',
+    }).map((part) => [part.batchNo, part.quantity])
+
+  test('without a choice, the soonest expiry goes first, split if needed', () => {
+    expect(auto('2')).toEqual([['SOON', '2']])
+    expect(auto('5')).toEqual([
+      ['SOON', '3'],
+      ['LATE', '2'],
+    ])
+    // Expired stock is passed over, and undated stock goes last.
+    expect(auto('20')).toEqual([
+      ['SOON', '3'],
+      ['LATE', '10'],
+      ['', '7'],
+    ])
+    expect(() => auto('21')).toThrow(BatchStockError)
+  })
+
+  test('a batch gives whole units of the line only', () => {
+    // 2 strips of 2: SOON holds 3 pieces, so only one strip comes from it.
+    expect(auto('2', '2')).toEqual([
+      ['SOON', '1'],
+      ['LATE', '1'],
+    ])
   })
 
   test('each take lowers what is left for the next line', () => {
     const balances = stock()
-    take('3', undefined, balances)
-    expect(take('1', undefined, balances).batchNo).toBe('LATE')
-  })
-
-  test('stock without a batch is used after dated batches', () => {
-    const balances = stock()
-    take('10', 'LATE', balances)
-    expect(take('5', undefined, balances)).toEqual({
-      batchNo: '',
-      expiryDate: '',
-    })
+    take('3', 'SOON', balances)
+    expect(() => take('1', 'SOON', balances)).toThrow('0 left')
   })
 
   test('a chosen batch must be in date and have enough', () => {
     expect(() => take('1', 'OLD')).toThrow('expired')
     expect(() => take('6', 'SOON')).toThrow('3 left')
     expect(() => take('1', 'NOPE')).toThrow(BatchStockError)
-  })
-
-  test('says so when no single batch can cover the line', () => {
-    expect(() => take('12')).toThrow('split the line')
   })
 })
 

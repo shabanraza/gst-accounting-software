@@ -211,6 +211,13 @@
       "when": 1798796896662,
       "tag": "0029_cute_bloodaxe",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1798806420987,
+      "tag": "0030_fuzzy_blazing_skull",
+      "breakpoints": true
     }
   ]
 }
