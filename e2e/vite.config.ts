@@ -25,7 +25,9 @@ export default defineConfig({
       ),
     },
   },
-  server: { watch: { ignored: ['**/e2e/**', '**/test-results/**'] } },
+  server: {
+    watch: { ignored: ['**/e2e/**', '**/test-results/**', '**/.claude/**'] },
+  },
   plugins: [
     tailwindcss(),
     tanstackStart(),
