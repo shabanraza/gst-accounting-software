@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { and, asc, eq } from 'drizzle-orm'
 
 import { getDb } from '#/db/client.ts'
 import * as schema from '#/db/schema.ts'
@@ -19,6 +19,26 @@ export class InMemoryDocumentAttachmentRepository implements DocumentAttachmentR
 
   async findById(id: string) {
     return this.attachments.find((attachment) => attachment.id === id) ?? null
+  }
+
+  async listByDocument(companyId: string, type: string, documentId: string) {
+    return this.attachments.filter(
+      (attachment) =>
+        attachment.companyId === companyId &&
+        attachment.linkedDocumentType === type &&
+        attachment.linkedDocumentId === documentId,
+    )
+  }
+
+  async moveDocument(
+    companyId: string,
+    type: string,
+    fromId: string,
+    toId: string,
+  ) {
+    for (const attachment of await this.listByDocument(companyId, type, fromId)) {
+      attachment.linkedDocumentId = toId
+    }
   }
 }
 
@@ -69,6 +89,35 @@ export class DrizzleDocumentAttachmentRepository implements DocumentAttachmentRe
 
     if (rows.length === 0) return null
     return mapRowToRecord(rows[0])
+  }
+
+  async listByDocument(companyId: string, type: string, documentId: string) {
+    const rows = await this.database
+      .select()
+      .from(schema.documentAttachments)
+      .where(this.forDocument(companyId, type, documentId))
+      .orderBy(asc(schema.documentAttachments.createdAt))
+    return rows.map(mapRowToRecord)
+  }
+
+  async moveDocument(
+    companyId: string,
+    type: string,
+    fromId: string,
+    toId: string,
+  ) {
+    await this.database
+      .update(schema.documentAttachments)
+      .set({ linkedDocumentId: toId })
+      .where(this.forDocument(companyId, type, fromId))
+  }
+
+  private forDocument(companyId: string, type: string, documentId: string) {
+    return and(
+      eq(schema.documentAttachments.companyId, companyId),
+      eq(schema.documentAttachments.linkedDocumentType, type),
+      eq(schema.documentAttachments.linkedDocumentId, documentId),
+    )
   }
 }
 

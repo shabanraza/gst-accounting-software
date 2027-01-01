@@ -13,6 +13,10 @@
   // Local dev: override these in .env.local.
   // Workers AI for "Ask your books" (free daily Neuron allowance).
   "ai": { "binding": "AI" },
+  // Purchase bill attachments. The bucket must exist before a deploy.
+  "r2_buckets": [
+    { "binding": "ATTACHMENTS", "bucket_name": "hisaabkro-attachments" },
+  ],
   "vars": {
     "EMAIL_FROM": "HisaabKro <support@hisaabkro.in>",
     // Origin used in team invite links. Better Auth does not read this.

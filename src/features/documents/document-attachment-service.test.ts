@@ -22,6 +22,12 @@ class InMemoryDocumentAttachmentRepository implements DocumentAttachmentReposito
   async findById(id: string) {
     return this.attachments.find((attachment) => attachment.id === id) ?? null
   }
+
+  async listByDocument() {
+    return this.attachments
+  }
+
+  async moveDocument() {}
 }
 
 class InMemoryOcrDraftRepository implements OcrDraftRepository {

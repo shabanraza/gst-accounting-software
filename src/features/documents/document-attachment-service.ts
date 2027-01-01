@@ -22,6 +22,17 @@ export interface DocumentAttachmentRepository {
     attachment: DocumentAttachmentRecord,
   ) => Promise<DocumentAttachmentRecord>
   findById: (id: string) => Promise<DocumentAttachmentRecord | null>
+  listByDocument: (
+    companyId: string,
+    linkedDocumentType: string,
+    linkedDocumentId: string,
+  ) => Promise<Array<DocumentAttachmentRecord>>
+  moveDocument: (
+    companyId: string,
+    linkedDocumentType: string,
+    fromId: string,
+    toId: string,
+  ) => Promise<void>
 }
 
 export class CrossCompanyAttachmentError extends DomainError {
@@ -46,14 +57,13 @@ export async function createDocumentAttachment(
   })
 }
 
-/** Stub object-storage adapter — replace with Cloudflare R2 in production. */
 export type ObjectStorageAdapter = {
   putObject: (input: {
     key: string
     body: Uint8Array
     contentType: string
   }) => Promise<{ key: string }>
-  getSignedUrl: (key: string) => Promise<string>
+  getObject: (key: string) => Promise<Uint8Array | null>
 }
 
 export class InMemoryObjectStorageAdapter implements ObjectStorageAdapter {
@@ -71,7 +81,7 @@ export class InMemoryObjectStorageAdapter implements ObjectStorageAdapter {
     return { key: input.key }
   }
 
-  async getSignedUrl(key: string) {
-    return `memory://${key}`
+  async getObject(key: string) {
+    return this.objects.get(key)?.body ?? null
   }
 }
