@@ -93,9 +93,10 @@ export function ManufacturingDialog({ onClose }: { onClose: () => void }) {
       !/^\d{1,12}(\.\d{1,2})?$/.test(otherCost.trim()) &&
       'Use numbers only, like 150 or 150.50',
     'materials-0':
-      (filled.length === 0 && 'Add at least one raw material') ||
-      (filled.some((row) => !row.itemId || !isQuantity(row.quantity)) &&
-        'Give every raw material an item and a quantity'),
+      filled.length === 0
+        ? 'Add at least one raw material'
+        : filled.some((row) => !row.itemId || !isQuantity(row.quantity)) &&
+          'Give every raw material an item and a quantity',
   })
 
   async function save() {

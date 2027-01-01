@@ -249,7 +249,9 @@ describe('manufacturing', () => {
         quantity: '1',
         materials: [{ itemId: dye.id, quantity }],
       })
-    await expect(make('3')).rejects.toThrow('batches in date')
+    await expect(make('3')).rejects.toThrow(
+      'Dye: the batches in date do not have 3.',
+    )
     await make('2.5')
     const used = (await stock.listByCompanyId(companyId)).filter(
       (row) => row.referenceType === 'manufacture' && row.itemId === dye.id,
@@ -369,5 +371,36 @@ describe('manufacturing', () => {
         documentNumber: entry.documentNumber,
       }),
     ).rejects.toThrow('B1')
+  })
+
+  test('adding to a batch keeps its expiry date', async () => {
+    const { deps, stock, cloth } = await context()
+    const jam = await createItem(deps.items, {
+      companyId,
+      name: 'Jam',
+      hsnCode: '2007',
+      gstRate: '12.00',
+      baseUnit: 'KG',
+      purchaseRate: '10.00',
+      saleRate: '20.00',
+      tracksInventory: true,
+      tracksBatch: true,
+    })
+    const make = (expiryDate?: string) =>
+      postManufacture(deps, {
+        companyId,
+        date: '2026-05-10',
+        itemId: jam.id,
+        quantity: '1',
+        materials: [{ itemId: cloth.id, quantity: '1' }],
+        batchNo: 'J1',
+        expiryDate,
+      })
+    await make('2027-01-31')
+    await expect(make('2028-01-31')).rejects.toThrow('already recorded')
+    expect(await make()).toMatchObject({ expiryDate: '2027-01-31' })
+    expect(await batchStock(stock, companyId, [jam.id])).toMatchObject([
+      { batchNo: 'J1', quantity: '2', expiryDate: '2027-01-31' },
+    ])
   })
 })

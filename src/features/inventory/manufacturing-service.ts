@@ -7,6 +7,8 @@ import {
   allocateBatches,
   assertBatchesUnsold,
   batchStock,
+  BatchStockError,
+  settleBatchExpiry,
 } from '#/features/inventory/batch-stock.ts'
 import { godownQuantity } from '#/features/inventory/godown-stock-service.ts'
 import {
@@ -209,11 +211,17 @@ export async function postManufacture(
   }
   const finished = await stockedItem(deps.items, input.companyId, input.itemId)
   const batchNo = finished.tracksBatch ? (input.batchNo?.trim() ?? '') : ''
-  const expiryDate = finished.tracksBatch ? (input.expiryDate ?? '') : ''
+  let expiryDate = finished.tracksBatch ? (input.expiryDate ?? '') : ''
   if (finished.tracksBatch && !batchNo) {
     throw new InvalidManufactureError(
       `Enter a batch number for ${finished.name}`,
     )
+  }
+  if (batchNo) {
+    // Making more of a batch keeps the date already on record.
+    const line = { itemId: finished.id, batchNo, expiryDate }
+    await settleBatchExpiry(deps.stock, input.companyId, [line])
+    expiryDate = line.expiryDate
   }
   if (expiryDate && expiryDate < input.date) {
     throw new InvalidManufactureError(
@@ -244,6 +252,11 @@ export async function postManufacture(
   }
 
   if (input.godownName) {
+    // Locked first, so two entries cannot both pass the check.
+    await deps.stock.getBalances?.(
+      input.companyId,
+      materials.map(({ item }) => item.id),
+    )
     await assertInGodown(
       deps.stock,
       input.companyId,
@@ -299,13 +312,23 @@ export async function postManufacture(
     }
     if (!item.tracksBatch) return [line]
     // Counted in thousandths, so part quantities are shared out exactly.
-    return allocateBatches(batches, {
-      itemId: item.id,
-      itemName: item.name,
-      quantity: new Decimal(needed).times(1000).toString(),
-      unitFactor: '0.001',
-      onDate: input.date,
-    }).map((part) => ({
+    let parts: ReturnType<typeof allocateBatches>
+    try {
+      parts = allocateBatches(batches, {
+        itemId: item.id,
+        itemName: item.name,
+        quantity: new Decimal(needed).times(1000).toString(),
+        unitFactor: '0.001',
+        onDate: input.date,
+      })
+    } catch (error) {
+      if (!(error instanceof BatchStockError)) throw error
+      // The shortage would otherwise be quoted in thousandths.
+      throw new BatchStockError(
+        `${item.name}: the batches in date do not have ${needed}.`,
+      )
+    }
+    return parts.map((part) => ({
       ...line,
       batchNo: part.batchNo,
       expiryDate: part.expiryDate,
