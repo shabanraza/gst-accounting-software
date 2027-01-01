@@ -1,5 +1,6 @@
+import { withItemUnitFactors } from '#/features/inventory/line-unit-trust.ts'
+import { baseQuantity } from '#/features/inventory/unit-conversion.ts'
 import { z } from 'zod'
-import { suppliedQuantity } from '#/features/documents/bill-line-extras.ts'
 import { imeisSchema } from '#/features/inventory/imei.ts'
 import { amountSchema } from '#/lib/amount-schema.ts'
 
@@ -14,7 +15,18 @@ import {
 } from '#/features/payments/bill-payments.ts'
 import { recordDocumentEvent } from '#/features/audit/audit-service.ts'
 import { recordPurchaseSummary } from '#/features/dashboard/dashboard-summary-service.ts'
-import { postPurchaseBill } from '#/features/purchases/purchase-bill-service.ts'
+import {
+  postPurchaseBill,
+  purchaseValue,
+} from '#/features/purchases/purchase-bill-service.ts'
+import {
+  assertDraftUnused,
+  consumeDraft,
+} from '#/features/drafts/consume-draft.ts'
+import {
+  assertWithholdingAllowed,
+  withholdingAccountId,
+} from '#/features/tax-withholding/withholding-ledger.ts'
 import {
   BillNotCancellableError,
   cancelPurchaseBill,
@@ -41,6 +53,10 @@ const lineSchema = z.object({
   description: z.string().min(1),
   quantity: z.string().min(1),
   unit: z.string().min(1),
+  unitFactor: z
+    .string()
+    .regex(/^\d{1,9}(\.\d{1,6})?$/)
+    .optional(),
   rate: z.string().min(1),
   gstRate: z.string().min(1),
   discountPercent: z.string().optional(),
@@ -81,6 +97,9 @@ const postPurchaseBillInputSchema = z.object({
   roundOff: amountSchema,
   billDiscount: amountSchema,
   billDiscountBeforeGst: z.boolean().optional(),
+  tdsRate: z.string().max(10).optional(),
+  /** The draft this bill was finished from, deleted with the posting. */
+  draftId: z.string().uuid().optional(),
   /** Money paid to the supplier as the bill is saved. */
   payments: z.array(billPaymentSchema).max(10).optional(),
   godownName: z.string().nullable().optional(),
@@ -142,10 +161,10 @@ async function postBillWithEffects(
   await recordPurchaseSummary(tx.dashboard, {
     companyId: bill.companyId,
     summaryDate: bill.billDate,
-    purchaseAmount: bill.totalAmount,
+    purchaseAmount: purchaseValue(bill),
     payableAmount: bill.outstandingAmount,
     stockInQuantity: bill.lines
-      .reduce((sum, line) => sum + Number(suppliedQuantity(line)), 0)
+      .reduce((sum, line) => sum + Number(baseQuantity(line)), 0)
       .toFixed(0),
   })
   await recordBillEvent(tx, bill, 'posted', actorUserId)
@@ -259,7 +278,39 @@ export const createPurchasesRouter = (
 
         const posting = { ...input, reverseChargeAccountId }
         const postAndPay = async (tx: PostingRepositories) => {
-          const bill = await postBillWithEffects(tx, posting, ctx.userId)
+          await assertDraftUnused(tx, input.companyId, input.draftId)
+          const found = input.replacesBillId
+            ? await tx.bills.findById(input.replacesBillId)
+            : null
+          const replaced = found?.companyId === input.companyId ? found : null
+          // A form that leaves the rate out keeps what the bill had.
+          const tdsRate = input.tdsRate ?? replaced?.tdsRate
+          await assertWithholdingAllowed(
+            tx.settings,
+            input.companyId,
+            tdsRate,
+            replaced?.tdsRate,
+          )
+          const bill = await postBillWithEffects(
+            tx,
+            {
+              ...posting,
+              lines: await withItemUnitFactors(
+                tx.items,
+                posting.lines,
+                replaced?.lines,
+              ),
+              tdsRate,
+              tdsAccountId: await withholdingAccountId(
+                tx.ledgers,
+                input.companyId,
+                'tds_payable',
+                tdsRate,
+              ),
+            },
+            ctx.userId,
+          )
+          await consumeDraft(tx, input.companyId, input.draftId, 'purchase')
           if (!input.payments?.length) return bill
           if (!financialYears) {
             throw new TRPCError({

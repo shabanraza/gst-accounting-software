@@ -46,6 +46,7 @@ export function PaymentReceived({
         ) : null}
       </div>
       <PaymentLines
+        direction={title === 'Payment received' ? 'received' : 'paid'}
         drafts={drafts}
         error={settlement.error}
         id="sales-payment"

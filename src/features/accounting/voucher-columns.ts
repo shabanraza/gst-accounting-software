@@ -2,7 +2,7 @@
 const DEFAULT_WIDTHS = {
   item: 148,
   qty: 96,
-  unit: 64,
+  unit: 84,
   rate: 128,
   disc: 112,
   // Fits ₹99,99,99,999.99.
@@ -12,6 +12,7 @@ const DEFAULT_WIDTHS = {
 }
 
 const ACTIONS_WIDTH = 40
+export const INDEX_WIDTH = 40
 const MAX_WIDTH = 600
 
 export type VoucherColumn = keyof typeof DEFAULT_WIDTHS
@@ -51,7 +52,7 @@ export function gridMinWidth(
 ): number {
   return shown.reduce(
     (sum, column) => sum + (widths[column] ?? DEFAULT_WIDTHS[column]),
-    ACTIONS_WIDTH,
+    ACTIONS_WIDTH + INDEX_WIDTH,
   )
 }
 

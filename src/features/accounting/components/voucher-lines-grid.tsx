@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { Trash2Icon } from 'lucide-react'
+import Decimal from 'decimal.js'
 
 import { FieldError } from '#/components/form-field.tsx'
 import { Button } from '#/components/ui/button.tsx'
@@ -8,6 +8,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableFooter,
   TableHead,
   TableHeader,
   TableRow,
@@ -17,13 +18,21 @@ import {
   VoucherColumnHead,
   useVoucherColumnWidths,
 } from '#/features/accounting/components/voucher-column-head.tsx'
+import {
+  ColumnChooser,
+  useHiddenColumns,
+} from '#/features/accounting/components/column-chooser.tsx'
+import { LineMenu } from '#/features/accounting/components/line-menu.tsx'
 import { LineGstRate } from '#/features/accounting/components/line-gst-rate.tsx'
 import { rateFromPrice } from '#/features/accounting/item-price-history.ts'
 import type {
   LineStock,
   VoucherLineProblems,
 } from '#/features/accounting/voucher-check.ts'
-import { gridMinWidth } from '#/features/accounting/voucher-columns.ts'
+import {
+  INDEX_WIDTH,
+  gridMinWidth,
+} from '#/features/accounting/voucher-columns.ts'
 import type { VoucherColumn } from '#/features/accounting/voucher-columns.ts'
 import type {
   ComputedVoucherLine,
@@ -31,6 +40,7 @@ import type {
   TaxMode,
   VoucherLineDraft,
 } from '#/features/accounting/voucher-math.ts'
+import { LineUnitSelect } from '#/features/inventory/components/line-unit-select.tsx'
 import { MasterLookup } from '#/features/app-shell/components/master-lookup.tsx'
 import { useIsMobile } from '#/hooks/use-mobile.ts'
 import { formatInr } from '#/lib/format-inr.ts'
@@ -45,6 +55,9 @@ type VoucherLinesGridProps = {
   itemOptions: React.ComponentProps<typeof MasterLookup>['options']
   isSales: boolean
   showsGst: boolean
+  /** Quantities of the bill added up, by unit. */
+  totalQuantity: string
+  itemBaseUnit: (itemId: string) => string | undefined
   region: SupplyRegion
   taxMode: TaxMode
   reverseCharge: boolean
@@ -58,6 +71,9 @@ type VoucherLinesGridProps = {
   onCreateItem: (key: string) => void
   onChooseHandsets: (key: string) => void
   onRemoveLine: (key: string) => void
+  onDuplicateLine: (key: string) => void
+  onInsertLine: (key: string) => void
+  onMoveLine: (key: string, step: -1 | 1) => void
   onRowFocus: (rowIndex: number) => void
   onCellKeyDown: (
     event: React.KeyboardEvent<HTMLInputElement>,
@@ -178,6 +194,8 @@ function useLineParts(props: VoucherLinesGridProps) {
     const showsExtras =
       opened.includes(line.key) ||
       Boolean(line.note || Number(line.freeQuantity || 0) || freeProblem)
+    // Stock is counted in the base unit, whatever the line is billed in.
+    const stockLabel = props.itemBaseUnit(line.itemId) ?? line.unit
     return (
       <>
         <div
@@ -207,8 +225,8 @@ function useLineParts(props: VoucherLinesGridProps) {
               role={stock.short ? 'status' : undefined}
             >
               {stock.short
-                ? `Only ${stock.available} in stock`
-                : `${stock.available} in stock`}
+                ? `Only ${stock.available} ${stockLabel} in stock`
+                : `${stock.available} ${stockLabel} in stock`}
             </span>
           ) : null}
           {line.hsnCode ? <span>HSN {line.hsnCode}</span> : null}
@@ -280,16 +298,15 @@ function useLineParts(props: VoucherLinesGridProps) {
     formatInr(props.reverseCharge ? line.taxableAmount : line.lineTotal)
 
   const removeButton = (line: ComputedVoucherLine, rowIndex: number) => (
-    <Button
-      aria-label={`Remove row ${rowIndex + 1}`}
-      className="text-muted-foreground hover:text-destructive"
-      onClick={() => props.onRemoveLine(line.key)}
-      size="icon"
-      type="button"
-      variant="ghost"
-    >
-      <Trash2Icon />
-    </Button>
+    <LineMenu
+      last={rowIndex === props.lines.length - 1}
+      lineKey={line.key}
+      onDuplicateLine={props.onDuplicateLine}
+      onInsertLine={props.onInsertLine}
+      onMoveLine={props.onMoveLine}
+      onRemoveLine={props.onRemoveLine}
+      row={rowIndex}
+    />
   )
 
   return { cellInput, errorId, itemLookup, itemNotes, removeButton, total }
@@ -341,6 +358,11 @@ function LineCards(props: VoucherLinesGridProps) {
                 )}
               </div>
               <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground tabular-nums">
+                <LineUnitSelect
+                  line={line}
+                  onChange={(patch) => props.onUpdateLine(line.key, patch)}
+                  row={rowIndex}
+                />
                 {props.showsGst ? (
                   <LineGstRate
                     onChange={(gstRate) =>
@@ -389,12 +411,34 @@ function LineTable(props: VoucherLinesGridProps) {
     )
   }
   columns.push({ column: 'total', label: 'Total' })
+  const sum = (amount: (line: ComputedVoucherLine) => string) =>
+    props.lines
+      .filter((line) => line.itemId)
+      .reduce((total_, line) => total_.plus(amount(line) || 0), new Decimal(0))
+      .toFixed(2)
+  const [hidden, toggleColumn] = useHiddenColumns()
+  // A column holding a figure that counts is never hidden, and stays shown
+  // while the bill is open: retyping a figure must not take the box away.
+  const used = React.useRef<Partial<Record<VoucherColumn, boolean>>>({})
+  if (props.lines.some((line) => (line.unitFactor || '1') !== '1')) {
+    used.current.unit = true
+  }
+  if (props.lines.some((line) => Number(line.discountPercent) > 0)) {
+    used.current.disc = true
+  }
+  const inUse = used.current
+  const off = hidden.filter((column) => !inUse[column])
   const wrongCell = (wrong: string | undefined) =>
     wrong ? 'ring-1 ring-destructive ring-inset' : undefined
 
   return (
     <div
-      className="overflow-x-auto rounded-md border border-border bg-card"
+      className={cn(
+        'overflow-x-auto rounded-md border border-border bg-card [&_tbody_tr]:bg-card [&_tfoot_td]:px-2 [&_tfoot_td]:py-2.5 [&_thead_th]:bg-card',
+        off.includes('unit') && '[&_[data-voucher-col=unit]]:hidden',
+        off.includes('disc') && '[&_[data-voucher-col=disc]]:hidden',
+        off.includes('taxable') && '[&_[data-voucher-col=taxable]]:hidden',
+      )}
       data-ui="data"
       data-voucher-grid
     >
@@ -402,12 +446,21 @@ function LineTable(props: VoucherLinesGridProps) {
         style={{
           minWidth: gridMinWidth(
             columnWidths,
-            columns.map(({ column }) => column),
+            columns
+              .map(({ column }) => column)
+              .filter((column) => !(off as Array<string>).includes(column)),
           ),
         }}
       >
         <TableHeader>
           <TableRow className="hover:bg-transparent">
+            <TableHead
+              className="text-center"
+              data-voucher-col="index"
+              style={{ width: INDEX_WIDTH }}
+            >
+              #
+            </TableHead>
             {columns.map(({ column, label }) => (
               <VoucherColumnHead
                 column={column}
@@ -421,7 +474,14 @@ function LineTable(props: VoucherLinesGridProps) {
               data-voucher-col="actions"
               // Takes the slack once the item column has a set width.
               style={columnWidths.item ? { width: 'auto' } : undefined}
-            />
+            >
+              <ColumnChooser
+                columns={columns}
+                hidden={off}
+                locked={inUse}
+                onToggle={toggleColumn}
+              />
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -463,6 +523,12 @@ function LineTable(props: VoucherLinesGridProps) {
             return (
               <TableRow key={line.key}>
                 <TableCell
+                  className="text-center text-sm text-muted-foreground tabular-nums"
+                  data-voucher-col="index"
+                >
+                  {rowIndex + 1}
+                </TableCell>
+                <TableCell
                   className={wrongCell(wrong?.item ?? wrong?.imei)}
                   data-voucher-col="item"
                   data-voucher-grid-cell
@@ -484,7 +550,14 @@ function LineTable(props: VoucherLinesGridProps) {
                   className="px-2! text-sm text-muted-foreground"
                   data-voucher-col="unit"
                 >
-                  {line.itemId ? line.unit : null}
+                  {line.itemId ? (
+                    <LineUnitSelect
+                      className="w-full"
+                      line={line}
+                      onChange={(patch) => props.onUpdateLine(line.key, patch)}
+                      row={rowIndex}
+                    />
+                  ) : null}
                 </TableCell>
                 {priceCells}
                 {showsGst ? (
@@ -529,6 +602,41 @@ function LineTable(props: VoucherLinesGridProps) {
             )
           })}
         </TableBody>
+        <TableFooter className="bg-card">
+          <TableRow className="hover:bg-transparent">
+            <TableCell data-voucher-col="index" />
+            <TableCell className="font-medium">Total</TableCell>
+            <TableCell className="text-right font-medium tabular-nums">
+              {props.totalQuantity}
+            </TableCell>
+            <TableCell data-voucher-col="unit" />
+            <TableCell data-voucher-col="rate" />
+            <TableCell data-voucher-col="disc" />
+            {showsGst ? (
+              <>
+                <TableCell
+                  className="text-right font-medium tabular-nums"
+                  data-voucher-col="taxable"
+                >
+                  {formatInr(sum((line) => line.taxableAmount))}
+                </TableCell>
+                <TableCell className="text-right font-medium tabular-nums">
+                  {formatInr(
+                    sum((line) => String(lineGstAmount(line, region))),
+                  )}
+                </TableCell>
+              </>
+            ) : null}
+            <TableCell className="text-right font-medium tabular-nums">
+              {formatInr(
+                sum((line) =>
+                  props.reverseCharge ? line.taxableAmount : line.lineTotal,
+                ),
+              )}
+            </TableCell>
+            <TableCell />
+          </TableRow>
+        </TableFooter>
       </Table>
     </div>
   )

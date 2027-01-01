@@ -27,6 +27,8 @@ export type VoucherPrintCompanyInfo = {
   bankAccountNumber?: string
   bankIfsc?: string
   authorizedSignatory?: string
+  /** Data URL of the signature picture. */
+  signatureImage?: string
   logoUrl?: string
   invoiceTerms?: string
   upiId?: string
@@ -104,6 +106,8 @@ export type VoucherPrintDocument = {
   totalIgst: string
   totalGstAmount: string
   totalAmount: string
+  /** TCS added to, or TDS taken off, the total. */
+  withholding?: { label: string; amount: string; less: boolean }
   amountInWords: string
   outstandingAmount: string
   /** `upi://pay` link for the amount still due; absent when nothing is payable. */

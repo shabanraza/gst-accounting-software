@@ -1,3 +1,4 @@
+import Decimal from 'decimal.js'
 import { cn } from '#/lib/utils.ts'
 import { formatInr } from '#/lib/format-inr.ts'
 import {
@@ -13,6 +14,7 @@ import {
   numberLabel,
   paymentModeLabel,
   referencesLine,
+  SignatureImage,
 } from '#/features/documents/components/voucher-template-shared.tsx'
 
 import type { VoucherTemplateProps } from '#/features/documents/components/voucher-template-shared.tsx'
@@ -253,7 +255,16 @@ export function ClassicVoucher({
                 <td className={numCell}>{formatInr(document.totalSgst)}</td>
               </>
             )}
-            <td className={numCell}>{formatInr(document.totalAmount)}</td>
+            <td className={numCell}>
+              {formatInr(
+                document.lines
+                  .reduce(
+                    (total, line) => total.plus(line.lineTotal),
+                    new Decimal(0),
+                  )
+                  .toFixed(2),
+              )}
+            </td>
           </tr>
 
           <tr>
@@ -390,6 +401,15 @@ export function ClassicVoucher({
                       </td>
                     </tr>
                   ) : null}
+                  {document.withholding ? (
+                    <tr>
+                      <td className="py-0.5">{document.withholding.label}</td>
+                      <td className="py-0.5 text-right tabular-nums">
+                        {document.withholding.less ? '-' : ''}
+                        {formatInr(document.withholding.amount)}
+                      </td>
+                    </tr>
+                  ) : null}
                   <tr className="border-t border-black font-bold">
                     <td className="pt-1">Grand Total</td>
                     <td className="pt-1 text-right tabular-nums">
@@ -398,9 +418,7 @@ export function ClassicVoucher({
                   </tr>
                   {document.reverseCharge ? (
                     <tr>
-                      <td className="py-0.5">
-                        Tax payable on reverse charge
-                      </td>
+                      <td className="py-0.5">Tax payable on reverse charge</td>
                       <td className="py-0.5 text-right tabular-nums">
                         {formatInr(document.totalGstAmount)}
                       </td>
@@ -478,7 +496,13 @@ export function ClassicVoucher({
               colSpan={cols - leftCols}
             >
               <p className="font-semibold">For {company.legalName}</p>
-              <div className="mt-10 border-t border-black pt-1">
+              <SignatureImage src={company.signatureImage} />
+              <div
+                className={cn(
+                  'border-t border-black pt-1',
+                  !company.signatureImage && 'mt-10',
+                )}
+              >
                 {company.authorizedSignatory
                   ? `${company.authorizedSignatory} · Authorised Signatory`
                   : 'Authorised Signatory'}

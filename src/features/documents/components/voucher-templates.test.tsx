@@ -106,6 +106,19 @@ describe.each(INVOICE_TEMPLATES)('%s template', (template) => {
     expect(html).toContain('Reverse Charge: No')
   })
 
+  test('prints the uploaded signature above the signatory', () => {
+    const signatureImage = 'data:image/png;base64,AAAA'
+    const html = render(
+      template,
+      build({ company: { ...company, signatureImage } }),
+    )
+    expect(html.indexOf(signatureImage)).toBeGreaterThan(-1)
+    expect(html.indexOf(signatureImage)).toBeLessThan(
+      html.indexOf('Authorised Signatory'),
+    )
+    expect(render(template)).not.toContain('alt="Signature"')
+  })
+
   test('prints IGST for an inter-state supply', () => {
     const html = render(template, build({ placeOfSupplyCode: '29' }))
     expect(html).toContain('IGST')

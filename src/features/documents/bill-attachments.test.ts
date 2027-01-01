@@ -15,7 +15,7 @@ const file = {
   billId: 'bill-1',
   filename: '../photos/supplier bill.jpg',
   contentType: 'image/jpeg',
-  body: new Uint8Array([1, 2, 3]),
+  body: new Uint8Array([0xff, 0xd8, 0xff]),
 }
 
 function setup() {
@@ -35,7 +35,7 @@ describe('bill attachments', () => {
     })
     expect(read.filename).toBe('supplier bill.jpg')
     expect(read.contentType).toBe('image/jpeg')
-    expect([...read.body]).toEqual([1, 2, 3])
+    expect([...read.body]).toEqual([0xff, 0xd8, 0xff])
   })
 
   it('hides another company’s file', async () => {
@@ -64,6 +64,16 @@ describe('bill attachments', () => {
     ).toHaveLength(1)
   })
 
+  it('refuses anything but a picture or PDF, whatever it claims', async () => {
+    const { attachments, storage } = setup()
+    await expect(
+      storeBillAttachment(attachments, storage, {
+        ...file,
+        body: new TextEncoder().encode('<svg/>'),
+      }),
+    ).rejects.toThrow('photo or PDF')
+  })
+
   it('refuses a file over 10 MB', async () => {
     const { attachments, storage } = setup()
     await expect(
@@ -84,9 +94,12 @@ describe('bill attachments', () => {
           ? { arrayBuffer: async () => new Uint8Array(body).buffer }
           : null
       },
+      delete: async (key) => void objects.delete(key),
     })
     await storage.putObject({ key: 'k', body: file.body, contentType: 'x/y' })
-    expect([...(await storage.getObject('k')) ?? []]).toEqual([1, 2, 3])
+    expect([...(await storage.getObject('k')) ?? []]).toEqual([0xff, 0xd8, 0xff])
+    await storage.deleteObject('k')
+    expect(await storage.getObject('k')).toBeNull()
     expect(await storage.getObject('missing')).toBeNull()
   })
 })

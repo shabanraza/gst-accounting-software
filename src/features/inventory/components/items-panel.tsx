@@ -47,6 +47,7 @@ import { useDebouncedValue } from '#/hooks/use-debounced-value.ts'
 import { useTRPC } from '#/integrations/trpc/react.ts'
 import { formatMediumDate, localCalendarDate } from '#/lib/calendar-date.ts'
 import { downloadCsvFile } from '#/lib/csv.ts'
+import { ItemThumbnail } from '#/features/inventory/components/item-photo.tsx'
 import { formatInr } from '#/lib/format-inr.ts'
 import { cn } from '#/lib/utils.ts'
 
@@ -335,7 +336,14 @@ export function ItemsPanel({
             card={(item) => {
               const stock = stockOf(item)
               return {
-                title: item.name,
+                title: item.photoKey ? (
+                  <span className="flex items-center gap-2">
+                    <ItemThumbnail item={item} />
+                    <span className="truncate">{item.name}</span>
+                  </span>
+                ) : (
+                  item.name
+                ),
                 subtitle: item.isActive === false ? 'Inactive' : item.itemGroup,
                 amount: formatInr(item.saleRate),
                 amountNote: !item.tracksInventory ? (

@@ -114,6 +114,8 @@ export const companies = pgTable(
     invoiceTerms: text('invoice_terms').notNull().default(''),
     upiId: text('upi_id').notNull().default(''),
     invoiceTemplate: text('invoice_template').notNull().default('classic'),
+    /** PNG/JPEG/WebP data URL printed above the authorised signatory. */
+    signatureImage: text('signature_image').notNull().default(''),
     createdAt: timestamp('created_at').defaultNow().notNull(),
   },
   (table) => [
@@ -227,6 +229,8 @@ export const parties = pgTable(
     isWalkIn: boolean('is_walk_in').notNull().default(false),
     paymentTermsDays: integer('payment_terms_days').notNull(),
     priceListId: uuid('price_list_id').references(() => priceLists.id),
+    /** Sold at items' wholesale rates, whatever the quantity. */
+    wholesalePrice: boolean('wholesale_price').notNull().default(false),
     partyGroup: text('party_group').notNull().default(''),
     whatsappNumber: text('whatsapp_number').notNull().default(''),
     /** 'regular' or 'composition'; empty when not known. */
@@ -291,6 +295,8 @@ export const items = pgTable(
     saleDiscountPercent: text('sale_discount_percent').notNull().default('0'),
     location: text('location').notNull().default(''),
     description: text('description').notNull().default(''),
+    /** Object storage key of the item's photo; blank for none. */
+    photoKey: text('photo_key').notNull().default(''),
     /** Inactive items keep their history but are not offered on new bills. */
     isActive: boolean('is_active').notNull().default(true),
     createdAt: timestamp('created_at').defaultNow().notNull(),
@@ -469,6 +475,9 @@ export const purchaseBills = pgTable(
     taxableAmount: text('taxable_amount').notNull(),
     totalGstAmount: text('total_gst_amount').notNull(),
     totalAmount: text('total_amount').notNull(),
+    /** TDS held back from the supplier; `totalAmount` is net of it. */
+    tdsRate: text('tds_rate').notNull().default('0'),
+    tdsAmount: text('tds_amount').notNull().default('0.00'),
     outstandingAmount: text('outstanding_amount').notNull(),
     ledgerEntryId: uuid('ledger_entry_id')
       .notNull()
@@ -506,6 +515,8 @@ export const purchaseBillLines = pgTable(
     description: text('description').notNull(),
     quantity: text('quantity').notNull(),
     unit: text('unit').notNull(),
+    /** Base units in one `unit`; stock moves in the item's base unit. */
+    unitFactor: text('unit_factor').notNull().default('1'),
     rate: text('rate').notNull(),
     gstRate: text('gst_rate').notNull(),
     discountPercent: text('discount_percent').notNull().default('0.00'),
@@ -575,6 +586,10 @@ export const salesInvoices = pgTable(
     taxableAmount: text('taxable_amount').notNull(),
     totalGstAmount: text('total_gst_amount').notNull(),
     totalAmount: text('total_amount').notNull(),
+    salesperson: text('salesperson').notNull().default(''),
+    /** Income-tax TCS, included in `totalAmount`; not part of GST. */
+    tcsRate: text('tcs_rate').notNull().default('0'),
+    tcsAmount: text('tcs_amount').notNull().default('0.00'),
     outstandingAmount: text('outstanding_amount').notNull(),
     ledgerEntryId: uuid('ledger_entry_id')
       .notNull()
@@ -610,6 +625,8 @@ export const salesInvoiceLines = pgTable(
     description: text('description').notNull(),
     quantity: text('quantity').notNull(),
     unit: text('unit').notNull(),
+    /** Base units in one `unit`; stock moves in the item's base unit. */
+    unitFactor: text('unit_factor').notNull().default('1'),
     rate: text('rate').notNull(),
     gstRate: text('gst_rate').notNull(),
     discountPercent: text('discount_percent').notNull().default('0.00'),
@@ -1420,6 +1437,30 @@ export const cashBankEntries = pgTable(
     index('cash_bank_entries_company_loan_idx').on(
       table.companyId,
       table.loanAccountId,
+    ),
+  ],
+)
+
+/** Half-finished sales and purchases. Nothing here has been posted. */
+export const voucherDrafts = pgTable(
+  'voucher_drafts',
+  {
+    id: uuid().primaryKey(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    kind: text('kind').notNull(),
+    partyName: text('party_name').notNull().default(''),
+    totalAmount: text('total_amount').notNull().default('0.00'),
+    form: jsonb('form').notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('voucher_drafts_company_kind_idx').on(
+      table.companyId,
+      table.kind,
+      table.updatedAt,
     ),
   ],
 )

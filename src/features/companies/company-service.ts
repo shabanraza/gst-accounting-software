@@ -63,6 +63,8 @@ export type CompanyRecord = Omit<CreateCompanyInput, keyof CompanyProfile> &
   CompanyProfile & {
     id: string
     createdAt: Date
+    /** Changed only through the signature upload, never the profile form. */
+    signatureImage?: string
   }
 
 export interface CompanyRepository {
@@ -76,6 +78,10 @@ export interface CompanyRepository {
   updateProfile: (
     id: string,
     profile: CompanyProfile,
+  ) => Promise<CompanyRecord | null>
+  setSignatureImage: (
+    id: string,
+    signatureImage: string,
   ) => Promise<CompanyRecord | null>
 }
 

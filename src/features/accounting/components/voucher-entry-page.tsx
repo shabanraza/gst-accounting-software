@@ -63,6 +63,15 @@ import {
 } from '#/features/app-shell/data/india-masters.ts'
 import { isExportSupply } from '#/features/gst/export-supply.ts'
 import { formatInr } from '#/lib/format-inr.ts'
+import { DraftsButton } from '#/features/drafts/components/drafts-button.tsx'
+import { useVoucherDraft } from '#/features/drafts/components/use-voucher-draft.ts'
+import { SalespersonField } from '#/features/sales/components/salesperson-field.tsx'
+import { WithholdingField } from '#/features/tax-withholding/components/withholding-field.tsx'
+import {
+  computeWithholding,
+  hasWithholding,
+  withholdingRateProblem,
+} from '#/features/tax-withholding/withholding.ts'
 import {
   creditDayChoices,
   creditDaysBetween,
@@ -110,6 +119,7 @@ import { useRefreshVouchers } from '#/features/documents/components/use-refresh-
 import { AmountField } from '#/features/accounting/components/amount-field.tsx'
 import { isValidAmount } from '#/lib/amount-schema.ts'
 import { toastActionError } from '#/features/app-shell/form-error.ts'
+import { useBillFile } from '#/features/documents/components/use-bill-file.ts'
 import { formatMediumDate, localCalendarDate } from '#/lib/calendar-date.ts'
 import { cn } from '#/lib/utils.ts'
 import {
@@ -121,14 +131,27 @@ import { useProductUpdatesPrompt } from '#/features/product-updates/use-product-
 import type { VoucherPreviewTarget } from '#/features/documents/components/voucher-preview-sheet.tsx'
 import { CreateItemDialog } from '#/features/inventory/components/create-item-dialog.tsx'
 import {
+  repriceForBuyer,
   repriceLines,
   resolveSalePrice,
 } from '#/features/inventory/sale-price.ts'
+import {
+  baseQuantity,
+  convertLineRates,
+} from '#/features/inventory/unit-conversion.ts'
 import { useCompanySettings } from '#/features/settings/use-company-settings.ts'
 import { findItemByBarcode } from '#/features/inventory/barcode.ts'
 import { CreatePartyDialog } from '#/features/parties/components/create-party-dialog.tsx'
 import { useRecentParties } from '#/features/parties/components/recent-party-chips.tsx'
 import { useTRPC } from '#/integrations/trpc/react.ts'
+import {
+  appendItemLines,
+  duplicateLine,
+  insertLineAbove,
+  moveLine,
+} from '#/features/accounting/line-rows.ts'
+import { AddItemsDialog } from '#/features/accounting/components/add-items-dialog.tsx'
+import type { PickedItem } from '#/features/accounting/components/add-items-dialog.tsx'
 import { PaymentReceived } from '#/features/sales/components/payment-received.tsx'
 import {
   newPaymentDraft,
@@ -149,6 +172,8 @@ type SalesVoucherProps = {
   editBillId?: string
   /** A sale or purchase whose party and lines a new bill starts from. */
   copyId?: string
+  /** A saved draft to finish. */
+  draftId?: string
   /** Starts the form with this party chosen. */
   initialPartyId?: string
   sourceGrnId?: string
@@ -254,6 +279,7 @@ function VoucherEntryForm({
   editInvoiceId,
   editBillId,
   copyId,
+  draftId,
   initialPartyId,
   sourceGrnId,
   gstr2bPrefill,
@@ -285,16 +311,14 @@ function VoucherEntryForm({
   const markGrnConverted = useMutation(
     trpc.purchaseGrns.markConverted.mutationOptions(),
   )
-  const createAttachment = useMutation(
-    trpc.documents.uploadAttachment.mutationOptions(),
-  )
+  const billFile = useBillFile()
 
   const saving =
     postSales.isPending ||
     postPurchase.isPending ||
     markDocumentConverted.isPending ||
     markGrnConverted.isPending ||
-    createAttachment.isPending
+    billFile.isPending
 
   const parties = partiesQuery.data.filter((party) =>
     isSales
@@ -338,6 +362,9 @@ function VoucherEntryForm({
     company?.stateCode ?? '',
   )
   const [godown, setGodown] = React.useState<string>(godownNames[0] ?? '')
+  const [salesperson, setSalesperson] = React.useState('')
+  /** The TCS percent on a sale, the TDS percent on a purchase. */
+  const [taxRate, setTaxRate] = React.useState('')
   const [paymentMode, setPaymentMode] = React.useState<'credit' | 'cash'>(
     'credit',
   )
@@ -382,7 +409,6 @@ function VoucherEntryForm({
   const [previewTarget, setPreviewTarget] =
     React.useState<VoucherPreviewTarget | null>(null)
   const [previewOpen, setPreviewOpen] = React.useState(false)
-  const [attachmentFile, setAttachmentFile] = React.useState<File | null>(null)
   const [partyCreateOpen, setPartyCreateOpen] = React.useState(false)
   const [itemCreateOpen, setItemCreateOpen] = React.useState(false)
   const [scanCode, setScanCode] = React.useState('')
@@ -605,7 +631,11 @@ function VoucherEntryForm({
       setChosenDays(offered ? days : null)
       setPickedDueDate(replaced.dueDate)
     }
+    const savedRate =
+      'customerId' in replaced ? replaced.tcsRate : replaced.tdsRate
+    setTaxRate(hasWithholding(savedRate) ? (savedRate ?? '') : '')
     if ('customerId' in replaced) {
+      setSalesperson(replaced.salesperson ?? '')
       setBillTerms(replaced.terms ?? '')
       if (!copyId) {
         setPartyDetails({
@@ -640,6 +670,7 @@ function VoucherEntryForm({
           // customer is changed to one in India.
           gstRate: exported ? (item?.gstRate ?? line.gstRate) : line.gstRate,
           unit: line.unit,
+          unitFactor: line.unitFactor,
           uqc: uqcForUnit(line.unit),
           quantity: line.quantity,
           rate: line.rate,
@@ -668,6 +699,7 @@ function VoucherEntryForm({
     enabled: !isSales && Boolean(sourceGrnId) && !prefillApplied,
   })
 
+  const repriceOnListRef = React.useRef(false)
   const priceListItemsQuery = useQuery({
     ...trpc.inventory.listPriceListItems.queryOptions(
       companyId && isReady
@@ -692,6 +724,18 @@ function VoucherEntryForm({
       nextRates[entry.itemId] = entry.rate
     }
     setPriceListRates(nextRates)
+    // A list that arrives after its customer was chosen still applies.
+    if (!repriceOnListRef.current) return
+    repriceOnListRef.current = false
+    setLines((current) =>
+      repriceLines(
+        current,
+        current,
+        (id) => items.find((item) => item.id === id),
+        (id) => ({ ...salePriceContext(id), listRate: undefined }),
+        (id) => ({ ...salePriceContext(id), listRate: nextRates[id] }),
+      ),
+    )
   }, [priceListItemsQuery.data])
 
   React.useEffect(() => {
@@ -833,6 +877,25 @@ function VoucherEntryForm({
     { reverseCharge: billIsReverseCharge },
   )
 
+  // TDS is on the value before GST, TCS on the bill with it.
+  const withholding = withholdingRateProblem(taxRate)
+    ? { amount: '0.00' }
+    : computeWithholding(
+        isSales
+          ? totals.grandTotal
+          : new Decimal(totals.grandTotal).minus(
+              billIsReverseCharge ? 0 : totals.totalGstAmount,
+            ),
+        taxRate,
+      )
+  const showsTaxRate = settings.useTdsTcs || taxRate !== ''
+  /** What is to be received or paid. */
+  const payable = (
+    isSales
+      ? new Decimal(totals.grandTotal).plus(withholding.amount)
+      : new Decimal(totals.grandTotal).minus(withholding.amount)
+  ).toFixed(2)
+
   const supplyState = resolvePlaceOfSupply({
     region,
     selectedPlaceOfSupply: placeOfSupply,
@@ -873,7 +936,12 @@ function VoucherEntryForm({
         sellableStock(
           items,
           stockQuery.data,
-          editInvoiceId ? loadedInvoice?.lines : undefined,
+          editInvoiceId
+            ? loadedInvoice?.lines.map((line) => ({
+                itemId: line.itemId,
+                quantity: baseQuantity(line),
+              }))
+            : undefined,
         ),
       )
     : {}
@@ -920,10 +988,13 @@ function VoucherEntryForm({
     freight,
     packing,
     billDiscountInput,
+    salesperson,
+    taxRate,
     lines
       .filter((line) => line.itemId)
       .map((line) => [
         line.itemId,
+        line.unit,
         line.quantity,
         line.rate,
         line.discountPercent,
@@ -939,6 +1010,60 @@ function VoucherEntryForm({
     if (!touchedRef.current) setUntouched(typed)
   }, [typed])
   const guard = useLeaveGuard(previewTarget === null && typed !== untouched)
+
+  // A bill made from an order or goods receipt keeps its link to it, which a
+  // draft would lose.
+  const canDraft = !isEditing && !sourceDocumentId && !sourceGrnId
+  const draft = useVoucherDraft({
+    kind: mode,
+    draftId: canDraft ? draftId : undefined,
+    fields: {
+      series: [chosenSeries, setSeries],
+      addingSeries: [addingSeries, setAddingSeries],
+      seriesDraft: [seriesDraft, setSeriesDraft],
+      customInvoiceNumber: [customInvoiceNumber, setCustomInvoiceNumber],
+      voucherDate: [voucherDate, setVoucherDate],
+      region: [region, setRegion],
+      taxMode: [taxMode, setTaxMode],
+      reverseCharge: [reverseCharge, setReverseCharge],
+      partyId: [partyId, setPartyId],
+      placeOfSupply: [placeOfSupply, setPlaceOfSupply],
+      godown: [godown, setGodown],
+      paymentMode: [paymentMode, setPaymentMode],
+      payments: [payments, setPayments],
+      supplierBillNo: [supplierBillNo, setSupplierBillNo],
+      chosenDays: [chosenDays, setChosenDays],
+      pickedDueDate: [pickedDueDate, setPickedDueDate],
+      partyDetails: [partyDetails, setPartyDetails],
+      billTerms: [billTerms, setBillTerms],
+      poReference: [poReference, setPoReference],
+      transportMode: [transportMode, setTransportMode],
+      vehicleNo: [vehicleNo, setVehicleNo],
+      lrNumber: [lrNumber, setLrNumber],
+      challanRef: [challanRef, setChallanRef],
+      narration: [narration, setNarration],
+      freight: [freight, setFreight],
+      packing: [packing, setPacking],
+      roundOffInput: [roundOffInput, setRoundOffInput],
+      roundOffMode: [chosenRoundOff, setRoundOffMode],
+      billDiscountInput: [billDiscountInput, setBillDiscountInput],
+      discountBeforeGst: [discountBeforeGst, setDiscountBeforeGst],
+      billDiscountMode: [billDiscountMode, setBillDiscountMode],
+      lines: [lines, setLines],
+      salesperson: [salesperson, setSalesperson],
+      taxRate: [taxRate, setTaxRate],
+    },
+  })
+
+  async function saveDraft() {
+    if (!(await draft.save(party?.name ?? '', payable))) return
+    // A draft holds no file, so leaving with one chosen must still ask.
+    if (billFile.file) {
+      toast.warning('The attached file is not kept in a draft')
+    } else {
+      setUntouched(typed)
+    }
+  }
 
   /** After a save: a clean form, or the list when a bill was edited. */
   function startBlank() {
@@ -997,6 +1122,7 @@ function VoucherEntryForm({
       // Without GST on the bill, a price that includes it is charged whole.
       taxMode: chargesGst ? rateMode : ('inclusive' as const),
       listRate: activePriceListId ? priceListRates[itemId] : undefined,
+      wholesale: party?.wholesalePrice,
     }
   }
 
@@ -1014,7 +1140,7 @@ function VoucherEntryForm({
           (id) => salePriceContext(id),
           (id) => salePriceContext(id, nextTaxMode),
         )
-      : after
+      : convertLineRates(before, after)
   }
 
   function updateLine(key: string, patch: Partial<VoucherLineDraft>) {
@@ -1042,14 +1168,16 @@ function VoucherEntryForm({
       'rate',
       'discountPercent',
     ]
-    const colIndex = order.indexOf(column)
-    if (colIndex < order.length - 1) {
+    for (const cell of order.slice(order.indexOf(column) + 1)) {
       const next = document.querySelector<HTMLInputElement>(
-        `[data-voucher-cell="${rowIndex}-${order[colIndex + 1]}"]`,
+        `[data-voucher-cell="${rowIndex}-${cell}"]`,
       )
-      next?.focus()
-      next?.select()
-      return
+      // A hidden column cannot take the cursor.
+      if (next && next.getClientRects().length > 0) {
+        next.focus()
+        next.select()
+        return
+      }
     }
     // Like Tally, a finished line continues at the next line's item.
     if (focusVoucherCell(`${rowIndex + 1}-item`)) return
@@ -1063,8 +1191,25 @@ function VoucherEntryForm({
     const nextParty =
       knownParty ?? parties.find((entry) => entry.id === nextPartyId)
     setPartyId(nextPartyId)
+    const nextListId = nextParty?.priceListId ?? null
+    repriceOnListRef.current =
+      isSales && nextListId !== null && nextListId !== activePriceListId
     setChosenDays(undefined)
     setPartyDetails({})
+    if (isSales) {
+      setLines((current) =>
+        repriceForBuyer(
+          current,
+          (id) => items.find((item) => item.id === id),
+          (id) => salePriceContext(id),
+          {
+            wholesale: Boolean(nextParty?.wholesalePrice),
+            keepsPriceList:
+              (nextParty?.priceListId ?? null) === activePriceListId,
+          },
+        ),
+      )
+    }
     if (nextParty) {
       applyPartySupply(nextParty.stateCode)
       // A composition supplier charges no GST.
@@ -1103,6 +1248,7 @@ function VoucherEntryForm({
       hsnCode: item.hsnCode,
       gstRate: isSales ? item.gstRate : purchaseGstRate(item, party),
       unit: item.baseUnit,
+      unitFactor: '1',
       uqc: uqcForUnit(item.baseUnit),
       ...(isSales
         ? {
@@ -1280,6 +1426,17 @@ function VoucherEntryForm({
     setLines((current) => [...current, emptyVoucherLine(godown)])
   }
 
+  function addItems(picked: Array<PickedItem>) {
+    const added = picked.map(({ item, quantity }) => ({
+      ...emptyVoucherLine(godown),
+      ...itemLineFields(item, quantity),
+      quantity,
+    }))
+    setLines((current) =>
+      appendItemLines(current, added, () => emptyVoucherLine(godown)),
+    )
+  }
+
   function removeLine(key: string) {
     setLines((current) => {
       const next = current.filter((line) => line.key !== key)
@@ -1318,17 +1475,18 @@ function VoucherEntryForm({
       reportSaveError('Workspace is still loading. Try again in a moment.')
       return
     }
-    if (saving || previewTarget) return
+    if (saving || previewTarget || draft.loading) return
+    if (withholdingRateProblem(taxRate)) {
+      document.getElementById('withholding-rate')?.focus()
+      return
+    }
     setTried(true)
     if (hasVoucherProblems(found) || !party) {
       focusFirstInvalid(formRef.current)
       return
     }
     // The message is already under the payment lines.
-    if (
-      takesPayment &&
-      settlePaymentDrafts(totals.grandTotal, payments).error
-    ) {
+    if (takesPayment && settlePaymentDrafts(payable, payments).error) {
       document.getElementById('sales-payment-0')?.focus()
       return
     }
@@ -1400,7 +1558,7 @@ function VoucherEntryForm({
           challanRef,
           paymentMode,
           payments: takesPayment
-            ? paymentDraftInputs(totals.grandTotal, payments)
+            ? paymentDraftInputs(payable, payments)
             : undefined,
           taxMode,
           narration,
@@ -1416,11 +1574,15 @@ function VoucherEntryForm({
           cogsAccountId,
           stockAccountId,
           replacesInvoiceId: editInvoiceId,
+          tcsRate: taxRate,
+          salesperson,
+          draftId: draft.draftId,
           lines: filledLines.map((line) => ({
             itemId: line.itemId,
             description: line.itemName,
             quantity: line.quantity,
             unit: line.unit,
+            unitFactor: line.unitFactor,
             rate: line.rate,
             gstRate: line.gstRate,
             discountPercent: lineDiscountPercent(line),
@@ -1431,6 +1593,7 @@ function VoucherEntryForm({
           })),
         })
         trackEvent('sales_invoice_created')
+        await billFile.attach('sales', companyId, invoice.id)
         if (sourceDocumentId) {
           await markDocumentConverted.mutateAsync({
             companyId,
@@ -1494,12 +1657,15 @@ function VoucherEntryForm({
           payableAccountId,
           stockAccountId,
           skipStockMovement: Boolean(sourceGrnId),
-          payments: paymentDraftInputs(totals.grandTotal, payments),
+          payments: paymentDraftInputs(payable, payments),
+          tdsRate: taxRate,
+          draftId: draft.draftId,
           lines: filledLines.map((line) => ({
             itemId: line.itemId,
             description: line.itemName,
             quantity: line.quantity,
             unit: line.unit,
+            unitFactor: line.unitFactor,
             rate: line.rate,
             gstRate: line.gstRate,
             discountPercent: lineDiscountPercent(line),
@@ -1520,28 +1686,7 @@ function VoucherEntryForm({
             queryKey: trpc.purchaseGrns.list.queryKey({ companyId }),
           })
         }
-        if (attachmentFile) {
-          const buffer = await attachmentFile.arrayBuffer()
-          const bytes = new Uint8Array(buffer)
-          let binary = ''
-          for (const byte of bytes) {
-            binary += String.fromCharCode(byte)
-          }
-          // The bill is already saved: a failed upload must not read as a failed save.
-          try {
-            await createAttachment.mutateAsync({
-              companyId,
-              linkedDocumentType: 'purchase_bill',
-              linkedDocumentId: bill.id,
-              originalFilename: attachmentFile.name,
-              contentType: attachmentFile.type || 'application/octet-stream',
-              contentBase64: btoa(binary),
-            })
-          } catch (error) {
-            toastActionError(error, 'Bill saved, but the file was not attached')
-          }
-          setAttachmentFile(null)
-        }
+        await billFile.attach('purchase', companyId, bill.id)
         showSaved(
           {
             kind: 'purchase',
@@ -1551,10 +1696,11 @@ function VoucherEntryForm({
           startsNew,
         )
       }
+      await draft.refresh()
       await refreshVouchers()
     } catch (error) {
       // The stock on screen may be what made the save fail.
-      void stockQuery.refetch()
+      if (isSales) void stockQuery.refetch()
       reportSaveError(error, 'Could not save the bill')
     }
   }
@@ -1587,11 +1733,14 @@ function VoucherEntryForm({
   return (
     <WorkspacePage
       actions={
-        <Button asChild variant="outline">
-          <Link to={isSales ? '/app/sales' : '/app/purchases'}>
-            {isSales ? 'All sales' : 'All purchases'}
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <DraftsButton kind={mode} onDeleted={draft.forget} />
+          <Button asChild variant="outline">
+            <Link to={isSales ? '/app/sales' : '/app/purchases'}>
+              {isSales ? 'All sales' : 'All purchases'}
+            </Link>
+          </Button>
+        </div>
       }
       title={
         isEditing
@@ -1646,7 +1795,7 @@ function VoucherEntryForm({
               <div
                 className={cn(
                   'grid grid-cols-2 gap-4 self-start sm:grid-cols-3',
-                  isSales ? 'xl:grid-cols-5' : 'xl:grid-cols-4',
+                  isSales ? 'xl:grid-cols-6' : 'xl:grid-cols-4',
                 )}
               >
                 {isSales ? (
@@ -1765,6 +1914,12 @@ function VoucherEntryForm({
                     </FormField>
                   </>
                 ) : null}
+                {isSales ? (
+                  <SalespersonField
+                    onChange={setSalesperson}
+                    value={salesperson}
+                  />
+                ) : null}
               </div>
             </div>
             {isSales && party && detailsOpen ? (
@@ -1831,6 +1986,7 @@ function VoucherEntryForm({
                   <PlusIcon data-icon="inline-start" />
                   Add row
                 </Button>
+                <AddItemsDialog items={items} onAdd={addItems} />
               </div>
             </div>
             {editInvoiceId && loadedInvoice ? (
@@ -1857,6 +2013,21 @@ function VoucherEntryForm({
               onChooseHandsets={(lineKey) => setHandsetEntry({ lineKey })}
               onCreateItem={openItemCreate}
               onItemPicked={(row) => focusVoucherCell(`${row}-quantity`)}
+              onDuplicateLine={(key) =>
+                setLines((current) =>
+                  ensureTrailingEmptyRows(duplicateLine(current, key)),
+                )
+              }
+              onInsertLine={(key) =>
+                setLines((current) =>
+                  insertLineAbove(current, key, emptyVoucherLine(godown)),
+                )
+              }
+              onMoveLine={(key, step) =>
+                setLines((current) =>
+                  ensureTrailingEmptyRows(moveLine(current, key, step)),
+                )
+              }
               onRemoveLine={removeLine}
               onRowFocus={(row) => {
                 activeRowIndexRef.current = row
@@ -1868,6 +2039,10 @@ function VoucherEntryForm({
               region={region}
               reverseCharge={billIsReverseCharge}
               showsGst={showsGst}
+              totalQuantity={formatTotalQuantity(lines)}
+              itemBaseUnit={(id) =>
+                items.find((item) => item.id === id)?.baseUnit
+              }
               showsLastPrices={settings.showLastPrices}
               stock={stock}
               taxMode={taxMode}
@@ -1951,7 +2126,7 @@ function VoucherEntryForm({
                     filledCount={billIsReverseCharge ? 1 : undefined}
                     title={
                       isSales
-                        ? 'GST, godown & invoice series'
+                        ? 'GST, godown, series & attachment'
                         : 'GST, godown & attachment'
                     }
                   />
@@ -2099,24 +2274,30 @@ function VoucherEntryForm({
                           />
                           Reverse charge
                         </Label>
-                        <div className="flex flex-col gap-1.5 sm:col-span-2">
-                          <Label
-                            className="text-xs font-normal text-muted-foreground"
-                            htmlFor="bill-attachment"
-                          >
-                            Photo or PDF of the bill
-                          </Label>
-                          <Input
-                            accept="image/*,.pdf"
-                            id="bill-attachment"
-                            onChange={(event) =>
-                              setAttachmentFile(event.target.files?.[0] ?? null)
-                            }
-                            type="file"
-                          />
-                        </div>
                       </>
                     )}
+                    <div className="flex flex-col gap-1.5 sm:col-span-2">
+                      <Label
+                        className="text-xs font-normal text-muted-foreground"
+                        htmlFor="bill-attachment"
+                      >
+                        Photo or PDF of the bill
+                      </Label>
+                      <Input
+                        accept="image/*,.pdf"
+                        id="bill-attachment"
+                        onChange={(event) =>
+                          billFile.setFile(event.target.files?.[0] ?? null)
+                        }
+                        type="file"
+                      />
+                      {/* The box comes back empty after the section closes. */}
+                      {billFile.file ? (
+                        <p className="truncate text-xs">
+                          Attached: {billFile.file.name}
+                        </p>
+                      ) : null}
+                    </div>
                   </section>
                 </CollapsibleContent>
               </Collapsible>
@@ -2203,7 +2384,7 @@ function VoucherEntryForm({
             </div>
 
             <VoucherTotals
-              grandTotal={totals.grandTotal}
+              grandTotal={payable}
               quantity={formatTotalQuantity(lines)}
               rows={totalRows}
               footer={
@@ -2226,7 +2407,7 @@ function VoucherEntryForm({
                           })}
                       drafts={payments}
                       onChange={setPayments}
-                      total={totals.grandTotal}
+                      total={payable}
                     />
                   ) : null}
                 </>
@@ -2298,6 +2479,14 @@ function VoucherEntryForm({
                 }}
                 value={roundOff}
               />
+              {showsTaxRate ? (
+                <WithholdingField
+                  amount={withholding.amount}
+                  label={isSales ? 'TCS' : 'TDS'}
+                  onRateChange={setTaxRate}
+                  rate={taxRate}
+                />
+              ) : null}
             </VoucherTotals>
           </section>
         </div>
@@ -2310,10 +2499,21 @@ function VoucherEntryForm({
             <div className="flex min-w-0 flex-col">
               <span className="text-xs text-muted-foreground">Total</span>
               <span className="truncate text-lg font-semibold tabular-nums">
-                {formatInr(totals.grandTotal)}
+                {formatInr(payable)}
               </span>
             </div>
             <div className="flex shrink-0 gap-2">
+              {canDraft ? (
+                <Button
+                  disabled={saving || draft.saving || draft.loading}
+                  onClick={() => void saveDraft()}
+                  size="lg"
+                  type="button"
+                  variant="ghost"
+                >
+                  Save draft
+                </Button>
+              ) : null}
               {isEditing ? null : (
                 <Button
                   disabled={saving}

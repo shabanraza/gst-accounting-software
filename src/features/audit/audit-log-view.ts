@@ -94,6 +94,7 @@ const fieldLabels: Record<string, string> = {
   creditLimit: 'Credit limit',
   paymentTermsDays: 'Payment terms (days)',
   priceListId: 'Price list',
+  wholesalePrice: 'Wholesale price',
   partyGroup: 'Group',
   whatsappNumber: 'WhatsApp number',
   gstType: 'GST type',

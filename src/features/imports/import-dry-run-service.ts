@@ -220,7 +220,6 @@ export function dryRunImportItems(
       messages.push('Item name is required')
     }
 
-    const wholesale = Number(row.wholesaleRate?.trim() || 0) > 0
     for (const problem of [
       repeatedName(row.name, index),
       repeatedBarcode(row.barcode, index),
@@ -243,9 +242,6 @@ export function dryRunImportItems(
         QUANTITY,
         'Wholesale minimum quantity must be a number, like 10',
       ),
-      wholesale && !(Number(row.wholesaleMinQuantity) > 0)
-        ? 'Give the minimum quantity for the wholesale rate'
-        : null,
       optionalNumber(
         row.saleDiscountPercent,
         /^(100(\.0+)?|\d{1,2}(\.\d{1,2})?)$/,

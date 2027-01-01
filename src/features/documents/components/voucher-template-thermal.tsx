@@ -13,6 +13,7 @@ import {
   numberLabel,
   paymentModeLabel,
   referencesLine,
+  SignatureImage,
 } from '#/features/documents/components/voucher-template-shared.tsx'
 
 import type { VoucherTemplateProps } from '#/features/documents/components/voucher-template-shared.tsx'
@@ -190,6 +191,12 @@ export function ThermalVoucher({
         {Number(document.roundOff) !== 0 ? (
           <Row label="Round Off" value={formatInr(document.roundOff)} />
         ) : null}
+        {document.withholding ? (
+          <Row
+            label={document.withholding.label}
+            value={`${document.withholding.less ? '-' : ''}${formatInr(document.withholding.amount)}`}
+          />
+        ) : null}
         <div className="mt-0.5 border-t border-black pt-0.5 text-xs">
           <Row
             label="Grand Total"
@@ -287,7 +294,13 @@ export function ThermalVoucher({
 
       <div className={cn(rule, 'pt-1.5 text-right')}>
         <p className="font-semibold">For {company.legalName}</p>
-        <div className="mt-8 border-t border-black pt-0.5">
+        <SignatureImage src={company.signatureImage} />
+        <div
+          className={cn(
+            'border-t border-black pt-0.5',
+            !company.signatureImage && 'mt-8',
+          )}
+        >
           {company.authorizedSignatory
             ? `${company.authorizedSignatory} · Authorised Signatory`
             : 'Authorised Signatory'}

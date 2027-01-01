@@ -20,6 +20,7 @@ export default [
       'prettier.config.js',
       'packages/api-client/vitest.config.ts',
       'mobile/metro.config.js',
+      'e2e/.results/**',
     ],
   },
 ]

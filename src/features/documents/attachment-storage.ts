@@ -12,6 +12,7 @@ export type R2Bucket = {
   get: (
     key: string,
   ) => Promise<{ arrayBuffer: () => Promise<ArrayBuffer> } | null>
+  delete: (key: string) => Promise<unknown>
 }
 
 export function createR2ObjectStorage(bucket: R2Bucket): ObjectStorageAdapter {
@@ -23,6 +24,9 @@ export function createR2ObjectStorage(bucket: R2Bucket): ObjectStorageAdapter {
     async getObject(key) {
       const object = await bucket.get(key)
       return object ? new Uint8Array(await object.arrayBuffer()) : null
+    },
+    async deleteObject(key) {
+      await bucket.delete(key)
     },
   }
 }

@@ -3,6 +3,11 @@ import {
   billLineExtras,
   suppliedQuantity,
 } from '#/features/documents/bill-line-extras.ts'
+import {
+  baseQuantity,
+  stockUnit,
+  unitFactorFor,
+} from '#/features/inventory/unit-conversion.ts'
 import type { BillLineExtras } from '#/features/documents/bill-line-extras.ts'
 import { cancelPaymentVoucher } from '#/features/payments/payment-voucher-service.ts'
 import {
@@ -32,6 +37,10 @@ import type {
   ItemUnitRepository,
 } from '#/features/inventory/item-unit-service.ts'
 import Decimal from 'decimal.js'
+import {
+  InvalidWithholdingError,
+  computeWithholding,
+} from '#/features/tax-withholding/withholding.ts'
 
 import { postLedgerEntry } from '#/features/accounting/posting-engine.ts'
 import { isExportSupply } from '#/features/gst/export-supply.ts'
@@ -83,6 +92,8 @@ export type SalesInvoiceLineInput = BillLineExtras & {
   gstRate: string
   discountPercent?: string
   godownName?: string | null
+  /** Base units in one `unit`; kept from the saved line when editing. */
+  unitFactor?: string
   /** The handsets sold, by either IMEI, for an IMEI-tracked item. */
   imeis?: Array<ImeiPair> | null
 }
@@ -114,6 +125,11 @@ export type PostSalesInvoiceInput = BillPartyDetails & {
   packing?: string
   roundOff?: string
   billDiscount?: string
+  /** TCS percent typed by the user, charged on the bill including GST. */
+  tcsRate?: string
+  /** "TCS Payable" ledger; required with a rate. */
+  tcsAccountId?: string
+  salesperson?: string
   godownName?: string | null
   dueDate?: string
   poReference?: string
@@ -168,6 +184,10 @@ export type SalesInvoiceRecord = {
   lrNumber: string
   challanRef: string
   terms?: string
+  salesperson?: string
+  tcsRate?: string
+  /** Included in `totalAmount`. */
+  tcsAmount?: string
   status: SalesInvoiceStatus
   taxableAmount: string
   totalGstAmount: string
@@ -198,6 +218,8 @@ export interface SalesInvoiceRepository {
     companyId: string,
     options: VoucherSummaryOptions,
   ) => Promise<VoucherListSummary>
+  /** Names used on the company's invoices, sorted. */
+  listSalespersons?: (companyId: string) => Promise<Array<string>>
   /** Invoices of the company with these ids, with their lines. */
   listByIds?: (
     companyId: string,
@@ -315,6 +337,18 @@ function formatMoney(value: Decimal) {
   return value.toFixed(2)
 }
 
+export function cleanSalesperson(value: string | null | undefined) {
+  return value?.trim().replace(/\s+/g, ' ') ?? ''
+}
+
+/** What was sold: the invoice total without the TCS collected on it. */
+export function saleValue(invoice: {
+  totalAmount: string
+  tcsAmount?: string
+}) {
+  return formatMoney(money(invoice.totalAmount).minus(invoice.tcsAmount || 0))
+}
+
 export async function postSalesInvoice(
   deps: SalesInvoiceDependencies,
   input: PostSalesInvoiceInput,
@@ -377,7 +411,12 @@ export async function postSalesInvoice(
   const roundOff = money(input.roundOff ?? '0')
   const billDiscount = money(input.billDiscount ?? '0')
   const sundryNet = freight.plus(packing).plus(roundOff).minus(billDiscount)
-  const totalAmount = taxableTotal.plus(gstTotal).plus(sundryNet)
+  const billAmount = taxableTotal.plus(gstTotal).plus(sundryNet)
+  const tcs = computeWithholding(billAmount, input.tcsRate)
+  if (money(tcs.amount).gt(0) && !input.tcsAccountId) {
+    throw new InvalidWithholdingError('The TCS Payable ledger is missing.')
+  }
+  const totalAmount = billAmount.plus(tcs.amount)
   const invoiceId = crypto.randomUUID()
   const settlement = input.payments
     ? resolveSalePayments(formatMoney(totalAmount), input.payments)
@@ -414,7 +453,7 @@ export async function postSalesInvoice(
     partyName: customer.name,
     partyGstin: customer.gstin,
     billingAddress: partySnapshot.partyBillingAddressSnapshot,
-    invoiceTotal: formatMoney(totalAmount),
+    invoiceTotal: formatMoney(billAmount),
   })
 
   if (customer.isWalkIn && amountDue.gt(0)) {
@@ -467,6 +506,14 @@ export async function postSalesInvoice(
     })
   }
 
+  if (money(tcs.amount).gt(0) && input.tcsAccountId) {
+    ledgerLines.push({
+      ledgerAccountId: input.tcsAccountId,
+      debit: '0.00',
+      credit: tcs.amount,
+    })
+  }
+
   // Each item is read once per invoice; on Neon every read is a round trip.
   const itemLookups = new Map<string, ReturnType<ItemRepository['findById']>>()
   const findItem = (itemId: string) => {
@@ -480,6 +527,7 @@ export async function postSalesInvoice(
   const stockLines: Array<RecordStockMovementInput> = []
   for (const line of lines) {
     const item = await findItem(line.itemId)
+    line.unitFactor = unitFactorFor(item, line.unit, line.unitFactor)
     if (item) {
       const sold = await sellHandsets(deps.units, item, {
         quantity: suppliedQuantity(line),
@@ -499,8 +547,8 @@ export async function postSalesInvoice(
       itemId: line.itemId,
       itemName: item?.name ?? line.description,
       movementType: 'sale_out',
-      quantity: suppliedQuantity(line),
-      unit: line.unit,
+      quantity: baseQuantity(line),
+      unit: stockUnit(item, line),
       referenceType: 'sales_invoice',
       referenceId: invoiceId,
       occurredOn: input.invoiceDate,
@@ -564,6 +612,9 @@ export async function postSalesInvoice(
     lrNumber: input.lrNumber?.trim() || '',
     challanRef: input.challanRef?.trim() || '',
     terms: input.terms?.trim() || '',
+    salesperson: cleanSalesperson(input.salesperson),
+    tcsRate: tcs.rate,
+    tcsAmount: tcs.amount,
     status: 'posted',
     ...partySnapshot,
     taxableAmount: formatMoney(taxableTotal),
@@ -760,8 +811,8 @@ export async function cancelSalesInvoice(
       companyId: invoice.companyId,
       itemId: line.itemId,
       movementType: 'sales_return_in',
-      quantity: suppliedQuantity(line),
-      unit: line.unit,
+      quantity: baseQuantity(line),
+      unit: stockUnit(item, line),
       referenceType: 'sales_invoice_cancel',
       referenceId: invoice.id,
       occurredOn: invoice.invoiceDate,
@@ -777,13 +828,13 @@ export async function cancelSalesInvoice(
 
   if (deps.dashboard) {
     const stockOutQuantity = invoice.lines
-      .reduce((sum, line) => sum + Number(suppliedQuantity(line)), 0)
+      .reduce((sum, line) => sum + Number(baseQuantity(line)), 0)
       .toFixed(0)
 
     await reverseSalesSummary(deps.dashboard, {
       companyId: invoice.companyId,
       summaryDate: invoice.invoiceDate,
-      salesAmount: invoice.totalAmount,
+      salesAmount: saleValue(invoice),
       // What the sale itself added: a receipt cancelled later did not touch it.
       receivableAmount:
         invoice.paymentMode === 'cash'

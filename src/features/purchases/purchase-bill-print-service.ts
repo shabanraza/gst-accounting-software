@@ -52,6 +52,14 @@ export function buildPurchaseBillPrintDocument(input: {
     taxableAmount: bill.taxableAmount,
     totalGstAmount: bill.totalGstAmount,
     totalAmount: bill.totalAmount,
+    withholding:
+      Number(bill.tdsAmount ?? 0) > 0
+        ? {
+            label: `TDS @ ${bill.tdsRate}%`,
+            amount: bill.tdsAmount ?? '0.00',
+            less: true,
+          }
+        : undefined,
     outstandingAmount: bill.outstandingAmount,
   })
 }

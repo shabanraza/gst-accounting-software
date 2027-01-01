@@ -3,6 +3,8 @@ import Decimal from 'decimal.js'
 import { splitIntraStateGst } from '#/features/gst/gst-calculator.ts'
 import { hsnLineOf } from '#/features/gst/hsn-summary-service.ts'
 
+import { purchaseValue } from '#/features/purchases/purchase-bill-service.ts'
+import { saleValue } from '#/features/sales/sales-invoice-service.ts'
 import type { ExpenseRepository } from '#/features/expenses/expense-service.ts'
 import type { ItemRepository } from '#/features/inventory/item-service.ts'
 import type { PartyRepository } from '#/features/parties/party-service.ts'
@@ -74,7 +76,8 @@ export async function buildGstDocuments(input: {
       ),
       taxableAmount: invoice.taxableAmount,
       totalGstAmount: invoice.totalGstAmount,
-      totalAmount: invoice.totalAmount,
+      // TCS and TDS are income tax, outside the GST value of a bill.
+      totalAmount: saleValue(invoice),
       invoiceNumber: invoice.invoiceNumber,
       reverseCharge: invoice.reverseCharge,
       rateLines: invoice.lines.map((line) => ({
@@ -106,7 +109,7 @@ export async function buildGstDocuments(input: {
       ),
       taxableAmount: bill.taxableAmount,
       totalGstAmount: bill.totalGstAmount,
-      totalAmount: bill.totalAmount,
+      totalAmount: purchaseValue(bill),
       invoiceNumber: bill.supplierBillNumber,
       reverseCharge: bill.reverseCharge,
     }
@@ -130,13 +133,13 @@ export async function buildGstDocuments(input: {
       ? {
           invoiceNumber: invoice.invoiceNumber,
           documentDate: invoice.invoiceDate,
-          totalAmount: invoice.totalAmount,
+          totalAmount: saleValue(invoice),
         }
       : bill
         ? {
             invoiceNumber: bill.supplierBillNumber,
             documentDate: bill.billDate,
-            totalAmount: bill.totalAmount,
+            totalAmount: purchaseValue(bill),
           }
         : undefined
     return {

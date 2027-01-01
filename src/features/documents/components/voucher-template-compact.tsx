@@ -14,6 +14,7 @@ import {
   numberLabel,
   paymentModeLabel,
   referencesLine,
+  SignatureImage,
 } from '#/features/documents/components/voucher-template-shared.tsx'
 
 import type { VoucherTemplateProps } from '#/features/documents/components/voucher-template-shared.tsx'
@@ -58,6 +59,12 @@ export function CompactVoucher({
     [
       'Round Off',
       Number(document.roundOff) !== 0 ? formatInr(document.roundOff) : '',
+    ],
+    [
+      document.withholding?.label ?? 'TDS / TCS',
+      document.withholding
+        ? `${document.withholding.less ? '-' : ''}${formatInr(document.withholding.amount)}`
+        : '',
     ],
   ]
 
@@ -290,7 +297,13 @@ export function CompactVoucher({
         </div>
         <div className="text-right">
           <p className="font-semibold">For {company.legalName}</p>
-          <div className="mt-6 border-t border-black pt-0.5">
+          <SignatureImage src={company.signatureImage} />
+          <div
+            className={cn(
+              'border-t border-black pt-0.5',
+              !company.signatureImage && 'mt-6',
+            )}
+          >
             {company.authorizedSignatory
               ? `${company.authorizedSignatory} · Authorised Signatory`
               : 'Authorised Signatory'}

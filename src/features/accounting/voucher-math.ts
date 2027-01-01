@@ -17,6 +17,8 @@ export type VoucherLineDraft = {
   hsnCode: string
   gstRate: string
   unit: string
+  /** Base units in one `unit`; blank is the base unit. */
+  unitFactor?: string
   uqc: string
   quantity: string
   rate: string

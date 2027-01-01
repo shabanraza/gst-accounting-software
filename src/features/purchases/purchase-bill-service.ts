@@ -3,6 +3,11 @@ import {
   billLineExtras,
   suppliedQuantity,
 } from '#/features/documents/bill-line-extras.ts'
+import {
+  baseQuantity,
+  stockUnit,
+  unitFactorFor,
+} from '#/features/inventory/unit-conversion.ts'
 import type { BillLineExtras } from '#/features/documents/bill-line-extras.ts'
 import { registerHandsets } from '#/features/inventory/item-unit-service.ts'
 import type {
@@ -14,6 +19,10 @@ import type {
   ItemUnitRepository,
 } from '#/features/inventory/item-unit-service.ts'
 import Decimal from 'decimal.js'
+import {
+  InvalidWithholdingError,
+  computeWithholding,
+} from '#/features/tax-withholding/withholding.ts'
 
 import { postLedgerEntry } from '#/features/accounting/posting-engine.ts'
 import {
@@ -52,6 +61,8 @@ export type PurchaseBillLineInput = BillLineExtras & {
   gstRate: string
   discountPercent?: string
   godownName?: string | null
+  /** Base units in one `unit`; kept from the saved line when editing. */
+  unitFactor?: string
   /** One entry per handset, for an IMEI-tracked item. */
   imeis?: Array<ImeiPair> | null
 }
@@ -90,6 +101,10 @@ export type PostPurchaseBillInput = {
    * GST. Otherwise it comes off the total, after GST.
    */
   billDiscountBeforeGst?: boolean
+  /** TDS percent typed by the user, held back on the value before GST. */
+  tdsRate?: string
+  /** "TDS Payable" ledger; required with a rate. */
+  tdsAccountId?: string
   godownName?: string | null
   poReference?: string
   transportMode?: string
@@ -140,7 +155,10 @@ export type PurchaseBillRecord = {
   challanRef: string
   taxableAmount: string
   totalGstAmount: string
+  /** What the supplier is owed: the bill less TDS. */
   totalAmount: string
+  tdsRate?: string
+  tdsAmount?: string
   outstandingAmount: string
   ledgerEntryId: string
   lines: Array<PurchaseBillLineRecord>
@@ -213,6 +231,14 @@ export class DuplicateSupplierBillError extends DomainError {
     )
     this.name = 'DuplicateSupplierBillError'
   }
+}
+
+/** What was bought: the amount owed plus the TDS held back from it. */
+export function purchaseValue(bill: {
+  totalAmount: string
+  tdsAmount?: string
+}) {
+  return new Decimal(bill.totalAmount).plus(bill.tdsAmount || 0).toFixed(2)
 }
 
 Decimal.set({ precision: 20, rounding: Decimal.ROUND_HALF_UP })
@@ -370,9 +396,17 @@ export async function postPurchaseBill(
   const billDiscount = money(beforeGst ? '0' : (input.billDiscount ?? '0'))
   const sundryNet = freight.plus(packing).plus(roundOff).minus(billDiscount)
   // Under reverse charge the supplier's bill carries no GST.
-  const totalAmount = taxableTotal
+  const billAmount = taxableTotal
     .plus(reverseCharge ? 0 : gstTotal)
     .plus(sundryNet)
+  const tds = computeWithholding(taxableTotal.plus(sundryNet), input.tdsRate)
+  if (money(tds.amount).gt(0) && !input.tdsAccountId) {
+    throw new InvalidWithholdingError('The TDS Payable ledger is missing.')
+  }
+  if (money(tds.amount).gt(billAmount)) {
+    throw new InvalidWithholdingError('TDS is more than the bill.')
+  }
+  const totalAmount = billAmount.minus(tds.amount)
   const billId = crypto.randomUUID()
 
   assertTaxInvoiceCompanyAddress({
@@ -388,7 +422,7 @@ export async function postPurchaseBill(
     partyName: supplier.name,
     partyGstin: supplier.gstin,
     billingAddress: partySnapshot.partyBillingAddressSnapshot,
-    invoiceTotal: formatMoney(totalAmount),
+    invoiceTotal: formatMoney(billAmount),
   })
 
   const inventoryDebit = taxableTotal.plus(sundryNet)
@@ -396,6 +430,7 @@ export async function postPurchaseBill(
   const stockedLines: Array<{
     line: PurchaseBillLineRecord
     itemName: string
+    baseUnit: string | undefined
     value: Decimal
   }> = []
   if (!input.skipStockMovement) {
@@ -407,6 +442,7 @@ export async function postPurchaseBill(
       stockedLines.push({
         line,
         itemName: item?.name ?? line.description,
+        baseUnit: item?.baseUnit,
         value: lineCosts[index],
       })
     }
@@ -437,6 +473,15 @@ export async function postPurchaseBill(
       debit: '0.00',
       credit: formatMoney(totalAmount),
     },
+    ...(money(tds.amount).gt(0) && input.tdsAccountId
+      ? [
+          {
+            ledgerAccountId: input.tdsAccountId,
+            debit: '0.00',
+            credit: tds.amount,
+          },
+        ]
+      : []),
     ...(reverseCharge && input.reverseChargeAccountId
       ? [
           {
@@ -450,6 +495,7 @@ export async function postPurchaseBill(
 
   for (const line of lines) {
     const item = deps.items ? await deps.items.findById(line.itemId) : null
+    line.unitFactor = unitFactorFor(item, line.unit, line.unitFactor)
     if (!item) continue
     const imeis = await registerHandsets(deps.units, item, {
       quantity: suppliedQuantity(line),
@@ -475,14 +521,14 @@ export async function postPurchaseBill(
   await recordStockMovements(
     deps.stock,
     deps.stock,
-    stockedLines.map(({ line, itemName, value }) => ({
+    stockedLines.map(({ line, itemName, baseUnit, value }) => ({
       companyId: input.companyId,
       itemId: line.itemId,
       itemName,
       value: formatMoney(value),
       movementType: 'purchase_in',
-      quantity: suppliedQuantity(line),
-      unit: line.unit,
+      quantity: baseQuantity(line),
+      unit: stockUnit(baseUnit ? { baseUnit } : null, line),
       referenceType: 'purchase_bill',
       referenceId: billId,
       occurredOn: input.billDate,
@@ -518,6 +564,8 @@ export async function postPurchaseBill(
     taxableAmount: formatMoney(taxableTotal),
     totalGstAmount: formatMoney(gstTotal),
     totalAmount: formatMoney(totalAmount),
+    tdsRate: tds.rate,
+    tdsAmount: tds.amount,
     outstandingAmount: formatMoney(totalAmount),
     ledgerEntryId: ledgerEntry.id,
     lines,

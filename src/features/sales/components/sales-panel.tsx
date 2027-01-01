@@ -11,6 +11,7 @@ import { Badge } from '#/components/ui/badge.tsx'
 import { Button } from '#/components/ui/button.tsx'
 import { ActiveFilterChip } from '#/features/app-shell/components/active-filter-chip.tsx'
 import { WorkspacePage } from '#/features/app-shell/components/workspace-page.tsx'
+import { DraftsButton } from '#/features/drafts/components/drafts-button.tsx'
 import { resolveListFilter } from '#/features/app-shell/list-filter.ts'
 import { useWorkspace } from '#/features/app-shell/workspace-context.tsx'
 import { useVoucherListState } from '#/features/documents/components/use-voucher-list-state.ts'
@@ -190,7 +191,15 @@ export function SalesPanel({
   )
 
   return (
-    <WorkspacePage actions={newSale} title="Sales">
+    <WorkspacePage
+      actions={
+        <div className="flex flex-wrap gap-2">
+          <DraftsButton kind="sales" />
+          {newSale}
+        </div>
+      }
+      title="Sales"
+    >
       {summaryQuery.isError ? null : (
         <SummaryStrip
           figures={[

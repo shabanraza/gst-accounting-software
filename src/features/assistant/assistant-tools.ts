@@ -1,3 +1,4 @@
+import { inBaseUnit } from '#/features/inventory/unit-conversion.ts'
 import Decimal from 'decimal.js'
 
 import { z } from 'zod'
@@ -12,6 +13,8 @@ import { buildGstDocuments } from '#/features/gst/gst-report-documents.ts'
 import { buildGstr3bReport } from '#/features/gst/gstr3b-report-service.ts'
 import { buildStockSummary } from '#/features/inventory/stock-ledger-service.ts'
 
+import { purchaseValue } from '#/features/purchases/purchase-bill-service.ts'
+import { saleValue } from '#/features/sales/sales-invoice-service.ts'
 import type { LedgerAccountRepository } from '#/features/accounting/chart-of-accounts.ts'
 import type { LedgerPostingRepository } from '#/features/accounting/posting-engine.ts'
 import type { ExpenseRepository } from '#/features/expenses/expense-service.ts'
@@ -313,7 +316,7 @@ export function createAssistantTools(
           for (const line of row.lines) {
             add(
               items.get(line.itemId) ?? line.description,
-              line.quantity,
+              inBaseUnit(line.quantity, line.unitFactor),
               line.taxableAmount,
             )
           }
@@ -331,7 +334,10 @@ export function createAssistantTools(
           documentCount: inPeriod.length,
           taxableAmount: total((row) => row.taxableAmount),
           gstAmount: total((row) => row.totalGstAmount),
-          totalAmount: total((row) => row.totalAmount),
+          // TCS and TDS are not part of what was sold or bought.
+          totalAmount: total((row) =>
+            'customerId' in row ? saleValue(row) : purchaseValue(row),
+          ),
           ...(input.groupBy === 'none'
             ? {}
             : { groups: topGroups(groups, input.groupBy === 'item') }),

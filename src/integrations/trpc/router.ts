@@ -18,12 +18,19 @@ import { createFinancialYearRepository } from '#/features/companies/financial-ye
 import { createMembershipRepository } from '#/features/companies/membership-store.ts'
 import { createDashboardRouter } from '#/features/dashboard/dashboard-router.ts'
 import { dashboardSummaryRepository } from '#/features/dashboard/dashboard-store.ts'
-import { moveBillAttachments } from '#/features/documents/bill-attachments.ts'
+import {
+  moveBillAttachments,
+  moveSaleAttachments,
+} from '#/features/documents/bill-attachments.ts'
+import { createSignatureRouter } from '#/features/companies/signature-router.ts'
+import { createItemPhotoRouter } from '#/features/inventory/item-photo-router.ts'
 import { createDocumentsRouter } from '#/features/documents/documents-router.ts'
 import { createVoucherHistoryRouter } from '#/features/documents/voucher-history-router.ts'
 import { documentAttachmentRepository } from '#/features/documents/document-attachment-store.ts'
 import { documentSequenceRepository } from '#/features/documents/document-sequence-store.ts'
 import { createFixedWindowRateLimiter } from '#/features/documents/public-rate-limit.ts'
+import { createVoucherDraftRouter } from '#/features/drafts/voucher-draft-router.ts'
+import { voucherDraftRepository } from '#/features/drafts/voucher-draft-store.ts'
 import { createExpensesRouter } from '#/features/expenses/expense-router.ts'
 import { expenseRepository } from '#/features/expenses/expense-store.ts'
 import { createImportsRouter } from '#/features/imports/imports-router.ts'
@@ -98,6 +105,7 @@ const postingTransaction = createPostingTransaction({
   settings: companySettingsRepository,
   ledgers: ledgerAccountRepository,
   cashBank: cashBankRepository,
+  drafts: voucherDraftRepository,
 })
 
 const eWayBillRepository = createEWayBillRepository()
@@ -106,6 +114,7 @@ export const trpcRouter = createTRPCRouter({
   health: {
     ping: publicProcedure.query(() => ({ ok: true })),
   },
+  drafts: createVoucherDraftRouter(voucherDraftRepository),
   settings: createSettingsRouter(companySettingsRepository, auditLogRepository),
   audit: createAuditRouter(auditLogRepository, userDirectory),
   marketing: createMarketingRouter(submissionRepository),
@@ -117,6 +126,8 @@ export const trpcRouter = createTRPCRouter({
     audit: auditLogRepository,
     godowns: godownRepository,
   }),
+  signature: createSignatureRouter(companyRepository, auditLogRepository),
+  itemPhotos: createItemPhotoRouter(itemRepository, auditLogRepository),
   accounting: createAccountingRouter(
     ledgerAccountRepository,
     ledgerPostingRepository,
@@ -190,6 +201,13 @@ export const trpcRouter = createTRPCRouter({
     },
     eWayBillRepository,
     { ledgers: ledgerAccountRepository, financialYears: financialYearRepository },
+    (companyId, oldInvoiceId, newInvoiceId) =>
+      moveSaleAttachments(
+        documentAttachmentRepository,
+        companyId,
+        oldInvoiceId,
+        newInvoiceId,
+      ),
   ),
   recurringInvoices: createRecurringInvoicesRouter({
     transaction: postingTransaction,
@@ -302,6 +320,7 @@ export const trpcRouter = createTRPCRouter({
     documentSequenceRepository,
     documentAttachmentRepository,
     purchaseBillRepository,
+    salesInvoiceRepository,
   ),
   imports: createImportsRouter(
     ledgerAccountRepository,

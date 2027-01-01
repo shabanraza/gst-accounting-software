@@ -47,6 +47,9 @@ bun run deploy       # build + wrangler deploy (production; only when asked)
 Never run `deploy`, `db:push`, or `db:migrate` against production unless the
 user explicitly asks.
 
+After every feature or fix, follow `.claude/skills/ship-feature/SKILL.md`
+(tests, end-to-end and browser testing, QA review, fix, then publish).
+
 ## Architecture
 
 Each feature lives in `src/features/<feature>/`:

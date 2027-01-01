@@ -116,14 +116,6 @@ export async function bulkUpdateItems(
       }
       after[field] = normalizeBulkCell(field, value)
     }
-    if (
-      Number(after.wholesaleRate ?? 0) > 0 &&
-      !(Number(after.wholesaleMinQuantity ?? 0) > 0)
-    ) {
-      throw new BulkItemUpdateError(
-        `${before.name}: Enter the wholesale minimum quantity. Nothing was saved.`,
-      )
-    }
     return { before, after }
   })
 

@@ -77,7 +77,7 @@ export const HELP_GUIDES: ReadonlyArray<HelpGuide> = [
       'Under **Customer**, pick the customer, or choose **Add new customer…**.',
       'Check the **Date**, and set **Payment** to **Credit** or **Cash**. For credit, choose the **Payment terms** or a **Due date**.',
       'Under **Items**, pick an **Item** and enter the **Qty**, **Rate** and any **Discount**. Choose **Add row** for more, or scan into **Scan barcode**.',
-      'Choose **Rates without GST** or **Rates with GST** above the items. Open **GST, godown & invoice series** to change the **Place of supply** or **Invoice series**.',
+      'Choose **Rates without GST** or **Rates with GST** above the items. Open **GST, godown, series & attachment** to change the **Place of supply** or **Invoice series**, or to add a **Photo or PDF of the bill**.',
       'Check the GST and **Total**, then choose **Save**. The invoice number comes from your series.',
       'In the preview, choose **Print**, **Download PDF**, **WhatsApp** or **Email**.',
     ],

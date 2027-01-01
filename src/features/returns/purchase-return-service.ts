@@ -1,6 +1,11 @@
 import Decimal from 'decimal.js'
 
 import {
+  inBaseUnit,
+  stockUnit,
+} from '#/features/inventory/unit-conversion.ts'
+
+import {
   namesEveryHandset,
   returnHandsetsToSupplier,
 } from '#/features/inventory/item-unit-service.ts'
@@ -14,6 +19,7 @@ import {
   fitReturnToDocument,
   priceReturnLine,
   recordCreditDebitNote,
+  returnUnitFactor,
 } from '#/features/returns/credit-debit-note-service.ts'
 import { recordStockMovement } from '#/features/inventory/stock-movement-service.ts'
 
@@ -105,6 +111,13 @@ export async function postPurchaseReturn(
     )
   }
 
+  // How much of the tax goes back is a matter for the books of both sides.
+  if (Number(bill.tdsAmount ?? 0) > 0) {
+    throw new InvalidReturnError(
+      'This bill has TDS, so a return cannot be recorded against it. Edit or cancel the bill instead.',
+    )
+  }
+
   // Reserve the note number first so a missing financial year stops the
   // return before any stock or ledger posting.
   const noteNumber = await allocateNoteNumber(deps, {
@@ -160,13 +173,15 @@ export async function postPurchaseReturn(
 
   let returnedCost = new Decimal(0)
   for (const line of input.lines) {
+    const item = await deps.items?.findById(line.itemId)
+    const unitFactor = returnUnitFactor(bill, line)
     const movement = await recordStockMovement(deps.stock, deps.stock, {
       companyId: input.companyId,
       itemId: line.itemId,
       itemName: line.description,
       movementType: 'purchase_return_out',
-      quantity: line.quantity,
-      unit: line.unit,
+      quantity: inBaseUnit(line.quantity, unitFactor),
+      unit: stockUnit(item, { unit: line.unit, unitFactor }),
       referenceType: 'purchase_return',
       referenceId: returnId,
       occurredOn: input.returnDate,

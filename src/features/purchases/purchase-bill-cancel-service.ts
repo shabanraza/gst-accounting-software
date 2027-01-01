@@ -1,4 +1,4 @@
-import { suppliedQuantity } from '#/features/documents/bill-line-extras.ts'
+import { baseQuantity } from '#/features/inventory/unit-conversion.ts'
 import Decimal from 'decimal.js'
 
 import { postLedgerEntry } from '#/features/accounting/posting-engine.ts'
@@ -9,6 +9,8 @@ import {
   recordStockMovements,
 } from '#/features/inventory/stock-movement-service.ts'
 import { DomainError } from '#/lib/domain-error.ts'
+
+import { purchaseValue } from '#/features/purchases/purchase-bill-service.ts'
 
 import type { DashboardSummaryRepository } from '#/features/dashboard/dashboard-summary-service.ts'
 import type {
@@ -200,10 +202,10 @@ export async function cancelPurchaseBill<T = undefined>(
   await reversePurchaseSummary(deps.dashboard, {
     companyId,
     summaryDate: bill.billDate,
-    purchaseAmount: bill.totalAmount,
+    purchaseAmount: purchaseValue(bill),
     payableAmount: bill.outstandingAmount,
     stockInQuantity: bill.lines
-      .reduce((sum, line) => sum.plus(suppliedQuantity(line)), new Decimal(0))
+      .reduce((sum, line) => sum.plus(baseQuantity(line)), new Decimal(0))
       .toFixed(0),
   })
 

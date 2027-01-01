@@ -68,6 +68,7 @@ const lineSchema = z.object({
   hsnCode: z.string(),
   gstRate: z.string(),
   unit: z.string(),
+  unitFactor: z.string().optional(),
   uqc: z.string(),
   quantity: z.string(),
   rate: z.string(),

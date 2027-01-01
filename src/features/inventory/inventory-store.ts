@@ -171,6 +171,7 @@ function mapRowToItemRecord(row: ItemRow): ItemRecord {
     saleDiscountPercent: row.saleDiscountPercent,
     location: row.location,
     description: row.description,
+    photoKey: row.photoKey,
     isActive: row.isActive,
     createdAt: row.createdAt,
   }
@@ -226,6 +227,7 @@ export class DrizzleItemRepository implements ItemRepository {
         saleDiscountPercent: item.saleDiscountPercent,
         location: item.location,
         description: item.description,
+        photoKey: item.photoKey ?? '',
         isActive: item.isActive,
         createdAt: item.createdAt,
       })
@@ -259,6 +261,7 @@ export class DrizzleItemRepository implements ItemRepository {
         saleDiscountPercent: item.saleDiscountPercent,
         location: item.location,
         description: item.description,
+        photoKey: item.photoKey ?? '',
         isActive: item.isActive,
       })
       .where(

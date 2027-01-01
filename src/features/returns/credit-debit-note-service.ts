@@ -1,3 +1,4 @@
+import { inBaseUnit } from '#/features/inventory/unit-conversion.ts'
 import Decimal from 'decimal.js'
 
 import { nextDocumentNumber } from '#/features/documents/document-sequence-service.ts'
@@ -71,10 +72,26 @@ type ReturnableDocument = {
   lines: Array<{
     itemId?: string | null
     quantity: string
+    unit?: string
+    unitFactor?: string
     gstRate: string
     taxableAmount: string
     lineTotal: string
   }>
+}
+
+/**
+ * Base units in one of the unit being returned: the one the document billed
+ * that unit at. A unit it never billed is the base unit.
+ */
+export function returnUnitFactor(
+  document: Pick<ReturnableDocument, 'lines'>,
+  line: { itemId: string; unit?: string },
+): string {
+  const billed = document.lines.find(
+    (entry) => entry.itemId === line.itemId && entry.unit === line.unit,
+  )
+  return billed?.unitFactor || '1'
 }
 
 /**
@@ -87,7 +104,13 @@ type ReturnableDocument = {
  */
 export function priceReturnLine(
   document: ReturnableDocument,
-  line: { itemId: string; quantity: string; rate: string; gstRate: string },
+  line: {
+    itemId: string
+    quantity: string
+    unit?: string
+    rate: string
+    gstRate: string
+  },
   supply: ReturnSupply,
 ): GstCalculation {
   const inclusive = document.taxMode === 'inclusive'
@@ -105,13 +128,19 @@ export function priceReturnLine(
       : calculateGst({ taxableAmount: amount, gstRate: line.gstRate, ...supply })
   }
 
+  // Both sides are counted in base units.
   const billedQuantity = charged.reduce(
-    (sum, documentLine) => sum.plus(documentLine.quantity),
+    (sum, documentLine) =>
+      sum.plus(
+        inBaseUnit(documentLine.quantity, documentLine.unitFactor),
+      ),
     new Decimal(0),
   )
-  if (quantity.gt(billedQuantity)) {
+  const factor = returnUnitFactor(document, line)
+  const returned = new Decimal(inBaseUnit(line.quantity, factor))
+  if (returned.gt(billedQuantity)) {
     throw new InvalidReturnError(
-      `Return quantity is more than the ${billedQuantity.toString()} billed`,
+      `Return quantity is more than the ${billedQuantity.div(factor).toDecimalPlaces(3).toString()} billed`,
     )
   }
   const rates = new Set(charged.map((documentLine) => new Decimal(documentLine.gstRate).toFixed(2)))
@@ -120,7 +149,7 @@ export function priceReturnLine(
     formatMoney(
       charged
         .reduce((sum, documentLine) => sum.plus(documentLine[field]), new Decimal(0))
-        .mul(quantity)
+        .mul(returned)
         .div(billedQuantity),
     )
 

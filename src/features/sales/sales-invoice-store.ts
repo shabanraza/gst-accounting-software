@@ -128,6 +128,17 @@ export class InMemorySalesInvoiceRepository implements SalesInvoiceRepository {
     )
   }
 
+  async listSalespersons(companyId: string) {
+    return [
+      ...new Set(
+        this.invoices
+          .filter((invoice) => invoice.companyId === companyId)
+          .map((invoice) => invoice.salesperson ?? '')
+          .filter(Boolean),
+      ),
+    ].sort((a, b) => a.localeCompare(b))
+  }
+
   async listByIds(companyId: string, ids: Array<string>) {
     const wanted = new Set(ids)
     return this.invoices.filter(
@@ -181,6 +192,9 @@ function mapRowsToSalesInvoiceRecord(
     lrNumber: invoice.lrNumber || '',
     challanRef: invoice.challanRef || '',
     terms: invoice.terms,
+    salesperson: invoice.salesperson,
+    tcsRate: invoice.tcsRate,
+    tcsAmount: invoice.tcsAmount,
     status: invoice.status as SalesInvoiceStatus,
     partyNameSnapshot: invoice.partyNameSnapshot || '',
     partyGstinSnapshot: invoice.partyGstinSnapshot ?? null,
@@ -202,6 +216,7 @@ function mapRowsToSalesInvoiceRecord(
       description: line.description,
       quantity: line.quantity,
       unit: line.unit,
+      unitFactor: line.unitFactor,
       rate: line.rate,
       gstRate: line.gstRate,
       discountPercent: line.discountPercent || '0.00',
@@ -248,6 +263,9 @@ export class DrizzleSalesInvoiceRepository implements SalesInvoiceRepository {
         lrNumber: invoice.lrNumber,
         challanRef: invoice.challanRef,
         terms: invoice.terms ?? '',
+        salesperson: invoice.salesperson ?? '',
+        tcsRate: invoice.tcsRate ?? '0',
+        tcsAmount: invoice.tcsAmount ?? '0.00',
         status: invoice.status,
         partyNameSnapshot: invoice.partyNameSnapshot,
         partyGstinSnapshot: invoice.partyGstinSnapshot,
@@ -276,6 +294,7 @@ export class DrizzleSalesInvoiceRepository implements SalesInvoiceRepository {
           description: line.description,
           quantity: line.quantity,
           unit: line.unit,
+          unitFactor: line.unitFactor ?? '1',
           rate: line.rate,
           gstRate: line.gstRate,
           discountPercent: line.discountPercent,
@@ -335,6 +354,19 @@ export class DrizzleSalesInvoiceRepository implements SalesInvoiceRepository {
       .where(eq(schema.salesInvoiceLines.salesInvoiceId, invoices[0].id))
 
     return mapRowsToSalesInvoiceRecord(invoices[0], lines)
+  }
+
+  async listSalespersons(companyId: string) {
+    const rows = await this.database
+      .selectDistinct({ name: schema.salesInvoices.salesperson })
+      .from(schema.salesInvoices)
+      .where(
+        and(
+          eq(schema.salesInvoices.companyId, companyId),
+          ne(schema.salesInvoices.salesperson, ''),
+        ),
+      )
+    return rows.map((row) => row.name).sort((a, b) => a.localeCompare(b))
   }
 
   async listByIds(companyId: string, ids: Array<string>) {

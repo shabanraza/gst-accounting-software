@@ -30,6 +30,7 @@ export function toPrintCompany(
     bankAccountNumber: company.bankAccountNumber,
     bankIfsc: company.bankIfsc,
     authorizedSignatory: company.authorizedSignatory,
+    signatureImage: company.signatureImage,
     logoUrl: company.logoUrl,
     invoiceTerms: company.invoiceTerms,
     upiId: company.upiId,
