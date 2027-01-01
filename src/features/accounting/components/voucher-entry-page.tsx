@@ -1168,14 +1168,16 @@ function VoucherEntryForm({
       'rate',
       'discountPercent',
     ]
-    const colIndex = order.indexOf(column)
-    if (colIndex < order.length - 1) {
+    for (const cell of order.slice(order.indexOf(column) + 1)) {
       const next = document.querySelector<HTMLInputElement>(
-        `[data-voucher-cell="${rowIndex}-${order[colIndex + 1]}"]`,
+        `[data-voucher-cell="${rowIndex}-${cell}"]`,
       )
-      next?.focus()
-      next?.select()
-      return
+      // A hidden column cannot take the cursor.
+      if (next && next.getClientRects().length > 0) {
+        next.focus()
+        next.select()
+        return
+      }
     }
     // Like Tally, a finished line continues at the next line's item.
     if (focusVoucherCell(`${rowIndex + 1}-item`)) return

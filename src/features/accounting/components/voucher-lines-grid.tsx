@@ -417,11 +417,16 @@ function LineTable(props: VoucherLinesGridProps) {
       .reduce((total_, line) => total_.plus(amount(line) || 0), new Decimal(0))
       .toFixed(2)
   const [hidden, toggleColumn] = useHiddenColumns()
-  // A column holding a figure that counts is never hidden.
-  const inUse: Partial<Record<VoucherColumn, boolean>> = {
-    unit: props.lines.some((line) => (line.unitFactor || '1') !== '1'),
-    disc: props.lines.some((line) => Number(line.discountPercent) > 0),
+  // A column holding a figure that counts is never hidden, and stays shown
+  // while the bill is open: retyping a figure must not take the box away.
+  const used = React.useRef<Partial<Record<VoucherColumn, boolean>>>({})
+  if (props.lines.some((line) => (line.unitFactor || '1') !== '1')) {
+    used.current.unit = true
   }
+  if (props.lines.some((line) => Number(line.discountPercent) > 0)) {
+    used.current.disc = true
+  }
+  const inUse = used.current
   const off = hidden.filter((column) => !inUse[column])
   const wrongCell = (wrong: string | undefined) =>
     wrong ? 'ring-1 ring-destructive ring-inset' : undefined
@@ -473,6 +478,7 @@ function LineTable(props: VoucherLinesGridProps) {
               <ColumnChooser
                 columns={columns}
                 hidden={off}
+                locked={inUse}
                 onToggle={toggleColumn}
               />
             </TableHead>

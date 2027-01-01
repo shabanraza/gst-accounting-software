@@ -49,10 +49,13 @@ export function useHiddenColumns() {
 export function ColumnChooser({
   columns,
   hidden,
+  locked,
   onToggle,
 }: {
   columns: Array<{ column: VoucherColumn; label: string }>
   hidden: Array<OptionalColumn>
+  /** Columns in use on this bill. */
+  locked: Partial<Record<VoucherColumn, boolean>>
   onToggle: (column: OptionalColumn) => void
 }) {
   return (
@@ -73,6 +76,7 @@ export function ColumnChooser({
             isOptional(column) ? (
               <DropdownMenuCheckboxItem
                 checked={!hidden.includes(column)}
+                disabled={locked[column]}
                 key={column}
                 onCheckedChange={() => onToggle(column)}
               >

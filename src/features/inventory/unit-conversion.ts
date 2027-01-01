@@ -78,8 +78,17 @@ export function convertRate(
     .div(fromFactor)
     .toDecimalPlaces(4)
   // 100 a box is 8.3333 a piece; the way back must read 100, not 99.9996.
+  // Only on the way to a bigger unit, and only by what rounding to four
+  // places can have lost: a gram's price must keep its fractions.
   const paise = exact.toDecimalPlaces(2)
-  const value = exact.minus(paise).abs().lt('0.001') ? paise : exact
+  const slack = Decimal.min(
+    new Decimal('0.00005').mul(toFactor).div(fromFactor),
+    '0.005',
+  )
+  const value =
+    new Decimal(toFactor).gt(fromFactor) && exact.minus(paise).abs().lte(slack)
+      ? paise
+      : exact
   return value.decimalPlaces() > 2 ? value.toString() : value.toFixed(2)
 }
 

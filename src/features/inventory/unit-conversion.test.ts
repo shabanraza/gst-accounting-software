@@ -51,6 +51,12 @@ describe('second unit', () => {
     )
   })
 
+  test('paise survive a change to a much smaller unit', () => {
+    expect(convertRate('80.80', '1', '0.001')).toBe('0.0808')
+    expect(convertRate('0.50', '1', '0.001')).toBe('0.0005')
+    expect(convertRate('0.0808', '0.001', '1')).toBe('80.80')
+  })
+
   test('a rate converts with the unit', () => {
     expect(convertRate('10.00', '1', '12')).toBe('120.00')
     expect(convertRate('120.00', '12', '1')).toBe('10.00')
