@@ -315,6 +315,31 @@ export const REPORT_SPECS = {
     search: ['category'],
     sort: { by: 'profit', dir: 'desc' },
   },
+  'sales-by-salesperson': {
+    source: 'documents',
+    where: [SALES],
+    group: {
+      by: 'salesperson',
+      measures: {
+        salesperson: { pick: 'salesperson' },
+        bills: { count: true, when: { field: 'kind', in: ['sale'] } },
+        net: { sum: 'net' },
+        total: { sum: 'total' },
+        balance: { sum: 'balance' },
+      },
+    },
+    columns: [
+      { id: 'salesperson', label: 'Salesperson', kind: 'text' },
+      { id: 'bills', label: 'Bills', kind: 'count', total: true },
+      money('net', 'Sale before GST', { hideBelow: 'lg' }),
+      money('total', 'Sale total'),
+      money('balance', 'Balance due'),
+    ],
+    period: 'this_month',
+    filters: ['party'],
+    search: ['salesperson'],
+    sort: { by: 'total', dir: 'desc' },
+  },
   'cash-flow': {
     source: 'cash',
     opening: 'net',

@@ -85,7 +85,10 @@ export type TallyExportInput = {
       | 'totalGstAmount'
       | 'totalAmount'
       | 'partyNameSnapshot'
-    > & { lines: Array<DocumentLine> }
+    > &
+      Partial<Pick<SalesInvoiceRecord, 'tcsAmount'>> & {
+        lines: Array<DocumentLine>
+      }
   >
   bills: Array<
     Pick<
@@ -99,7 +102,9 @@ export type TallyExportInput = {
       | 'totalAmount'
       | 'partyNameSnapshot'
     > &
-      Partial<Pick<PurchaseBillRecord, 'id' | 'reverseCharge'>> & {
+      Partial<
+        Pick<PurchaseBillRecord, 'id' | 'reverseCharge' | 'tdsAmount'>
+      > & {
         lines: Array<DocumentLine>
       }
   >
@@ -168,6 +173,8 @@ const GROUP_BY_SYSTEM_KEY: Record<
   cash_difference: 'Indirect Expenses',
   loan_interest: 'Indirect Expenses',
   loan_charges: 'Indirect Expenses',
+  tds_payable: DUTIES_AND_TAXES,
+  tcs_payable: DUTIES_AND_TAXES,
 }
 
 const GROUP_BY_ACCOUNT_GROUP = {
@@ -505,6 +512,8 @@ export function buildTallyXml(input: TallyExportInput): TallyExport {
   // Only companies with reverse charge bills get this ledger.
   const reverseChargeLedger = () =>
     ledgerFor('rcm_gst_payable', 'GST Payable (Reverse Charge)')
+  const withholdingLedger = (name: 'TDS Payable' | 'TCS Payable') =>
+    ledgerFor(name === 'TDS Payable' ? 'tds_payable' : 'tcs_payable', name)
   const reverseChargeBillIds = new Set(
     input.bills.flatMap((bill) =>
       bill.reverseCharge && bill.id ? [bill.id] : [],
@@ -616,6 +625,7 @@ export function buildTallyXml(input: TallyExportInput): TallyExport {
       'customer',
     )
     const total = money(invoice.totalAmount)
+    const tcs = money(invoice.tcsAmount ?? '0')
     const gst = money(invoice.totalGstAmount)
     const inventory = itemLines(invoice.lines, salesLedger, -1)
     const isCash = invoice.paymentMode === 'cash'
@@ -641,9 +651,12 @@ export function buildTallyXml(input: TallyExportInput): TallyExport {
             debit: amount.negated(),
           }),
         ),
+        ...(tcs.isZero()
+          ? []
+          : [{ ledger: withholdingLedger('TCS Payable'), debit: tcs.negated() }]),
         {
           ledger: salesLedger,
-          debit: residual(total, gst, inventory).negated(),
+          debit: residual(total.minus(tcs), gst, inventory).negated(),
         },
       ],
     })
@@ -653,6 +666,7 @@ export function buildTallyXml(input: TallyExportInput): TallyExport {
     if (!inPeriod(bill.billDate)) continue
     const party = partyName(bill.supplierId, bill.partyNameSnapshot, 'supplier')
     const total = money(bill.totalAmount)
+    const tds = money(bill.tdsAmount ?? '0')
     const gst = money(bill.totalGstAmount)
     const inventory = itemLines(bill.lines, purchaseLedger, 1)
     vouchers.push({
@@ -673,6 +687,9 @@ export function buildTallyXml(input: TallyExportInput): TallyExport {
         ...splitGst(gst, bill.placeOfSupply === input.companyStateCode).map(
           ({ head, amount }) => ({ ledger: `Input ${head}`, debit: amount }),
         ),
+        ...(tds.isZero()
+          ? []
+          : [{ ledger: withholdingLedger('TDS Payable'), debit: tds.negated() }]),
         // Under reverse charge the supplier is owed the value only; the GST
         // is our own liability.
         ...(bill.reverseCharge
@@ -681,7 +698,7 @@ export function buildTallyXml(input: TallyExportInput): TallyExport {
         {
           ledger: purchaseLedger,
           debit: residual(
-            bill.reverseCharge ? total.plus(gst) : total,
+            (bill.reverseCharge ? total.plus(gst) : total).plus(tds),
             gst,
             inventory,
           ),

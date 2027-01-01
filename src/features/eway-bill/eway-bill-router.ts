@@ -16,6 +16,7 @@ import { capabilityProcedure } from '#/integrations/trpc/company-procedures.ts'
 
 import { TRPCError } from '@trpc/server'
 
+import { saleValue } from '#/features/sales/sales-invoice-service.ts'
 import type { TRPCRouterRecord } from '@trpc/server'
 import type { AuditLogRepository } from '#/features/audit/audit-service.ts'
 import type { CompanyRepository } from '#/features/companies/company-service.ts'
@@ -162,7 +163,7 @@ export function createEWayBillRouter(deps: EWayBillRouterDeps) {
           number: invoice.invoiceNumber,
           date: invoice.invoiceDate,
           placeOfSupply: invoicePlaceOfSupply(invoice, partyStateCode),
-          totalAmount: invoice.totalAmount,
+          totalAmount: saleValue(invoice),
           lines: invoiceLines(invoice, items),
         },
       }

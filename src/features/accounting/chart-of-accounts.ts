@@ -26,6 +26,8 @@ export type LedgerAccountSystemKey =
   | 'cash_difference'
   | 'loan_interest'
   | 'loan_charges'
+  | 'tds_payable'
+  | 'tcs_payable'
 
 /** What a ledger added by the user is for. */
 export type LedgerAccountGroup = 'bank' | 'loan' | 'expense'
@@ -201,6 +203,18 @@ const onDemandLedgers: Array<LedgerTemplate> = [
     name: 'Loan Charges',
     accountType: 'expense',
     systemKey: 'loan_charges',
+  },
+  {
+    code: '2120',
+    name: 'TDS Payable',
+    accountType: 'liability',
+    systemKey: 'tds_payable',
+  },
+  {
+    code: '2130',
+    name: 'TCS Payable',
+    accountType: 'liability',
+    systemKey: 'tcs_payable',
   },
 ]
 

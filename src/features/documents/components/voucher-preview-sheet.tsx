@@ -63,8 +63,13 @@ function DocumentFacts({
   received: boolean
 }) {
   const due = Number(record.outstandingAmount) > 0
+  const tcs = 'tcsAmount' in record ? record.tcsAmount : undefined
+  const tds = 'tdsAmount' in record ? record.tdsAmount : undefined
+  const salesperson = 'salesperson' in record ? record.salesperson : ''
   const facts = [
     { label: 'Total', value: record.totalAmount },
+    ...(tcs && Number(tcs) > 0 ? [{ label: 'TCS', value: tcs }] : []),
+    ...(tds && Number(tds) > 0 ? [{ label: 'TDS', value: tds }] : []),
     ...(record.status !== 'cancelled'
       ? [
           {
@@ -85,6 +90,12 @@ function DocumentFacts({
           </dd>
         </div>
       ))}
+      {salesperson ? (
+        <div className="flex min-w-0 flex-col">
+          <dt className="text-xs text-muted-foreground">Salesperson</dt>
+          <dd className="truncate text-lg font-semibold">{salesperson}</dd>
+        </div>
+      ) : null}
     </dl>
   )
 }

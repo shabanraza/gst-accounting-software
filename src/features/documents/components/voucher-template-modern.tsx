@@ -356,6 +356,15 @@ export function ModernVoucher({
                   </td>
                 </tr>
               ) : null}
+              {document.withholding ? (
+                <tr>
+                  <td className="py-0.5 pr-6">{document.withholding.label}</td>
+                  <td className={cn('py-0.5', num)}>
+                    {document.withholding.less ? '-' : ''}
+                    {formatInr(document.withholding.amount)}
+                  </td>
+                </tr>
+              ) : null}
               <tr className="border-t-2 border-neutral-900 text-sm font-bold">
                 <td className="pt-1.5 pr-6">Grand Total</td>
                 <td className={cn('pt-1.5', num)}>

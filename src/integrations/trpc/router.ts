@@ -29,6 +29,8 @@ import { createVoucherHistoryRouter } from '#/features/documents/voucher-history
 import { documentAttachmentRepository } from '#/features/documents/document-attachment-store.ts'
 import { documentSequenceRepository } from '#/features/documents/document-sequence-store.ts'
 import { createFixedWindowRateLimiter } from '#/features/documents/public-rate-limit.ts'
+import { createVoucherDraftRouter } from '#/features/drafts/voucher-draft-router.ts'
+import { voucherDraftRepository } from '#/features/drafts/voucher-draft-store.ts'
 import { createExpensesRouter } from '#/features/expenses/expense-router.ts'
 import { expenseRepository } from '#/features/expenses/expense-store.ts'
 import { createImportsRouter } from '#/features/imports/imports-router.ts'
@@ -103,6 +105,7 @@ const postingTransaction = createPostingTransaction({
   settings: companySettingsRepository,
   ledgers: ledgerAccountRepository,
   cashBank: cashBankRepository,
+  drafts: voucherDraftRepository,
 })
 
 const eWayBillRepository = createEWayBillRepository()
@@ -111,6 +114,7 @@ export const trpcRouter = createTRPCRouter({
   health: {
     ping: publicProcedure.query(() => ({ ok: true })),
   },
+  drafts: createVoucherDraftRouter(voucherDraftRepository),
   settings: createSettingsRouter(companySettingsRepository, auditLogRepository),
   audit: createAuditRouter(auditLogRepository, userDirectory),
   marketing: createMarketingRouter(submissionRepository),

@@ -21,6 +21,9 @@ import { DrizzleRecurringInvoiceRepository } from '#/features/sales/recurring-in
 import { DrizzleCompanySettingsRepository } from '#/features/settings/company-settings-store.ts'
 import { DrizzleSalesInvoiceRepository } from '#/features/sales/sales-invoice-store.ts'
 
+import { DrizzleVoucherDraftRepository } from '#/features/drafts/voucher-draft-store.ts'
+
+import type { VoucherDraftRepository } from '#/features/drafts/voucher-draft-service.ts'
 import type { PooledDatabase } from '#/db/client.ts'
 import type { LedgerAccountRepository } from '#/features/accounting/chart-of-accounts.ts'
 import type { CompanySettingsReader } from '#/features/settings/company-settings.ts'
@@ -62,6 +65,7 @@ export type PostingRepositories = {
   settings?: CompanySettingsReader
   ledgers?: LedgerAccountRepository
   cashBank?: CashBankRepository
+  drafts?: VoucherDraftRepository
 }
 
 /** Runs accounting writes (document, ledger, stock, summaries, audit) as one unit. */
@@ -105,6 +109,7 @@ export function createPostingTransaction(
           settings: new DrizzleCompanySettingsRepository(tx),
           ledgers: new DrizzleLedgerAccountRepository(tx),
           cashBank: new DrizzleCashBankRepository(tx),
+          drafts: new DrizzleVoucherDraftRepository(tx),
         }),
       )
     } finally {

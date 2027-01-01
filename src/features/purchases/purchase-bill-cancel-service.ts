@@ -10,6 +10,8 @@ import {
 } from '#/features/inventory/stock-movement-service.ts'
 import { DomainError } from '#/lib/domain-error.ts'
 
+import { purchaseValue } from '#/features/purchases/purchase-bill-service.ts'
+
 import type { DashboardSummaryRepository } from '#/features/dashboard/dashboard-summary-service.ts'
 import type {
   PurchaseBillDependencies,
@@ -200,7 +202,7 @@ export async function cancelPurchaseBill<T = undefined>(
   await reversePurchaseSummary(deps.dashboard, {
     companyId,
     summaryDate: bill.billDate,
-    purchaseAmount: bill.totalAmount,
+    purchaseAmount: purchaseValue(bill),
     payableAmount: bill.outstandingAmount,
     stockInQuantity: bill.lines
       .reduce((sum, line) => sum.plus(baseQuantity(line)), new Decimal(0))

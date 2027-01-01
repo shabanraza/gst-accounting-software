@@ -111,6 +111,13 @@ export async function postPurchaseReturn(
     )
   }
 
+  // How much of the tax goes back is a matter for the books of both sides.
+  if (Number(bill.tdsAmount ?? 0) > 0) {
+    throw new InvalidReturnError(
+      'This bill has TDS, so a return cannot be recorded against it. Edit or cancel the bill instead.',
+    )
+  }
+
   // Reserve the note number first so a missing financial year stops the
   // return before any stock or ledger posting.
   const noteNumber = await allocateNoteNumber(deps, {

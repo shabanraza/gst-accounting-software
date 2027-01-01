@@ -69,6 +69,12 @@ export const REPORT_CATALOG: ReadonlyArray<CatalogReport> = [
     keywords: 'category wise group margin loss',
   },
   {
+    id: 'sales-by-salesperson',
+    title: 'Sales by salesperson',
+    category: 'sales',
+    keywords: 'salesman staff wise sales',
+  },
+  {
     id: 'discount-report',
     title: 'Discounts',
     category: 'sales',

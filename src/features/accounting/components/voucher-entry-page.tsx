@@ -63,6 +63,15 @@ import {
 } from '#/features/app-shell/data/india-masters.ts'
 import { isExportSupply } from '#/features/gst/export-supply.ts'
 import { formatInr } from '#/lib/format-inr.ts'
+import { DraftsButton } from '#/features/drafts/components/drafts-button.tsx'
+import { useVoucherDraft } from '#/features/drafts/components/use-voucher-draft.ts'
+import { SalespersonField } from '#/features/sales/components/salesperson-field.tsx'
+import { WithholdingField } from '#/features/tax-withholding/components/withholding-field.tsx'
+import {
+  computeWithholding,
+  hasWithholding,
+  withholdingRateProblem,
+} from '#/features/tax-withholding/withholding.ts'
 import {
   creditDayChoices,
   creditDaysBetween,
@@ -155,6 +164,8 @@ type SalesVoucherProps = {
   editBillId?: string
   /** A sale or purchase whose party and lines a new bill starts from. */
   copyId?: string
+  /** A saved draft to finish. */
+  draftId?: string
   /** Starts the form with this party chosen. */
   initialPartyId?: string
   sourceGrnId?: string
@@ -260,6 +271,7 @@ function VoucherEntryForm({
   editInvoiceId,
   editBillId,
   copyId,
+  draftId,
   initialPartyId,
   sourceGrnId,
   gstr2bPrefill,
@@ -342,6 +354,9 @@ function VoucherEntryForm({
     company?.stateCode ?? '',
   )
   const [godown, setGodown] = React.useState<string>(godownNames[0] ?? '')
+  const [salesperson, setSalesperson] = React.useState('')
+  /** The TCS percent on a sale, the TDS percent on a purchase. */
+  const [taxRate, setTaxRate] = React.useState('')
   const [paymentMode, setPaymentMode] = React.useState<'credit' | 'cash'>(
     'credit',
   )
@@ -608,7 +623,11 @@ function VoucherEntryForm({
       setChosenDays(offered ? days : null)
       setPickedDueDate(replaced.dueDate)
     }
+    const savedRate =
+      'customerId' in replaced ? replaced.tcsRate : replaced.tdsRate
+    setTaxRate(hasWithholding(savedRate) ? (savedRate ?? '') : '')
     if ('customerId' in replaced) {
+      setSalesperson(replaced.salesperson ?? '')
       setBillTerms(replaced.terms ?? '')
       if (!copyId) {
         setPartyDetails({
@@ -837,6 +856,25 @@ function VoucherEntryForm({
     { reverseCharge: billIsReverseCharge },
   )
 
+  // TDS is on the value before GST, TCS on the bill with it.
+  const withholding = withholdingRateProblem(taxRate)
+    ? { amount: '0.00' }
+    : computeWithholding(
+        isSales
+          ? totals.grandTotal
+          : new Decimal(totals.grandTotal).minus(
+              billIsReverseCharge ? 0 : totals.totalGstAmount,
+            ),
+        taxRate,
+      )
+  const showsTaxRate = settings.useTdsTcs || taxRate !== ''
+  /** What is to be received or paid. */
+  const payable = (
+    isSales
+      ? new Decimal(totals.grandTotal).plus(withholding.amount)
+      : new Decimal(totals.grandTotal).minus(withholding.amount)
+  ).toFixed(2)
+
   const supplyState = resolvePlaceOfSupply({
     region,
     selectedPlaceOfSupply: placeOfSupply,
@@ -929,6 +967,8 @@ function VoucherEntryForm({
     freight,
     packing,
     billDiscountInput,
+    salesperson,
+    taxRate,
     lines
       .filter((line) => line.itemId)
       .map((line) => [
@@ -949,6 +989,52 @@ function VoucherEntryForm({
     if (!touchedRef.current) setUntouched(typed)
   }, [typed])
   const guard = useLeaveGuard(previewTarget === null && typed !== untouched)
+
+  // A bill made from an order or goods receipt keeps its link to it, which a
+  // draft would lose.
+  const canDraft = !isEditing && !sourceDocumentId && !sourceGrnId
+  const draft = useVoucherDraft({
+    kind: mode,
+    draftId: canDraft ? draftId : undefined,
+    fields: {
+      series: [chosenSeries, setSeries],
+      customInvoiceNumber: [customInvoiceNumber, setCustomInvoiceNumber],
+      voucherDate: [voucherDate, setVoucherDate],
+      region: [region, setRegion],
+      taxMode: [taxMode, setTaxMode],
+      reverseCharge: [reverseCharge, setReverseCharge],
+      partyId: [partyId, setPartyId],
+      placeOfSupply: [placeOfSupply, setPlaceOfSupply],
+      godown: [godown, setGodown],
+      paymentMode: [paymentMode, setPaymentMode],
+      payments: [payments, setPayments],
+      supplierBillNo: [supplierBillNo, setSupplierBillNo],
+      chosenDays: [chosenDays, setChosenDays],
+      pickedDueDate: [pickedDueDate, setPickedDueDate],
+      partyDetails: [partyDetails, setPartyDetails],
+      billTerms: [billTerms, setBillTerms],
+      poReference: [poReference, setPoReference],
+      transportMode: [transportMode, setTransportMode],
+      vehicleNo: [vehicleNo, setVehicleNo],
+      lrNumber: [lrNumber, setLrNumber],
+      challanRef: [challanRef, setChallanRef],
+      narration: [narration, setNarration],
+      freight: [freight, setFreight],
+      packing: [packing, setPacking],
+      roundOffInput: [roundOffInput, setRoundOffInput],
+      roundOffMode: [chosenRoundOff, setRoundOffMode],
+      billDiscountInput: [billDiscountInput, setBillDiscountInput],
+      discountBeforeGst: [discountBeforeGst, setDiscountBeforeGst],
+      billDiscountMode: [billDiscountMode, setBillDiscountMode],
+      lines: [lines, setLines],
+      salesperson: [salesperson, setSalesperson],
+      taxRate: [taxRate, setTaxRate],
+    },
+  })
+
+  async function saveDraft() {
+    if (await draft.save(party?.name ?? '', payable)) setUntouched(typed)
+  }
 
   /** After a save: a clean form, or the list when a bill was edited. */
   function startBlank() {
@@ -1344,7 +1430,11 @@ function VoucherEntryForm({
       reportSaveError('Workspace is still loading. Try again in a moment.')
       return
     }
-    if (saving || previewTarget) return
+    if (saving || previewTarget || draft.loading) return
+    if (withholdingRateProblem(taxRate)) {
+      document.getElementById('withholding-rate')?.focus()
+      return
+    }
     setTried(true)
     if (hasVoucherProblems(found) || !party) {
       focusFirstInvalid(formRef.current)
@@ -1353,7 +1443,7 @@ function VoucherEntryForm({
     // The message is already under the payment lines.
     if (
       takesPayment &&
-      settlePaymentDrafts(totals.grandTotal, payments).error
+      settlePaymentDrafts(payable, payments).error
     ) {
       document.getElementById('sales-payment-0')?.focus()
       return
@@ -1426,7 +1516,7 @@ function VoucherEntryForm({
           challanRef,
           paymentMode,
           payments: takesPayment
-            ? paymentDraftInputs(totals.grandTotal, payments)
+            ? paymentDraftInputs(payable, payments)
             : undefined,
           taxMode,
           narration,
@@ -1442,6 +1532,9 @@ function VoucherEntryForm({
           cogsAccountId,
           stockAccountId,
           replacesInvoiceId: editInvoiceId,
+          tcsRate: taxRate,
+          salesperson,
+          draftId: draft.draftId,
           lines: filledLines.map((line) => ({
             itemId: line.itemId,
             description: line.itemName,
@@ -1522,7 +1615,9 @@ function VoucherEntryForm({
           payableAccountId,
           stockAccountId,
           skipStockMovement: Boolean(sourceGrnId),
-          payments: paymentDraftInputs(totals.grandTotal, payments),
+          payments: paymentDraftInputs(payable, payments),
+          tdsRate: taxRate,
+          draftId: draft.draftId,
           lines: filledLines.map((line) => ({
             itemId: line.itemId,
             description: line.itemName,
@@ -1559,6 +1654,7 @@ function VoucherEntryForm({
           startsNew,
         )
       }
+      await draft.refresh()
       await refreshVouchers()
     } catch (error) {
       // The stock on screen may be what made the save fail.
@@ -1595,11 +1691,14 @@ function VoucherEntryForm({
   return (
     <WorkspacePage
       actions={
-        <Button asChild variant="outline">
-          <Link to={isSales ? '/app/sales' : '/app/purchases'}>
-            {isSales ? 'All sales' : 'All purchases'}
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <DraftsButton kind={mode} onDeleted={draft.forget} />
+          <Button asChild variant="outline">
+            <Link to={isSales ? '/app/sales' : '/app/purchases'}>
+              {isSales ? 'All sales' : 'All purchases'}
+            </Link>
+          </Button>
+        </div>
       }
       title={
         isEditing
@@ -1772,6 +1871,12 @@ function VoucherEntryForm({
                       )}
                     </FormField>
                   </>
+                ) : null}
+                {isSales ? (
+                  <SalespersonField
+                    onChange={setSalesperson}
+                    value={salesperson}
+                  />
                 ) : null}
               </div>
             </div>
@@ -2211,7 +2316,7 @@ function VoucherEntryForm({
             </div>
 
             <VoucherTotals
-              grandTotal={totals.grandTotal}
+              grandTotal={payable}
               quantity={formatTotalQuantity(lines)}
               rows={totalRows}
               footer={
@@ -2234,7 +2339,7 @@ function VoucherEntryForm({
                           })}
                       drafts={payments}
                       onChange={setPayments}
-                      total={totals.grandTotal}
+                      total={payable}
                     />
                   ) : null}
                 </>
@@ -2306,6 +2411,14 @@ function VoucherEntryForm({
                 }}
                 value={roundOff}
               />
+              {showsTaxRate ? (
+                <WithholdingField
+                  amount={withholding.amount}
+                  label={isSales ? 'TCS' : 'TDS'}
+                  onRateChange={setTaxRate}
+                  rate={taxRate}
+                />
+              ) : null}
             </VoucherTotals>
           </section>
         </div>
@@ -2318,10 +2431,21 @@ function VoucherEntryForm({
             <div className="flex min-w-0 flex-col">
               <span className="text-xs text-muted-foreground">Total</span>
               <span className="truncate text-lg font-semibold tabular-nums">
-                {formatInr(totals.grandTotal)}
+                {formatInr(payable)}
               </span>
             </div>
             <div className="flex shrink-0 gap-2">
+              {canDraft ? (
+                <Button
+                  disabled={saving || draft.saving || draft.loading}
+                  onClick={() => void saveDraft()}
+                  size="lg"
+                  type="button"
+                  variant="ghost"
+                >
+                  Draft
+                </Button>
+              ) : null}
               {isEditing ? null : (
                 <Button
                   disabled={saving}

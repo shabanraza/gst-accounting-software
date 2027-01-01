@@ -110,6 +110,13 @@ export async function postSalesReturn(
     throw new InvalidReturnError('A cancelled invoice cannot be returned')
   }
 
+  // How much of the tax goes back is a matter for the books of both sides.
+  if (Number(invoice.tcsAmount ?? 0) > 0) {
+    throw new InvalidReturnError(
+      'This invoice has TCS, so a return cannot be recorded against it. Edit or cancel the invoice instead.',
+    )
+  }
+
   // Reserve the note number first so a missing financial year stops the
   // return before any stock or ledger posting.
   const noteNumber = await allocateNoteNumber(deps, {

@@ -475,6 +475,9 @@ export const purchaseBills = pgTable(
     taxableAmount: text('taxable_amount').notNull(),
     totalGstAmount: text('total_gst_amount').notNull(),
     totalAmount: text('total_amount').notNull(),
+    /** TDS held back from the supplier; `totalAmount` is net of it. */
+    tdsRate: text('tds_rate').notNull().default('0'),
+    tdsAmount: text('tds_amount').notNull().default('0.00'),
     outstandingAmount: text('outstanding_amount').notNull(),
     ledgerEntryId: uuid('ledger_entry_id')
       .notNull()
@@ -583,6 +586,10 @@ export const salesInvoices = pgTable(
     taxableAmount: text('taxable_amount').notNull(),
     totalGstAmount: text('total_gst_amount').notNull(),
     totalAmount: text('total_amount').notNull(),
+    salesperson: text('salesperson').notNull().default(''),
+    /** Income-tax TCS, included in `totalAmount`; not part of GST. */
+    tcsRate: text('tcs_rate').notNull().default('0'),
+    tcsAmount: text('tcs_amount').notNull().default('0.00'),
     outstandingAmount: text('outstanding_amount').notNull(),
     ledgerEntryId: uuid('ledger_entry_id')
       .notNull()
@@ -1430,6 +1437,30 @@ export const cashBankEntries = pgTable(
     index('cash_bank_entries_company_loan_idx').on(
       table.companyId,
       table.loanAccountId,
+    ),
+  ],
+)
+
+/** Half-finished sales and purchases. Nothing here has been posted. */
+export const voucherDrafts = pgTable(
+  'voucher_drafts',
+  {
+    id: uuid().primaryKey(),
+    companyId: uuid('company_id')
+      .notNull()
+      .references(() => companies.id),
+    kind: text('kind').notNull(),
+    partyName: text('party_name').notNull().default(''),
+    totalAmount: text('total_amount').notNull().default('0.00'),
+    form: jsonb('form').notNull(),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('voucher_drafts_company_kind_idx').on(
+      table.companyId,
+      table.kind,
+      table.updatedAt,
     ),
   ],
 )
