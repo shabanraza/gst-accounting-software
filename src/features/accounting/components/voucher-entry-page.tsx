@@ -1753,7 +1753,7 @@ function VoucherEntryForm({
               <div
                 className={cn(
                   'grid grid-cols-2 gap-4 self-start sm:grid-cols-3',
-                  isSales ? 'xl:grid-cols-5' : 'xl:grid-cols-4',
+                  isSales ? 'xl:grid-cols-6' : 'xl:grid-cols-4',
                 )}
               >
                 {isSales ? (
@@ -2443,7 +2443,7 @@ function VoucherEntryForm({
                   type="button"
                   variant="ghost"
                 >
-                  Draft
+                  Save draft
                 </Button>
               ) : null}
               {isEditing ? null : (
