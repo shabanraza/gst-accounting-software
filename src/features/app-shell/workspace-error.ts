@@ -1,4 +1,6 @@
-export type WorkspaceErrorAction = 'onboarding' | 'retry'
+import { EMAIL_UNVERIFIED_MESSAGE } from '#/features/auth/email-verification-service.ts'
+
+export type WorkspaceErrorAction = 'onboarding' | 'verify-email' | 'retry'
 
 /**
  * A signed-in account with no company is sent to company setup; any other
@@ -14,5 +16,8 @@ export function workspaceErrorAction(error: unknown): WorkspaceErrorAction {
     'code' in error.data
       ? error.data.code
       : undefined
+  if (error instanceof Error && error.message === EMAIL_UNVERIFIED_MESSAGE) {
+    return 'verify-email'
+  }
   return code === 'NOT_FOUND' ? 'onboarding' : 'retry'
 }

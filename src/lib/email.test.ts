@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { buildVerificationEmail } from '#/lib/email.ts'
+import { buildVerificationEmail, sendVerificationEmail } from '#/lib/email.ts'
 
 describe('buildVerificationEmail', () => {
   const url =
@@ -22,5 +22,23 @@ describe('buildVerificationEmail', () => {
   it('escapes the url so it cannot break out of the attribute', () => {
     const { html } = buildVerificationEmail('https://x.test/?a="><script>')
     expect(html).not.toContain('"><script>')
+  })
+})
+
+describe('sendVerificationEmail', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('fails when Resend refuses, so a resend does not claim success', async () => {
+    vi.stubEnv('RESEND_API_KEY', 'key')
+    vi.stubGlobal('fetch', async () => new Response('no', { status: 403 }))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await expect(
+      sendVerificationEmail({ to: 'a@example.test', url: 'https://x.test' }),
+    ).rejects.toThrow()
   })
 })

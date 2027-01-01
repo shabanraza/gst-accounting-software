@@ -9,6 +9,7 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as VerifyEmailRouteImport } from './routes/verify-email'
 import { Route as SignupRouteImport } from './routes/signup'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as PrivacyRouteImport } from './routes/privacy'
@@ -90,6 +91,11 @@ import { Route as AppPaymentsVoucherIdPrintRouteImport } from './routes/app/paym
 import { Route as AppMastersPartiesPartyIdRouteImport } from './routes/app/masters/parties.$partyId'
 import { Route as AppMastersItemsItemIdRouteImport } from './routes/app/masters/items.$itemId'
 
+const VerifyEmailRoute = VerifyEmailRouteImport.update({
+  id: '/verify-email',
+  path: '/verify-email',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SignupRoute = SignupRouteImport.update({
   id: '/signup',
   path: '/signup',
@@ -514,6 +520,7 @@ export interface FileRoutesByFullPath {
   '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/verify-email': typeof VerifyEmailRoute
   '/alternatives/$competitor': typeof AlternativesCompetitorRoute
   '/app/assistant': typeof AppAssistantRoute
   '/app/bank-reconciliation': typeof AppBankReconciliationRoute
@@ -596,6 +603,7 @@ export interface FileRoutesByTo {
   '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/verify-email': typeof VerifyEmailRoute
   '/alternatives/$competitor': typeof AlternativesCompetitorRoute
   '/app/assistant': typeof AppAssistantRoute
   '/app/bank-reconciliation': typeof AppBankReconciliationRoute
@@ -677,6 +685,7 @@ export interface FileRoutesById {
   '/privacy': typeof PrivacyRoute
   '/reset-password': typeof ResetPasswordRoute
   '/signup': typeof SignupRoute
+  '/verify-email': typeof VerifyEmailRoute
   '/alternatives/$competitor': typeof AlternativesCompetitorRoute
   '/app/assistant': typeof AppAssistantRoute
   '/app/bank-reconciliation': typeof AppBankReconciliationRoute
@@ -761,6 +770,7 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/reset-password'
     | '/signup'
+    | '/verify-email'
     | '/alternatives/$competitor'
     | '/app/assistant'
     | '/app/bank-reconciliation'
@@ -843,6 +853,7 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/reset-password'
     | '/signup'
+    | '/verify-email'
     | '/alternatives/$competitor'
     | '/app/assistant'
     | '/app/bank-reconciliation'
@@ -923,6 +934,7 @@ export interface FileRouteTypes {
     | '/privacy'
     | '/reset-password'
     | '/signup'
+    | '/verify-email'
     | '/alternatives/$competitor'
     | '/app/assistant'
     | '/app/bank-reconciliation'
@@ -1006,6 +1018,7 @@ export interface RootRouteChildren {
   PrivacyRoute: typeof PrivacyRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SignupRoute: typeof SignupRoute
+  VerifyEmailRoute: typeof VerifyEmailRoute
   AlternativesCompetitorRoute: typeof AlternativesCompetitorRoute
   CompareSlugRoute: typeof CompareSlugRoute
   DesignAccountingRoute: typeof DesignAccountingRouteWithChildren
@@ -1033,6 +1046,13 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/verify-email': {
+      id: '/verify-email'
+      path: '/verify-email'
+      fullPath: '/verify-email'
+      preLoaderRoute: typeof VerifyEmailRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/signup': {
       id: '/signup'
       path: '/signup'
@@ -1755,6 +1775,7 @@ const rootRouteChildren: RootRouteChildren = {
   PrivacyRoute: PrivacyRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SignupRoute: SignupRoute,
+  VerifyEmailRoute: VerifyEmailRoute,
   AlternativesCompetitorRoute: AlternativesCompetitorRoute,
   CompareSlugRoute: CompareSlugRoute,
   DesignAccountingRoute: DesignAccountingRouteWithChildren,

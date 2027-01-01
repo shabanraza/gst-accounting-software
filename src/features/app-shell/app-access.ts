@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 
-export type AppAccess = 'ok' | 'login' | 'onboarding'
+export type AppAccess = 'ok' | 'login' | 'verify-email' | 'onboarding'
 
 const APP_ACCESS_KEY = ['app-access'] as const
 
@@ -13,6 +13,7 @@ export async function ensureAppAccess(
   queryClient: QueryClient,
   deps: {
     hasSession: () => Promise<boolean>
+    needsVerification?: () => Promise<boolean>
     listCompanies: () => Promise<Array<unknown>>
   },
 ): Promise<AppAccess> {
@@ -21,6 +22,7 @@ export async function ensureAppAccess(
     staleTime: 5 * 60_000,
     queryFn: async (): Promise<AppAccess> => {
       if (!(await deps.hasSession())) return 'login'
+      if (await deps.needsVerification?.()) return 'verify-email'
       const companies = await deps.listCompanies()
       return companies.length === 0 ? 'onboarding' : 'ok'
     },

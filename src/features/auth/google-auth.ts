@@ -1,15 +1,22 @@
+import { useQuery } from '@tanstack/react-query'
+
 import { env } from '#/env.ts'
+import { useTRPC } from '#/integrations/trpc/react.ts'
 
 /**
- * Google sign-in is on by default so a fresh clone works without setup. Only
- * an explicit `false` turns it off, which is what `bun run deploy` sets for the
- * Cloudflare build — the flag is inlined by Vite, so it has to be present at
- * build time rather than as a Worker secret.
+ * The Google button shows when the server has both Google secrets. An explicit
+ * `VITE_ENABLE_GOOGLE_AUTH=false` at build time hides it regardless.
  */
 export function isGoogleAuthEnabled(flag: string | undefined): boolean {
   return flag !== 'false'
 }
 
-export const SHOW_GOOGLE_AUTH = isGoogleAuthEnabled(
-  env.VITE_ENABLE_GOOGLE_AUTH,
-)
+export function useShowGoogle(): boolean {
+  const trpc = useTRPC()
+  const enabled = isGoogleAuthEnabled(env.VITE_ENABLE_GOOGLE_AUTH)
+  const providers = useQuery({
+    ...trpc.auth.providers.queryOptions(),
+    enabled,
+  })
+  return enabled && providers.data?.google === true
+}

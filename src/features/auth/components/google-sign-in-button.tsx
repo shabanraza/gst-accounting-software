@@ -15,6 +15,8 @@ export function GoogleSignInButton({ label }: { label: string }) {
       const { error } = await authClient.signIn.social({
         provider: 'google',
         callbackURL: '/app/dashboard',
+        errorCallbackURL: '/login',
+        newUserCallbackURL: '/onboarding',
       })
       if (error) {
         toast.error('Google sign-in is unavailable. Use email and password.')
