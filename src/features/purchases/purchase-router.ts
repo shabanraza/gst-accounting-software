@@ -154,6 +154,12 @@ export const createPurchasesRouter = (
       companyId: string,
     ) => Promise<Array<Pick<GrnRecord, 'grnNumber' | 'convertedToBillId'>>>
   },
+  /** Moves a replaced bill's files onto the new bill. */
+  onReplaced?: (
+    companyId: string,
+    oldBillId: string,
+    newBillId: string,
+  ) => Promise<void>,
 ) => {
   /** The accounts a cancellation posts to, once nothing outside blocks it. */
   async function prepareCancellation(companyId: string, billId: string) {
@@ -257,7 +263,7 @@ export const createPurchasesRouter = (
           input.companyId,
           replacesBillId,
         )
-        return transaction(async (tx) => {
+        const saved = await transaction(async (tx) => {
           const { cancelled, replacement } = await cancelPurchaseBill(
             tx,
             cancellation,
@@ -266,6 +272,8 @@ export const createPurchasesRouter = (
           await recordBillEvent(tx, cancelled, 'cancelled', ctx.userId)
           return replacement as PurchaseBillRecord
         })
+        await onReplaced?.(input.companyId, replacesBillId, saved.id)
+        return saved
       }),
     cancelBill: capabilityProcedure('post_purchase')
       .input(getPurchaseBillInputSchema)

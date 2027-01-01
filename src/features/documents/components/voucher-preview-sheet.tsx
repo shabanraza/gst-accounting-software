@@ -15,6 +15,7 @@ import {
   SheetTitle,
 } from '#/components/ui/sheet.tsx'
 import { Skeleton } from '#/components/ui/skeleton.tsx'
+import { BillAttachments } from '#/features/documents/components/bill-attachments.tsx'
 import { VoucherDocumentPaper } from '#/features/documents/components/voucher-document-paper.tsx'
 import { VoucherHistoryList } from '#/features/documents/components/voucher-history-list.tsx'
 import { InvoiceShareActions } from '#/features/documents/components/invoice-share-actions.tsx'
@@ -243,6 +244,9 @@ export function VoucherPreviewSheet({
             ) : (
               <Skeleton className="mx-auto h-[32rem] w-full max-w-[794px]" />
             )}
+            {bill && companyId ? (
+              <BillAttachments billId={bill.id} companyId={companyId} />
+            ) : null}
             {viewing && target && record ? (
               <VoucherHistoryList
                 cancelled={cancelled}

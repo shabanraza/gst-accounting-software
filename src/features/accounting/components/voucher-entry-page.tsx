@@ -1525,15 +1525,19 @@ function VoucherEntryForm({
           for (const byte of bytes) {
             binary += String.fromCharCode(byte)
           }
-          await createAttachment.mutateAsync({
-            companyId,
-            linkedDocumentType: 'purchase_bill',
-            linkedDocumentId: bill.id,
-            originalFilename: attachmentFile.name,
-            contentType: attachmentFile.type || 'application/octet-stream',
-            sizeBytes: attachmentFile.size,
-            contentBase64: btoa(binary),
-          })
+          // The bill is already saved: a failed upload must not read as a failed save.
+          try {
+            await createAttachment.mutateAsync({
+              companyId,
+              linkedDocumentType: 'purchase_bill',
+              linkedDocumentId: bill.id,
+              originalFilename: attachmentFile.name,
+              contentType: attachmentFile.type || 'application/octet-stream',
+              contentBase64: btoa(binary),
+            })
+          } catch (error) {
+            toastActionError(error, 'Bill saved, but the file was not attached')
+          }
           setAttachmentFile(null)
         }
         showSaved(
