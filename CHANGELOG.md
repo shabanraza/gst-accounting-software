@@ -24,7 +24,7 @@ built. Never include customer names, balances or other real data.
 - IMEI tracking for mobile phones: record each handset when you buy it, and pick it by scanning when you sell.
 - Bill in a second unit, and give wholesale customers wholesale prices.
 - A reports centre with more reports, including profit, discounts and sales by salesperson.
-- Save a sale or purchase as a draft, add a salesperson, TDS or TCS, and attach files to a sale.
+- Save a sale or purchase as a draft, add a salesperson, and attach files to a sale. TDS and TCS can be added once you turn them on in Settings.
 - Your signature on invoices, and photos on items.
 - A choice of four invoice designs, and a new default layout with GST for each item and a tax summary.
 - Type your own sales invoice number.
@@ -47,7 +47,7 @@ built. Never include customer names, balances or other real data.
 - A sales invoice with a receipt or return against it can no longer be cancelled by mistake.
 - Returns are no longer counted twice in party statements.
 - Invoice and receipt numbers now carry on into a new financial year.
-- Files attached to purchase bills are now kept and can be downloaded.
+- Files you attach to purchase bills are now kept and can be downloaded. Files attached before 1 January weren't saved, so please attach them again.
 - Inviting a teammate again, and opening the app over a plain http address, no longer fail.
 - A repeated item name now says the item already exists.
 - Any item on a bill or invoice can be returned, not only the first.
